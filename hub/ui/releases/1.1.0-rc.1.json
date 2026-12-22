@@ -1,0 +1,48 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "1.1.0-rc.1",
+  "headline": "Make your own agents, and know whether they help",
+  "summary": "Create agents, skills, modes, rules and packs with a coach or a form, then test a change to your setup with a controlled, capped experiment.",
+  "highlights": [
+    {
+      "id": "create",
+      "title": "Make your own agents, skills and packs",
+      "pitch": "Say what you need in one sentence and the coach builds it with you, on the Team › Create page itself. Prefer a form? Fill it step by step, or run cairn new in a terminal. Every way checks as you go and saves only when you say yes.",
+      "image": {
+        "name": "create",
+        "alt": "Team › Create: a box to say what you need, the coach's answer beside it, and the form to fill step by step.",
+        "shot": {
+          "route": "#/team?view=create",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Create",
+        "href": "#/team?view=create"
+      },
+      "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
+    },
+    {
+      "id": "experiments",
+      "title": "Find out whether a change really helps",
+      "pitch": "cairn eval run plays the same small tasks with and without your change, paired and in fresh folders, on a profile of its own so your real tool folders are never touched. It stops at the spend cap you set and says how sure it is. cairn eval check tells you first whether your tool is ready.",
+      "figures": [
+        {
+          "value": "36",
+          "label": "tasks in the built-in suite"
+        },
+        {
+          "value": "9",
+          "label": "kinds of task, each with a checked answer"
+        }
+      ],
+      "docs": "docs/EVAL.md#controlled-experiments-cairn-eval-run"
+    },
+    {
+      "id": "templates",
+      "title": "Packs that bring their own brain template",
+      "pitch": "A pack can offer brain templates made with cairn new brain-template. They appear in the guided setup, in cairn init --template and in the Brains list, next to the ones Cairn ships.",
+      "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
+    }
+  ]
+}

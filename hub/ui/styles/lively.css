@@ -1,0 +1,53 @@
+/* =========================================================
+   Livelier controls (feature `lively`, lib/lively.mjs). Every rule hangs on html.lively, which the script sets
+   only when the feature is on, the pointer can hover and the system does not ask for less motion. Durations
+   and curves are the tokens of DESIGN.md (shift, tap, settle): a stone that leans and settles back, no bounce loop.
+   ========================================================= */
+
+/* Magnetic: a button leans towards the pointer (--mag-x/--mag-y, at most 4 px) and settles back when it leaves. */
+.lively :is(.btn-primary, .magnetic) {
+  transform: translate(var(--mag-x, 0px), var(--mag-y, 0px));
+  transition: background-color var(--dur-tap) var(--ease-shift), border-color var(--dur-tap) var(--ease-shift),
+    color var(--dur-tap) var(--ease-shift), transform var(--dur-settle) var(--ease-settle), box-shadow var(--dur-shift) var(--ease-shift);
+}
+.lively :is(.btn-primary, .magnetic).is-pulled { transition-duration: var(--dur-tap), var(--dur-tap), var(--dur-tap), 120ms, var(--dur-shift); }
+.lively .btn-primary.is-pulled:not(:disabled) { box-shadow: 0 6px 18px -8px color-mix(in oklab, var(--accent) 70%, transparent); }
+.lively :is(.btn-primary, .magnetic):active:not(:disabled) { transform: translate(var(--mag-x, 0px), calc(var(--mag-y, 0px) + 1px)) scale(0.97); }
+/* The rail icon follows the pointer a little, the label stays put (it must stay readable). */
+.lively .rail-item .rail-icon { transform: translate(calc(var(--mag-x, 0px) * 0.6), calc(var(--mag-y, 0px) * 0.6)); transition: transform var(--dur-settle) var(--ease-settle); }
+.lively .rail-item.is-pulled .rail-icon { transition-duration: 120ms; }
+
+/* Every button gives under a press. */
+.lively .btn:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
+.lively .icon-btn:active:not(:disabled) { transform: scale(0.92); transition: transform var(--dur-tap) var(--ease-shift); }
+
+/* Light: a card catches a soft light where the pointer is, and its edge brightens. */
+.lively :is(.lively-card, .card, .kpi).is-lit {
+  background-image: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), color-mix(in oklab, var(--accent) 7%, transparent), transparent 72%);
+}
+.lively .lively-card { transition: border-color var(--dur-shift) var(--ease-shift), box-shadow var(--dur-shift) var(--ease-shift), transform var(--dur-settle) var(--ease-settle); }
+.lively .lively-card.is-lit { border-color: var(--line-route); box-shadow: var(--shadow-2); }
+.lively :is(button, a).lively-card:hover { transform: translateY(-2px); }
+
+/* Switch: the stone knob squashes under the press and springs into place (settle curve, small overshoot). */
+.lively .switch-thumb { transition: transform var(--dur-settle) var(--ease-settle), background-color var(--dur-tap) var(--ease-shift), width var(--dur-shift) var(--ease-shift); }
+.lively .switch:active:not(:disabled) .switch-thumb { transform: scale(1.15, 0.8); }
+.lively .switch:active:not(:disabled)[aria-checked="true"] .switch-thumb { transform: translateX(14px) scale(1.15, 0.8); }
+
+/* Sliders: the fill follows the thumb exactly (--fill set while dragging); the thumb grows and the track thickens. */
+.lively .range::-webkit-slider-runnable-track { transition: height var(--dur-shift) var(--ease-shift); }
+.lively .range::-webkit-slider-thumb { transition: transform var(--dur-settle) var(--ease-settle), box-shadow var(--dur-shift) var(--ease-shift); }
+.lively .range:hover::-webkit-slider-thumb { transform: scale(1.12); }
+.lively .range:active::-webkit-slider-thumb { transform: scale(1.3, 1.1); box-shadow: 0 0 0 6px var(--accent-soft), var(--shadow-1); }
+.lively .range:active::-webkit-slider-runnable-track { height: 6px; }
+.lively .range::-moz-range-thumb { transition: transform var(--dur-settle) var(--ease-settle); }
+.lively .range:active::-moz-range-thumb { transform: scale(1.3, 1.1); }
+
+/* Segmented: the chosen segment settles into place instead of switching. */
+.lively .segmented button { transition: background-color var(--dur-shift) var(--ease-shift), color var(--dur-tap) var(--ease-shift), transform var(--dur-settle) var(--ease-settle); }
+.lively .segmented button.is-on { animation: seg-settle var(--dur-settle) var(--ease-settle); }
+@keyframes seg-settle { from { transform: scale(0.94); } to { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lively *, .lively *::before, .lively *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}

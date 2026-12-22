@@ -6,7 +6,6 @@
 // Everything). Panels (your sessions on the left; agents, plan, files, usage on the right) show, hide and
 // resize; "Customize" keeps how you like it (lib/workspace-prefs.mjs, stored in the hub settings).
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
-import { useFeature } from '../lib/features.mjs';
 import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoffText, LEVELS, sessionName, STARTERS, stateMeta, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
@@ -246,8 +245,7 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
   useEffect(() => { input.current?.focus(); }, []);
   const { tool, compare, chosen, check, warnings } = draft;
   // The Create starter waits for its release with the rest of Create (lib/features.mjs).
-  const canCreate = useFeature('create');
-  const starters = STARTERS.filter((s) => (!s.needsCairn || tools.some((t) => t.defaultAgent)) && (!s.needsTools || tools.length >= s.needsTools) && (s.id !== 'create' || canCreate));
+  const starters = STARTERS.filter((s) => (!s.needsCairn || tools.some((t) => t.defaultAgent)) && (!s.needsTools || tools.length >= s.needsTools));
   const pick = (s) => {
     if (s.compare) draft.setCompare(true);
     else if (s.folder) { if (!prefs.chips.includes('folder')) onPrefs((p) => ({ ...p, chips: [...p.chips, 'folder'] })); setTimeout(() => document.querySelector('.ws-home .ws-chip[data-chip="folder"] > summary')?.click(), 60); }

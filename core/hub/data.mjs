@@ -14,7 +14,7 @@ import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveTier, readModelsConfig, resolveModel } from '../config/models.mjs';
 import { packPresetTiers, withPackModels } from '../config/pack-models.mjs';
-import { installPackNames, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPacksHome } from '../packs.mjs';
+import { installPackNames, packAgentStates, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
@@ -43,6 +43,7 @@ import { syncPackBrains } from '../brain/pack-brains.mjs';
 import { sessionsSummaryPath, usageView, weekView } from './usage.mjs';
 import { workSession, workView } from './work.mjs';
 import { MESSAGE_HARNESSES, sessionMessages, validSessionId } from '../transcripts/messages.mjs';
+import { readSessionTitles } from '../usage/session-titles.mjs';
 import { HubError, Snapshot, ageMs, ageText, fileCache } from './util.mjs';
 import { workerRunner } from './jobs.mjs';
 import { leadTool } from '../tools/presence.mjs';
@@ -247,6 +248,9 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
   const pins = packPins(home);
   const updates = packUpdateRows(home);
   // What each pack holds, so the Packs list can show it before the pack is turned on.
+  // Which agents the person turned off inside a pack (config packChoices) and which cannot be (core, policy, modes).
+  let agentStates = new Map();
+  try { agentStates = packAgentStates({ home }); } catch (error) { notes.push(`agent switches unavailable: ${error.message}`); }
   const records = new Map(readPackRecords({ home: home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map((record) => [record.id, record]));
   return {
     notes,
@@ -263,7 +267,7 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
             contributes: Object.keys(pack.contributes ?? {}),
             description: pack.description ?? `${pack.layer} layer: ${[agents ? `${plural(agents, 'agent')}` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
             descriptionSource: pack.description ? 'pack.json' : 'derived',
-            contents: packContents(records.get(pack.name)),
+            contents: withAgentStates(packContents(records.get(pack.name)), agentStates.get(pack.name)),
           };
         }),
       },
@@ -273,6 +277,15 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
       pending: pendingChanges,
     },
   };
+}
+
+// A pack's contents with, on each agent, `off` (the person turned it off) and `lock` (why it cannot be).
+function withAgentStates(contents, states) {
+  if (!states || !contents?.agents?.length) return contents;
+  return { ...contents, agents: contents.agents.map((agent) => {
+    const state = states.get(agent.name);
+    return state ? { ...agent, off: state.off, ...(state.lock ? { lock: state.lock } : {}) } : agent;
+  }) };
 }
 
 /**
@@ -814,6 +827,16 @@ export class HubData {
     if (this.githubQuota.schedule(settings.usage.copilot.github.enabled)) view.notes.push('refreshing the Copilot quota from GitHub in the background (opted in; at most every 15 minutes)');
     view.data.quota = quotaView({ rows: ledger.rows, now, usage: featureOn('forecast-calendar', { home: this.home }) ? settings.usage : { ...settings.usage, calendar: { skipWeekdays: [], skipDates: [] } }, kiro, github: this.githubQuota.read(), ledgerUpdated: ledger.mtime ?? null });
     return view;
+  }
+
+  // GET /api/usage/session-titles?days=: the name each tool shows for the sessions GET /api/usage lists, read from
+  // the tools' own files now (in a worker), never stored. Token-gated: a name is text the person wrote.
+  async usageSessionTitles(days) {
+    const view = usageView({ ledger: this.ledger(), days, now: this.now(), summary: this.sessionsSummary() });
+    const sessions = view.data.sessions.map((session) => ({ harness: session.harness, id: session.session }));
+    const args = { sessions, roots: this.roots ?? {} };
+    const result = await this.offThread('session-titles', args, () => readSessionTitles(args));
+    return { notes: result.notes, data: { schema: result.schema, days, titles: result.titles, counts: result.counts } };
   }
 
   // The retrieval ledger next to the usage ledger, as the CLI writes it; CAIRN_RETRIEVAL_LEDGER moves it.

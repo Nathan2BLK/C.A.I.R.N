@@ -260,6 +260,13 @@ async function mockAction(name, body) {
     return envelope('actions/tool-ignore', body.preview ? { action: name, preview: true, command, writes: ['~/.cairn/config.json', ...remove], ignored, remove }
       : { action: name, preview: false, command, ignored }, ['Sample data.']);
   }
+  if (name === 'pack-agent') {
+    // The sample answers for the agent asked about; a refusal is the real one's shape (lock from mock/install.json).
+    const command = `cairn pack agent ${body.pack} ${body.agent} ${body.enabled ? 'on' : 'off'}`;
+    const plan = { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false, enabledPack: false };
+    return envelope('actions/pack-agent', body.preview ? { action: name, preview: true, command, plan }
+      : { action: name, preview: false, result: { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false } }, ['Sample data.']);
+  }
   const env = await loadMockFile(`actions/${name}`);
   if (body.preview) return envelope(`actions/${name}`, { action: name, preview: true, ...env.data.preview }, env.notes || []);
   if (env.data.job) {
@@ -411,6 +418,14 @@ export async function markChangelogSeen() {
 }
 
 export function setMockOverride(name, fn) { mockOverrides.set(name, fn); }
+
+// Sample-data mode: applied changes to the install (packs, agents) are replayed onto the mock /api/install, in
+// order, so Setup and Packs react like the real screens and agree with each other.
+const installSteps = [];
+export function recordInstallMock(step) {
+  installSteps.push(step);
+  setMockOverride('install', (env) => installSteps.reduce((e, f) => f(e), env));
+}
 
 /**
  * Workspace requests (agent sessions). Every one carries the hub token, reads included: sessions hold code

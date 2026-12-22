@@ -258,6 +258,7 @@ export function createHub({
     { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', () => data.overview()) },
     { method: 'GET', path: '/api/brief', auth: 'open', handle: read('brief', () => data.brief()) },
     { method: 'GET', path: '/api/usage', auth: 'open', handle: read('usage', (params) => data.usage(days(params, 7, 90, 7))) },
+    { method: 'GET', path: '/api/usage/session-titles', auth: 'token', handle: read('usage/session-titles', (params) => data.usageSessionTitles(days(params, 7, 90, 7))) },
     { method: 'GET', path: '/api/usage/savings', auth: 'open', handle: read('usage/savings', (params) => data.usageSavings(days(params, 30, 365))) },
     { method: 'GET', path: '/api/quality', auth: 'open', handle: read('quality', () => data.quality()) },
     { method: 'GET', path: '/api/audit', auth: 'open', handle: read('audit', () => data.audit()) },
@@ -265,7 +266,7 @@ export function createHub({
     { method: 'GET', path: /^\/api\/proposals\/(.+)$/, auth: 'open', handle: read('proposal', (params, match) => data.proposal(decodePathPart(match[1]))) },
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
-    { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => { requireFeature('create', { home }); return authorView(home); }) },
+    { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
     // The feature switches (core/features.mjs): what this version shows, what waits for a later one.
     { method: 'GET', path: '/api/features', auth: 'open', handle: read('features', () => ({ notes: [], data: { features: featureStates({ home }) } })) },
     { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },

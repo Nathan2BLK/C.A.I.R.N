@@ -376,8 +376,6 @@ finance/
 
 ### Offer a template in a pack
 
-> **Early feature.** This arrives in Cairn 1.1. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures create` (see [Early features](#early-features)).
-
 A pack can bring brain templates, so everyone who adds it can start a brain of that shape. The guided way writes it for you and checks it:
 
 ```powershell
@@ -508,7 +506,9 @@ Before anything is committed, every file the push would send is checked, and the
 - **Keep on this computer** (`local`): red notes are never committed; a push sends the rest. New ones are added to `.git/info/exclude` (a block Cairn owns), so git stops listing them.
 - **Encrypted only** (`block`): the strict rule; a red note leaves only encrypted.
 
-A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet. Git signs in with your credential manager; Cairn never asks for a password.
+A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet.
+
+**A brain inside a repository** (the brain that comes with a pack lives in the pack's repository) is versioned by that repository, not by a repository of its own. Its Backup tab and `cairn brain sync` say so (“Versioned by the repository …”) and show that repository's branch and remote, limited to the brain folder: the files not saved, the commits that touch the folder to push or pull, and its last commit. Nothing is committed, pushed, pulled or fetched from there, and no repository is started inside it: part of a repository is saved with that repository's own commit and push (for a pack's brain, with the pack's repository). Git signs in with your credential manager; Cairn never asks for a password.
 
 ### `cairn brain guard`: stop a secret before it is committed
 
@@ -607,6 +607,7 @@ cairn pack list
 cairn pack info <name>
 cairn pack enable <name>
 cairn pack disable <name>
+cairn pack agent <pack> <agent> off
 cairn install --apply
 cairn usage collect --since 30d
 cairn usage report --by day
@@ -615,6 +616,12 @@ cairn usage report --by day
 Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units. For Claude Code, which records cache reads and writes apart, each group also gets `cache_hit_rate`: the share of input tokens read from the prompt cache. Caching saves 41 to 80 % of an agent loop's cost in published measurements, so a rate that drops means something keeps changing the start of the prompt (a date, a reordered tool list, a model switch mid-session).
 
 Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](/docs/reference/usage-sources/).
+
+### Choose the agents inside a pack
+
+A pack is the smallest thing you turn on, but you do not have to take every agent in it. On the **Packs** screen (left rail), open a pack: each agent has its own switch, with a preview of what changes first. From a terminal, `cairn pack agent <pack> <agent> off` does the same (`on` brings it back, `--dry-run` only shows the plan). The choice is kept in `~/.cairn/config.json` under `packChoices`, survives pack updates, and the rest of the pack stays as it is.
+
+Some agents stay with their pack, and the screen says why: the agents of Cairn core (the coordinator and the coach rely on them), the agents of a pack your organisation's policy requires, and an agent a coordinator mode still sends work to (the development pack's planner, developer and qa, for example). Turn the whole pack off instead in those cases.
 
 ### Leave weekends and holidays out of the forecast
 
@@ -707,8 +714,6 @@ cairn pack sync                # on a new computer (after copying packs.lock.jso
 How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it in Setup › Packs (**Check for updates**, then **Update to …** on each pack, with a preview).
 
 ## Create your own agents, skills, modes, rules and brain templates
-
-> **Early feature.** This arrives in Cairn 1.1. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures create` (see [Early features](#early-features)).
 
 Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
 
@@ -927,7 +932,7 @@ Some features are finished and tested but presented in a later version, so that 
 To use one now, open **Settings › Early features** in the app and turn it on, or from a terminal:
 
 ```bash
-cairn config set preferences.earlyFeatures create,brain-map   # a list; `null` turns them all off again
+cairn config set preferences.earlyFeatures brain-map,forecast-calendar   # a list; `null` turns them all off again
 cairn config get preferences.earlyFeatures
 ```
 

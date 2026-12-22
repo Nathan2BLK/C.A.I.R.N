@@ -291,6 +291,10 @@
 .sessions-zero { display: inline-flex; align-items: center; gap: 8px; }
 .sessions-tool { display: inline-flex; align-items: center; gap: 8px; }
 .sessions-table code.cell-sub { display: block; font-size: var(--p-text-xs); }
+/* A session the tool named: its name leads, the time and the short id stay on a line beneath. */
+.sessions-title { max-width: 34ch; }
+.sessions-sub { display: flex; align-items: baseline; gap: var(--p-space-2); max-width: 34ch; font-size: var(--p-text-2xs); }
+.sessions-sub code { min-width: 0; font-size: var(--p-text-xs); }
 .trend-multiples.n-2 .trend-frame, .trend-multiples.n-3 .trend-frame { grid-template-rows: 150px auto; }
 .trend-multiples.n-3 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .trend-multiples .trend-readout .trend-value { font-size: var(--p-text-lg); }

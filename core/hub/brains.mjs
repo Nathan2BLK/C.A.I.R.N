@@ -21,7 +21,7 @@ import { materializeTemplate } from '../brain/templates/materialize.mjs';
 import { availableTemplateIds, packTemplates } from '../brain/templates/registry.mjs';
 import { describeTemplate } from '../brain/templates/validate.mjs';
 import { SKIPPED_DIRECTORIES } from '../brain/vault.mjs';
-import { brainGitState, brainGitStateAsync, pushAllowed, syncSummary } from '../brain/sync.mjs';
+import { brainGitState, brainGitStateAsync, notRepoReason, pushAllowed, syncSummary } from '../brain/sync.mjs';
 import { findMovedBrain, relinkBrain, takenFolders } from '../brain/relocate.mjs';
 import { adoptPlan, applyAdopt } from '../brain/adopt.mjs';
 import { HubError } from './util.mjs';
@@ -37,6 +37,9 @@ const bad = (code, message) => { throw new HubError(400, code, message); };
 // Containment and sameness are checked on real paths (links and junctions followed): a link to the vault or
 // to ~/.cairn is the vault or ~/.cairn (core/security/real-path.mjs).
 const registeredAt = (vault, path) => loadBrains(vault).brains.find((brain) => brain.path && samePlace(brain.path, path));
+
+// The Templates folder holds blueprints, not notes: the brain screen and the map leave it out, so the count does too.
+const TEMPLATES_FOLDER = 'Templates';
 
 /**
  * Markdown files of a brain, in total and per top-level folder, without reading one: a cheap count
@@ -56,7 +59,7 @@ export function countFiles(root) {
     for (const entry of entries) {
       if (total >= MAX_FILES_COUNTED) { capped = true; return; }
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name)) walk(join(directory, entry.name), top ?? entry.name);
+        if (!SKIPPED_DIRECTORIES.has(entry.name) && !(top === null && entry.name === TEMPLATES_FOLDER)) walk(join(directory, entry.name), top ?? entry.name);
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
         total += 1;
         const key = top ?? '';
@@ -83,7 +86,7 @@ export async function countFilesAsync(root) {
     for (const entry of entries) {
       if (total >= MAX_FILES_COUNTED) { capped = true; return; }
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name)) await walk(join(directory, entry.name), top ?? entry.name);
+        if (!SKIPPED_DIRECTORIES.has(entry.name) && !(top === null && entry.name === TEMPLATES_FOLDER)) await walk(join(directory, entry.name), top ?? entry.name);
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
         total += 1;
         const key = top ?? '';
@@ -147,7 +150,9 @@ function gitViewOf(brain, read) {
     return { isRepo: false, summary: 'not-repo', error: String(error.message).split('\n')[0] };
   }
   const push = pushAllowed({ ...brain, encryption: brain.encryption ?? brain.card?.encryption });
-  return { ...state, summary: syncSummary(state), canPush: push.ok && state.isRepo && state.hasRemote, pushRefusal: push.reason, canPull: !brain.managed && state.isRepo && Boolean(state.upstream) };
+  // A folder inside a repository is versioned by it, but saved only with that repository's own flow: say why.
+  const refusal = push.ok && !state.isRepo && state.enclosing ? notRepoReason(state) : push.reason;
+  return { ...state, summary: syncSummary(state), canPush: push.ok && state.isRepo && state.hasRemote, pushRefusal: refusal, canPull: !brain.managed && state.isRepo && Boolean(state.upstream) };
 }
 
 function gitView(brain) {

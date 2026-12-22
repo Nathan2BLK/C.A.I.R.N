@@ -22,6 +22,8 @@ import { ImprovementsScreen } from './screens/improvements.mjs';
 import { SettingsScreen } from './screens/settings.mjs';
 import { BrainScreen } from './screens/brain.mjs';
 import { TeamScreen } from './screens/team.mjs';
+import { PacksScreen } from './screens/packs.mjs';
+import { CreateScreen } from './screens/create.mjs';
 import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
@@ -30,7 +32,8 @@ import { WhatsNewScreen } from './screens/whats-new.mjs';
 import { WelcomeScreen } from './screens/welcome.mjs';
 import { shouldOpenGuide, guideResume } from './lib/model-guide.mjs';
 import { startHubWatch } from './lib/hub-watch.mjs';
-import { loadFeatures } from './lib/features.mjs';
+import { loadFeatures, routeShownNow } from './lib/features.mjs';
+import { startLively, stopLively } from './lib/lively.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
 import { CoachMarks } from './components/tour.mjs';
@@ -43,6 +46,8 @@ const SCREENS = {
   improvements: (route) => html`<${ImprovementsScreen} route=${route} />`,
   brain: (route) => html`<${BrainScreen} route=${route} />`,
   team: (route) => html`<${TeamScreen} route=${route} />`,
+  packs: (route) => html`<${PacksScreen} route=${route} />`,
+  create: (route) => html`<${CreateScreen} route=${route} />`,
   workspace: (route) => html`<${WorkspaceScreen} route=${route} />`,
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
@@ -70,7 +75,7 @@ function NotFound({ route }) {
     <${EmptyState} icon="route" title="This page does not exist" body=${`The address may be from an older version of Cairn, or it was cut short. Pick a screen, or press ${IS_MAC ? '⌘ K' : 'Ctrl K'} to search.`}
       action=${term ? { label: `Search for ‘${term}’`, onClick: () => ui.set({ palette: true, paletteQuery: term }) } : { label: 'Go home', href: '#/' }} />
     <nav class="not-found-screens" aria-label="Screens">
-      ${ROUTES.map((r) => html`<a key=${r.name} class="btn btn-ghost btn-sm" href=${`#${r.path}`}>${r.label}</a>`)}
+      ${ROUTES.filter((r) => routeShownNow(r)).map((r) => html`<a key=${r.name} class="btn btn-ghost btn-sm" href=${`#${r.path}`}>${r.label}</a>`)}
     </nav>
   </div>`;
 }
@@ -115,7 +120,7 @@ function useGlobalKeys({ onPalette, onHelp, route }) {
       if (e.key === '/' && route.name !== 'brain') { e.preventDefault(); onPalette(); return; }
       if (e.key === 'g') { pendingG.current = Date.now(); return; }
       if (Date.now() - pendingG.current < 1200) {
-        const r = ROUTES.find((x) => x.key === e.key);
+        const r = ROUTES.find((x) => x.key === e.key && routeShownNow(x));
         pendingG.current = 0;
         if (r) { e.preventDefault(); navigate(r.name); }
         return;
@@ -161,7 +166,13 @@ function WorkspaceWindow() {
   </div>`;
 }
 
+// Livelier controls: pointer effects on top of the motion rules, off with reduced motion or without hover.
+function useLively() {
+  useEffect(() => { startLively(); return stopLively; }, []);
+}
+
 function App() {
+  useLively();
   const route = useRoute();
   const overview = useResource('/api/overview');
   const proposals = useResource('/api/proposals');

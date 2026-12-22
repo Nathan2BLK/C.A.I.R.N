@@ -497,6 +497,17 @@ const SYNC = {
   'no-remote': { label: 'No backup', tone: 'neutral', text: 'This brain is a git repository without a remote: it lives on this computer only.' },
   'not-repo': { label: 'Not versioned', tone: 'neutral', text: 'This brain is a plain folder: no history and no backup.' },
 };
+// The same states for a folder that sits inside a bigger repository (a brain that comes with a pack, say):
+// the repository versions it, so the words speak of this folder and that repository's remote.
+const SYNC_IN_REPOSITORY = {
+  clean: 'Everything in this folder is on the repository’s remote.',
+  changes: 'Notes changed in this folder are not on the repository’s remote yet.',
+  ahead: 'Commits that touch this folder are not on the repository’s remote yet.',
+  behind: 'The repository’s remote has commits that touch this folder: pull them in that repository.',
+  diverged: 'This computer and the repository’s remote both have new commits for this folder: merge them in a terminal.',
+  'no-upstream': 'The repository’s branch was never pushed.',
+  'no-remote': 'The repository has no remote: it lives on this computer only.',
+};
 const OP_WORD = { add: 'new', modify: 'changed', delete: 'deleted', rename: 'renamed', conflict: 'conflict' };
 
 /**
@@ -505,30 +516,38 @@ const OP_WORD = { add: 'new', modify: 'changed', delete: 'deleted', rename: 'ren
  */
 export function syncModel(git, now = new Date()) {
   if (!git) return null;
+  // A folder inside a repository: that repository's state, limited to this folder, and who saves it.
+  const inside = !git.isRepo && git.enclosing ? git.enclosing : null;
+  const state = inside || git;
   const s = SYNC[git.summary] || SYNC['not-repo'];
-  const changes = (git.changes || []).map((c) => ({ path: c.from ? `${c.from} → ${c.path}` : c.path, op: c.op, word: OP_WORD[c.op] || c.op }));
+  const changes = (state.changes || []).map((c) => ({ path: c.from ? `${c.from} → ${c.path}` : c.path, op: c.op, word: OP_WORD[c.op] || c.op }));
   const ago = (iso) => { if (!iso) return null; const d = Math.round((now.getTime() - new Date(iso).getTime()) / 60000); return d < 1 ? 'just now' : d < 60 ? `${d} min ago` : d < 1440 ? `${Math.round(d / 60)} h ago` : `${Math.round(d / 1440)} d ago`; };
   const counts = [
-    git.changeCount ? `${git.changeCount} file${git.changeCount === 1 ? '' : 's'} not saved` : null,
-    git.ahead ? `${git.ahead} commit${git.ahead === 1 ? '' : 's'} to push` : null,
-    git.behind ? `${git.behind} commit${git.behind === 1 ? '' : 's'} to pull` : null,
+    state.changeCount ? `${state.changeCount} file${state.changeCount === 1 ? '' : 's'} not saved` : null,
+    state.ahead ? `${state.ahead} commit${state.ahead === 1 ? '' : 's'} to push` : null,
+    state.behind ? `${state.behind} commit${state.behind === 1 ? '' : 's'} to pull` : null,
   ].filter(Boolean);
+  // Why Cairn saves nothing from here, in the person's words (the server says it: a pack's brain, or part of a repository).
+  const refusal = git.pushRefusal ? `${String(git.pushRefusal).charAt(0).toUpperCase()}${String(git.pushRefusal).slice(1)}.` : null;
   return {
     summary: git.summary,
     label: s.label,
     tone: s.tone,
-    text: counts.length ? `${counts.join(', ')}.` : s.text,
+    text: counts.length ? `${counts.join(', ')}.` : (inside && SYNC_IN_REPOSITORY[git.summary]) || s.text,
     isRepo: !!git.isRepo,
-    remote: git.remote || null,
-    remoteName: git.remoteName || null,
-    branch: git.branch || (git.detached ? 'detached HEAD' : null),
-    upstream: git.upstream || null,
-    lastSaved: git.upstreamCommit ? { when: ago(git.upstreamCommit.date), date: git.upstreamCommit.date, subject: git.upstreamCommit.subject } : null,
-    lastCommit: git.lastCommit ? { when: ago(git.lastCommit.date), date: git.lastCommit.date || null, subject: git.lastCommit.subject } : null,
-    checked: git.fetchedAt ? ago(git.fetchedAt) : 'never',
+    // Versioned by git, by a repository of its own or by one it sits inside: what the facts and the hint depend on.
+    versioned: !!git.isRepo || !!inside,
+    repository: inside ? { name: inside.name, top: inside.top, text: `Versioned by the repository ${inside.name}, not a repository of its own.${refusal ? ` ${refusal}` : ''}` } : null,
+    remote: state.remote || null,
+    remoteName: state.remoteName || null,
+    branch: state.branch || (state.detached ? 'detached HEAD' : null),
+    upstream: state.upstream || null,
+    lastSaved: state.upstreamCommit ? { when: ago(state.upstreamCommit.date), date: state.upstreamCommit.date, subject: state.upstreamCommit.subject } : null,
+    lastCommit: state.lastCommit ? { when: ago(state.lastCommit.date), date: state.lastCommit.date || null, subject: state.lastCommit.subject } : null,
+    checked: state.fetchedAt ? ago(state.fetchedAt) : 'never',
     changes,
-    more: git.truncated ? git.changeCount - changes.length : 0,
-    unpushed: git.unpushed || [],
+    more: state.truncated ? state.changeCount - changes.length : 0,
+    unpushed: state.unpushed || [],
     canPush: !!git.canPush && (git.changeCount > 0 || git.ahead > 0 || !git.upstream) && !git.behind,
     pushRefusal: git.pushRefusal || null,
     canPull: !!git.canPull && git.behind > 0 && !git.changeCount,
