@@ -391,10 +391,11 @@ export function previewModel(name, data = {}, context = {}) {
     const label = p.repo ? (p.repo.host === 'github.com' ? p.repo.path : p.repo.url) : 'the repository';
     return {
       summary: p.unchanged ? `${label} is already where this brain is backed up. Nothing would change.`
+        : p.create ? `Makes a private, empty repository ${label} in your GitHub account, then records it as the place ${p.id === 'own' ? 'your brain' : p.id} is backed up to${p.init ? ' (after starting a history in its folder)' : ''}. Nothing of your notes is sent yet: the first backup is the next step.`
         : `Records ${label} as the place ${p.id === 'own' ? 'your brain' : p.id} is backed up to${p.init ? ', after starting a history in its folder (git init)' : ''}. Nothing is sent yet: the first backup is the next step.`,
       changes: p.unchanged ? [] : [{ path: `${where}/.git/config`, op: p.init ? 'create' : 'modify', lines: [{ type: 'add', text: `[remote "origin"] url = ${p.repo.url}` }] }],
       command: data.command || null, reversible: true,
-      undo: p.unchanged ? null : `To take it back, run git -C "${where}" remote remove origin in a terminal. No note is touched either way.`,
+      undo: p.unchanged ? null : p.create ? `To take it back, delete the repository on GitHub (its Settings, at the bottom) and run git -C "${where}" remote remove origin in a terminal. No note is touched either way.` : `To take it back, run git -C "${where}" remote remove origin in a terminal. No note is touched either way.`,
       followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
@@ -656,6 +657,7 @@ export function resultToast(name, data = {}) {
     return { tone: r.repository === false ? 'warn' : 'ok', title: 'Your brain is made and connected', body: `${String(r.after).replace(/\\/g, '/')}: ${plural(r.files || 0, 'file')}. ${r.repository === false ? 'git was not found, so it has no history yet.' : 'It is on this computer only: back it up when you are ready.'}` };
   }
   if (name === 'brain-remote' && r && r.id) {
+    if (r.created) return { tone: 'ok', title: 'Private repository made', body: `${r.repository || 'It'} is private and empty on GitHub, and your brain is tied to it. Nothing was sent yet: send the first backup when you are ready.` };
     return { tone: 'ok', title: r.changed ? 'Backup place set' : 'Nothing to change', body: r.changed ? 'Nothing was sent yet. Send the first backup when you are ready.' : 'This brain was already tied to that repository.' };
   }
   if (name === 'config-vault' && r && r.after && r.repo) {

@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "github",
+  "generatedAt": "@now(-1m)",
+  "data": {
+    "gh": {
+      "installed": true,
+      "signedIn": true,
+      "login": "you",
+      "host": "github.com",
+      "hint": null
+    },
+    "links": {
+      "newRepo": "https://github.com/new?name=my-brain&visibility=private",
+      "install": "https://cli.github.com"
+    }
+  },
+  "notes": []
+}

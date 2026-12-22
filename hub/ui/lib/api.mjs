@@ -133,6 +133,7 @@ let mockVault = null;
 // A brain made or tied in the sample: null, then { name, remote, pushed } as the guide's backup steps go.
 let mockBackup = null;
 function mockBrainRemote(body) {
+  if (body.create) return mockBrainRepoCreate(body);
   const asked = String(body.repo || '').trim();
   const m = /^(?:https:\/\/github\.com\/|github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/.exec(asked);
   if (!m) throw new ApiError(`Refused: ${asked || 'this'} is not a repository: give owner/name (GitHub) or its https address.`, { status: 400, resource: 'actions/brain-remote' });
@@ -143,6 +144,20 @@ function mockBrainRemote(body) {
   if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command: `git -C "${path}" remote add origin ${url}`, writes: [`${path}/.git/config`] }, plan.notes);
   mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
   return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false } });
+}
+// Sample data: the GitHub CLI is "signed in as you", so the guide shows the one-click path.
+function mockBrainRepoCreate(body) {
+  const repoName = String(body.name || 'my-brain');
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(repoName)) throw new ApiError(`“${repoName}” cannot be a repository name: use letters, digits, dashes, dots and underscores.`, { status: 400, resource: 'actions/brain-remote' });
+  const url = `https://github.com/you/${repoName}.git`;
+  const path = mockVault || 'C:\\Users\\you\\Cairn\\brains\\my-brain';
+  const plan = { id: 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
+    create: { owner: 'you', name: repoName, private: true, description: 'Private backup of a Cairn brain' },
+    notes: ['Sample data: nothing is made on GitHub; on your own data the GitHub CLI makes a private, empty repository.', 'Cairn never sees or keeps your GitHub token: the GitHub CLI holds the sign-in and Cairn only receives its answer.'] };
+  const command = `gh api --hostname github.com -X POST user/repos -f name=${repoName} -F private=true && git -C "${path}" remote add origin ${url}`;
+  if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command, writes: [`https://github.com/you/${repoName} (a new private repository)`, `${path}/.git/config`] }, plan.notes);
+  mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
+  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
 }
 function mockVaultAction(body) {
   if (body.template) {
