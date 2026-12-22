@@ -28,7 +28,7 @@ export function BackgroundCard() {
       const env = await action(name, body);
       if (job && env.data.jobId) trackJob(env.data.jobId, job, { invalidates: ['/api/maintenance', '/api/'] });
       else if (ok) toast({ tone: 'ok', title: ok, body: (env.notes || [])[0] });
-      invalidate('/api/maintenance');
+      await invalidate('/api/maintenance');
     } catch (error) {
       toast({ tone: 'error', title: 'Not changed', body: error.message, timeout: 9000 });
     } finally { setBusy(null); }
@@ -49,12 +49,12 @@ export function BackgroundCard() {
       </${Row}>
       <${Row} title="Start when I sign in"
         body=${autostart?.available ? service.app ? 'Opens the Cairn app in the tray when you sign in, without a window and without admin rights. Turn it off at any time.' : 'Runs Cairn in the background from sign-in, without a window and without admin rights. Turn it off at any time.' : `Not available here: ${autostart?.reason || 'unknown platform'}.`}>
-        ${autostart?.available ? html`<${Switch} label="Start when I sign in" checked=${!!autostart.enabled} disabled=${busy === 'autostart'}
+        ${autostart?.available ? html`<${Switch} label="Start when I sign in" checked=${!!autostart.enabled}
           onChange=${(on) => run('autostart', 'service-autostart', { enabled: on }, { ok: on ? 'Cairn starts when you sign in' : 'Sign-in start is off' })} />` : null}
       </${Row}>
       ${data.jobs.map((job) => job.managedBy === 'app' ? html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status="Done by the Cairn app" />`
       : html`<${Row} key=${job.id} title=${job.title} body=${job.detail} status=${jobStatusLine(job)}>
-        <${Switch} label=${job.title} checked=${!!job.enabled} disabled=${busy === `${job.id}-on`}
+        <${Switch} label=${job.title} checked=${!!job.enabled}
           onChange=${(on) => run(`${job.id}-on`, 'maintenance-set', { job: job.id, enabled: on })} />
         <select class="input field-select" aria-label=${`${job.title}: how often`} value=${job.everyHours} disabled=${!job.enabled}
           onChange=${(e) => run(`${job.id}-every`, 'maintenance-set', { job: job.id, everyHours: Number(e.currentTarget.value) })}>
