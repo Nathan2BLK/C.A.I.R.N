@@ -10,6 +10,7 @@ import { currentVersion } from '../../version.mjs';
 import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
+import { isSignedOutError } from '../signed-out.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -154,6 +155,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   // and messages with an id of its own (`_meta["github.com/copilot"].agentId`).
   const openAgents = new Map(); // tool call id -> { name, key: its own id once seen }
   const agentKeys = new Map(); // its own id -> tool call id
+  const callCommands = new Map(); // tool call id -> the whole command it runs
   const callAgents = new Map(); // tool call id -> the sub-agent that made it
   const agentFor = (update) => {
     const key = update?._meta?.['github.com/copilot']?.agentId;
@@ -216,6 +218,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       closeStream();
       const agent = agentFor(update);
       if (agent) callAgents.set(id, agent);
+      if (update.rawInput?.command) { if (callCommands.size > 500) callCommands.clear(); callCommands.set(id, fullInput(update.rawInput)); }
       const helper = typeof update.rawInput?.agent_type === 'string' && update.rawInput.agent_type ? update.rawInput : null;
       emit({ type: 'tool.call', id, agent, name: update.title ?? null, kind: helper ? 'agent' : kind ?? 'other', title: update.title || 'Tool call', detail: inputSummary(update.rawInput),
         locations: pathsOf(update.locations), status: STATUS[update.status] ?? 'pending' });
@@ -273,8 +276,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       const title = PERMISSION_TITLE[kind] ?? 'Use a tool';
       const where = pathsOf(call.locations);
       const from = agentFor(call) ?? callAgents.get(call.toolCallId) ?? null;
+      // Copilot asks about the address alone when a command goes online: judge and show the command it belongs to.
+      const ran = typeof call.rawInput?.command === 'string' ? null : callCommands.get(call.toolCallId) ?? null;
       const { answer, risk, why } = options.judge
-        ? options.judge({ agent: from, kind: kind === 'other' && typeof call.rawInput?.agent_type === 'string' ? 'agent' : kind, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: kind === 'execute' ? fullInput(call.rawInput) : null, start: startOf(call.rawInput), input: fullInput(call.rawInput) })
+        ? options.judge({ agent: from, kind: kind === 'other' && typeof call.rawInput?.agent_type === 'string' ? 'agent' : kind, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: ran ?? (kind === 'execute' ? fullInput(call.rawInput) : null), start: startOf(call.rawInput), input: fullInput(call.rawInput) })
         : { answer: 'ask', risk: null, why: null };
       const pick = (...kinds) => offered.find((option) => kinds.includes(option.kind)) ?? null;
       let auto = null;
@@ -284,7 +289,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       else if (!why) auto = autoAnswer(options.level ?? 'ask', call, offered, cwd);
       if (auto && !auto.option) auto = null;
       emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, title, detail: where.length ? where.join('\n') : null,
-        command: fullInput(call.rawInput), agentNote: call.title ?? null,
+        command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null,
         // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one.
         options: once(offered, options.level, why), risk, why });
       if (auto) {
@@ -326,9 +331,11 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
 
   function explain(error) {
     const message = String(error?.message ?? error);
-    if (error?.code === -32000 || /auth/i.test(message)) return `${tool.name} is not signed in: ${message}. Sign in with the tool itself, then start again.`;
+    if (signedOut(error)) return `${tool.name} is not signed in. It said: ${message}`;
     return message;
   }
+  // ACP's own "sign in first" is error -32000; tools use that number for other failures too, so the words decide.
+  function signedOut(error) { return isSignedOutError(error?.message ?? error); }
 
   async function handshake() {
     const init = await request('initialize', {
@@ -426,7 +433,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     } catch (error) {
       closeStream();
       cancelPermissions();
-      if (!ended) emit({ type: 'turn.ended', turn, stop: 'error', error: explain(error) });
+      if (!ended) emit({ type: 'turn.ended', turn, stop: 'error', error: explain(error), ...(signedOut(error) ? { signedOut: true } : {}) });
     } finally {
       busy = false;
       if (queue.length && !ended) send(queue.shift());
@@ -446,7 +453,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       readLines(child.stdout, onLine);
       readLines(child.stderr, (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); });
       child.stdin.on('error', () => {});
-      const finish = (code, signal, detail) => {
+      const finish = (code, signal, detail, out = false) => {
         if (ended) return;
         ended = true;
         for (const pending of waiting.values()) { clearTimeout(pending.timer); pending.reject(new Error(`${tool.name} stopped.`)); }
@@ -454,7 +461,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         closeStream();
         cancelPermissions();
         const reason = stopping ? 'stopped' : code === 0 ? 'done' : 'failed';
-        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null });
+        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null, ...(out ? { signedOut: true } : {}) });
       };
       child.on('error', (error) => finish(null, null, `${tool.name} could not start: ${error.code ?? error.message}`));
       child.on('close', (code, signal) => finish(code, signal));
@@ -462,7 +469,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       ready.catch((error) => {
         emit({ type: 'notice', level: 'error', text: explain(error) });
         stopping = false;
-        finish(1, null, explain(error));
+        finish(1, null, explain(error), signedOut(error));
         stopTree(child);
       });
     },

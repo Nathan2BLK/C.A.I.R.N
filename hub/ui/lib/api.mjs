@@ -486,10 +486,32 @@ function mockFolders(path) {
     roots: ['C:\\', 'E:\\'] };
 }
 
+// Sample sign-ins: Kiro is signed out; signing in "finishes" after a few seconds. No tool is started.
+const mockSignIns = [
+  { id: 'claude-code', name: 'Claude Code', state: 'in', at: null, asks: true, canSignIn: true, canUseCode: false, command: 'claude auth login', job: null },
+  { id: 'copilot', name: 'GitHub Copilot CLI', state: 'unknown', at: null, asks: false, canSignIn: true, canUseCode: true, command: 'copilot login', job: null },
+  { id: 'kiro', name: 'Kiro CLI', state: 'out', at: null, asks: true, canSignIn: true, canUseCode: true, command: 'kiro-cli login', job: null },
+];
+function mockSignIn(path, body) {
+  const [id, verb] = path.split('/').slice(4);
+  if (!id) return envelope('workspace/signin', { tools: structuredClone(mockSignIns) });
+  const row = mockSignIns.find((r) => r.id === id);
+  if (!row) throw new ApiError('Sample data: no such tool.', { status: 404, resource: path });
+  if (verb === 'start') row.job = { state: 'waiting', useCode: Boolean(body.useCode), url: 'https://example.com/', code: body.useCode ? 'ABCD-1234' : null, message: null, stillIn: false, startedAt: new Date().toISOString() };
+  else if (verb === 'cancel') row.job = null;
+  else if (verb === 'check') { if (row.state === 'unknown') row.state = 'in'; }
+  else if (row.job?.state === 'waiting' && Date.now() - Date.parse(row.job.startedAt) > 6000) { row.job.state = 'done'; row.state = 'in'; }
+  return envelope('workspace/signin', { tool: structuredClone(row) }, ['Sample data: no tool is started.']);
+}
+
+let mockRules = { all: { send: 'ask', delete: 'ask' }, agents: { researcher: { online: 'alone' } } };
+
 async function mockWorkspace(path, body) {
   const clean = path.split('?')[0];
+  if (clean.startsWith('/api/workspace/signin')) return mockSignIn(clean, body);
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
+    if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     return mockGet(clean);
   }
@@ -506,6 +528,13 @@ async function mockWorkspace(path, body) {
       ? `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio --permission-mode ${level}${body.agent ? ` --agent ${body.agent}` : ''}`
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
+  }
+  if (clean === '/api/workspace/rules') { mockRules = body.rules; return envelope('workspace/rules', { rules: mockRules, minutes: 60 }); }
+  if (/\/switch$/.test(clean) && body.preview) {
+    const { state } = (await mockGet(clean.replace(/\/switch$/, ''))).data;
+    const said = state.items.filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && item.text);
+    const brief = `You are taking over a conversation the person had with another tool. You work in the same folder.\n\n${said.map((item) => `${item.kind === 'user' ? 'Person' : 'Agent'}: ${item.text}`).join('\n\n')}\n\nThe person's next message:`;
+    return envelope('workspace/switch', { preview: true, tool: body.tool, agent: body.agent, brief, passed: { messages: said.length, left: 0, cut: 0, files: state.files.length, plan: state.plan.length } });
   }
   // Team › Create on sample data: the request to the coach opens a made-up chat, so the page can be tried.
   if (clean === '/api/workspace/sessions' && /^Ask the coach to /.test(body.text || '')) return envelope('workspace/sessions', { session: { id: 'ws-mock-coach' } }, ['Sample data: a made-up chat with the coach. Nothing is created.']);

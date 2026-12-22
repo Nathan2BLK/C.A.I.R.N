@@ -19,6 +19,7 @@ let setMode = null;
 let setModelTo = null;
 
 process.stderr.write(`fake claude ${args.join(' ')}\n`);
+let flagSettings = null;
 const rl = createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   const msg = JSON.parse(line);
@@ -27,6 +28,11 @@ rl.on('line', (line) => {
     if (msg.request.subtype === 'set_permission_mode') setMode = msg.request.mode;
     else setModelTo = msg.request.model ?? 'default';
     out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {} } });
+    return;
+  }
+  if (msg.type === 'control_request' && msg.request?.subtype === 'apply_flag_settings') {
+    flagSettings = msg.request.settings;
+    out({ type: 'control_response', response: args.includes('old-model') ? { subtype: 'error', request_id: msg.request_id, error: 'Unknown control request' } : { subtype: 'success', request_id: msg.request_id, response: {} } });
     return;
   }
   if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {
@@ -82,6 +88,7 @@ async function turn(prompt) {
     result({ subtype: 'error_during_execution', is_error: true, result: '' });
     return;
   }
+  if (prompt.includes('rules?')) { text(`m${n}r`, [JSON.stringify(flagSettings)]); result(); return; }
   if (prompt.includes('settings?')) { text(`m${n}q`, [`mode=${setMode}`, ` model=${setModelTo}`]); result(); return; }
   if (prompt.includes('secret')) { text(`m${n}k`, ['token=ghp_', 'abcdefghijklmnopqrstuvwxyz0123456789AB']); result(); return; }
   text(`m${n}`, ['Hello', ' from', ' fake', ' Claude']);

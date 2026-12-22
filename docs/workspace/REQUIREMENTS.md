@@ -33,11 +33,11 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R4 (C)** Codex through `codex app-server`.
 
 ### Sessions
-- **R5 (M)** Start a session: tool, folder (chosen by the person), first message, agent (Cairn coordinator by default when Cairn is installed in that tool, else the tool's default), permission level (Ask me, Accept edits, Plan only), model when the tool allows it.
+- **R5 (M)** Start a session: tool, folder (chosen by the person), first message, agent (Cairn coordinator by default when Cairn is installed in that tool, else the tool's default), permission level (Controlled, Accept edits, Assisted, Full trust, Plan only), model when the tool allows it.
 - **R6 (M)** Before starting, show the exact command line, the folder and what the permission level allows (preview).
 - **R7 (M)** Stream the session: assistant text as it is written, thinking (folded), tool calls with kind, title, status and result, plans as a checklist, errors and retries.
 - **R8 (M)** Send follow-up messages to a running session; queue one while a turn runs.
-- **R9 (M)** Approvals: when the tool asks for permission, the session shows the request (tool, command or file, the options the tool offers) and the session list marks it "Needs you". Nothing is approved without a click. Unanswered requests never time out into an approval.
+- **R9 (M)** Approvals: when the tool asks for permission, the session shows the request (tool, command or file, the options the tool offers) and the session list marks it "Needs you". Nothing is approved without a click, except what the level the person chose for that session lets Cairn answer (R24), and the trail says so each time. Unanswered requests never time out into an approval.
 - **R10 (M)** Interrupt the current turn; stop the session (process ended, state kept).
 - **R11 (M)** Several sessions at once, on several tools; each one its own process.
 - **R11b (M)** Several tools (owner, 2026-12-15): compare the same task on 2 to 4 tools (Plan only) and carry a conversation on in another tool (owner, 2026-12-22: from inside the session); no automatic balancing (see Design, Several tools).
@@ -58,7 +58,7 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R21 (M)** Folders: only an existing absolute folder the person typed or picked; never the home folder or a drive root; never Cairn's own state folder.
 - **R22 (M)** Prompts and answers go through the process's stdin, never through a shell command line.
 - **R23 (M)** The session log on disk masks secret-like values (same rules as `cairn security scan`) and stays under `~/.cairn/workspace/`.
-- **R24 (M)** Bypass modes (`bypassPermissions`, `--allow-all-tools`, Kiro autonomous) are not offered.
+- **R24 (M)** Bypass modes of the tools (`bypassPermissions`, `--allow-all-tools`, Kiro autonomous) are never used: requests keep coming to Cairn at every level. *Assisted* lets Cairn answer what its fixed rules find low risk. *Full trust* answers everything, only after a warning the person confirms, for one session, for at most one hour, with a stop button on screen; it is never remembered or carried to another session. The person's rules (ask me, never; for every agent or one) hold at every level, and an agent cannot change them without being asked about it.
 - **R25 (S)** A per-session spending cap for tools that report cost (Claude Code `--max-budget-usd`).
 
 ### CLI

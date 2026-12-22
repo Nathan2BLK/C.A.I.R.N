@@ -12,7 +12,7 @@ import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
-import { handoverBrief } from './handover.mjs';
+import { handover } from './handover.mjs';
 import { assess, decide, FULL_TRUST_MINUTES, seenAfter } from './autonomy.mjs';
 import { normalizeRules, rulesProblem, strictestRules } from '../../hub/ui/lib/autonomy-rules.mjs';
 import { toolTitle } from './titles.mjs';
@@ -188,6 +188,15 @@ export class WorkspaceManager {
   /** Rules changed on the way: stricter ones apply at once; looser ones wait until a level is chosen again. */
   #rulesFor(rec) {
     try { return strictestRules(rec.rules, this.rules()); } catch { return rec.rules; }
+  }
+
+  /** Your rules were saved: running sessions take the stricter ones now, and their tool is told too. */
+  rulesChanged() {
+    for (const rec of this.sessions.values()) if (rec.driver?.alive) this.#tellRules(rec);
+  }
+
+  #tellRules(rec) {
+    try { rec.driver.configure({ rules: this.#rulesFor(rec) }); } catch { /* the session is ending: Cairn still judges what it is asked */ }
   }
 
   #levelRules(level) {
@@ -391,7 +400,7 @@ export class WorkspaceManager {
     const until = level === 'full' ? Date.now() + this.trustMs : null;
     const back = rec.state.mode === 'full' ? rec.trustBack : rec.state.mode;
     try { rec.driver.configure({ ...(level ? { level, until: until && new Date(until).toISOString() } : {}), ...(option ? { option: { id: option.id, value: option.value } } : {}) }); } catch (error) { throw new WorkspaceError(409, 'not_changed', error.message); }
-    if (level) { rec.rules = rules; this.#armTrust(rec, until, back); if (level !== 'full') rec.meta.level = level; }
+    if (level) { rec.rules = rules; this.#tellRules(rec); this.#armTrust(rec, until, back); if (level !== 'full') rec.meta.level = level; }
     if (option) rec.meta.choices = { ...(rec.meta.choices ?? {}), [option.id]: option.value };
     return this.#summary(rec);
   }
@@ -470,22 +479,27 @@ export class WorkspaceManager {
    * Carry a conversation on in another tool: a new session in the same folder, told what was said so far
    * (handover.mjs), with the person's next message. Same approvals.
    */
-  switchTool(id, { tool: toolId, text, agent } = {}) {
+  switchTool(id, { tool: toolId, text, agent, preview = false } = {}) {
     const rec = this.#record(id);
     const { state } = rec;
     const tool = toolById(toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${String(toolId).slice(0, 40)}.`);
-    if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
+    if (!preview && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
     const as = agent === undefined ? defaultAgent(tool, { home: this.home }) : agent;
     if (tool.id === state.tool && as === state.agentName && state.agentActive !== false) throw new WorkspaceError(400, 'same_tool', `This conversation is already in ${tool.name}, with the same agent.`);
     if (state.turnOpen) throw new WorkspaceError(409, 'working', `${toolById(state.tool)?.name ?? 'The agent'} is still working: let it finish or stop it, then switch.`);
     const from = toolById(state.tool)?.name ?? state.tool;
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
+    const brief = handover(state, { from, before: this.#earlierParts(state) });
+    if (preview) {
+      this.plan({ tool: tool.id, cwd: isChat ? null : state.cwd, agent: as }); // is the tool there, is the folder still fine
+      return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan } : null };
+    }
     return this.start({
       tool: tool.id, cwd: isChat ? null : state.cwd, text, level: state.mode === 'full' ? 'ask' : state.mode ?? 'ask',
       agent: as,
-    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, seen: rec.meta.seen ?? {}, brief: handoverBrief(state, { from, before: this.#earlierParts(state) }), ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
+    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, seen: rec.meta.seen ?? {}, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
   }
 
   /**

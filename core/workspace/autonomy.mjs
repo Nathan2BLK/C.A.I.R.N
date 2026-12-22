@@ -80,7 +80,11 @@ export function assess({ kind, name = null, title = null, paths = [], command = 
     found = kind === 'edit' && !refusal ? result(['edit'], 'low', 'It changes a file inside the session folder.') : result(['edit'], 'medium', kind === 'move' ? 'It moves or renames files.' : `It changes a file that is not ordinary work: ${refusal}.`);
   } else if (kind === 'delete') found = result(['delete'], 'high', 'It deletes files.');
   else if (kind === 'read' || kind === 'search') found = insideRead(cwd, paths, seams) ? result([], 'low', 'It reads inside the session folder.') : result(['outside'], 'medium', SAY.outside);
-  else if (kind === 'fetch') found = result(['online'], 'medium', SAY.online);
+  else if (kind === 'fetch') {
+    // A command that goes online can also send: the address alone does not say so.
+    const signs = COMMAND_SIGNS.filter(([action, pattern]) => action !== 'online' && command && pattern.test(command));
+    found = signs.length ? result(['online', ...signs.map(([action]) => action)], 'high', signs[0][2]) : result(['online'], 'medium', SAY.online);
+  }
   else {
     // A connected service (MCP) or a tool Cairn does not know. `name` is the tool's own identifier; a title may be
     // the agent's words, so it can raise the risk and never lower it.

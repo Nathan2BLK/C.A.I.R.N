@@ -15,8 +15,8 @@ import { readToolOptions } from './options.mjs';
 const VSCODE_SHIM = /(copilot-shim|github\.copilot-chat|[\\/]microsoft vs code( insiders)?[\\/]|[\\/]visual studio code[^\\/]*\.app[\\/]|[\\/]share[\\/]code[\\/]|[\\/]\.vscode(-server)?[\\/])/i;
 
 /**
- * Permission levels the person picks when starting a session. No level skips the person entirely:
- * bypass modes are not offered (requirements R24).
+ * Permission levels the person picks when starting a session. The tools' own bypass modes are never used:
+ * at every level the requests come to Cairn, which answers by fixed rules (requirements R24).
  *   ask    every action that needs approval comes to the person
  *   edits  file edits inside the session folder are accepted; commands and the rest still ask
  *   plan   the agent reads and plans; edits and commands are refused

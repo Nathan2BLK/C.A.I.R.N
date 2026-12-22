@@ -17,7 +17,8 @@ what needs you first, and a readable trail of what every agent does, hands off a
 ## Before you start
 
 - The tool's CLI is installed and signed in: `claude` (Claude Code), `copilot` (Copilot CLI, `npm install -g
-  @github/copilot`), `kiro-cli` (Kiro CLI), `codex-acp` (Codex ACP adapter). Check with `cairn workspace tools`.
+  @github/copilot`), `kiro-cli` (Kiro CLI), `codex-acp` (Codex ACP adapter). Check with `cairn workspace tools`
+  and `cairn workspace signin`. A tool that is signed out can [sign in from Cairn](#sign-in-to-a-tool-again).
 - Tools switched off in Setup › *Used by Cairn* are not offered.
 - A folder is optional. When you pick one, pick a project folder you trust: Claude Code runs the folder's own
   hooks and MCP servers (`.claude/settings.json`, `.mcp.json`) without asking, as in any `claude -p` run.
@@ -39,9 +40,10 @@ what needs you first, and a readable trail of what every agent does, hands off a
      (how long the model thinks) and speed when the tool has them. Claude Code lists its models from the start;
      Copilot, Kiro and Codex list theirs after the first session with them (Cairn keeps the last list each tool
      gave). A tool that offers no choice shows *Tool default*.
-   - **Approvals**: **Ask me** (every action that needs approval comes to you), **Accept edits** (file edits inside
-     the folder go ahead; commands and the rest still ask) or **Plan only** (the agent reads and plans; edits and
-     commands are refused). Cairn never offers modes that skip approvals, including the ones a tool lists itself.
+   - **Approvals**: **Controlled** (every action that needs approval comes to you), **Accept edits** (file edits
+     inside the folder go ahead; commands and the rest still ask), **Assisted** (low-risk work goes ahead alone),
+     **Full trust** (everything goes ahead, for one hour) or **Plan only** (the agent reads and plans; edits and
+     commands are refused). See [How much the agents do alone](#how-much-the-agents-do-alone).
    - **Agent**: the Cairn coordinator when Cairn is installed in that tool (Claude Code, Copilot CLI and Kiro CLI),
      or the tool's default agent.
 4. *See the exact command Cairn will run* shows the command line; Cairn checks it as you change settings.
@@ -52,6 +54,46 @@ what needs you first, and a readable trail of what every agent does, hands off a
 Defaults come from your last chat: tool, approvals, model and effort. The starters under the box (ask something,
 work in a project, make an agent or a skill, compare my tools) fill it in for you.
 
+## How much the agents do alone
+
+Each request shows its **risk** (low, medium, high) and the reason. Cairn works it out by fixed rules from what the
+action really does: no AI judges it, and what the agent says about itself never lowers it.
+
+- **Assisted**: edits and ordinary commands in the folder, and reads from a service you connected, go ahead. Deleting,
+  installing, going online, sending mail, publishing and anything Cairn does not recognise come to you.
+- **Full trust**: nothing is asked. Cairn warns you first, a line at the top shows the time left, and **Ask me again**
+  or **Stop** ends it at once. It lasts one hour at most, for this session only.
+- **Your rules** (Approvals chip, or Customize): for each kind of action, *Alone*, *Ask me* or *Never*, for every
+  agent or for one. They work for agents that handle mail or documents as well as for code. *Ask me* and *Never* hold
+  even in Full trust, and apply at once to running sessions.
+- After an agent has read a web page, a mail or a connected service, sending something out counts as high risk: that
+  text may have given it ideas.
+
+Good to know: this is not a closed room. An allowed command runs with your rights. An action that a tool's own
+settings already allow is not asked to Cairn (Claude Code takes your *Ask me* and *Never* rules over its settings;
+the other tools do not). Cairn reads commands by their words, so a disguised command can look harmless: use *Never*
+and *Controlled* where a mistake would cost you.
+
+## Sign in to a tool again
+
+When a tool is signed out, its sessions fail. Cairn shows it before you start (under the message box), in a session
+the tool refused, in the guided setup (*Your tools*) and in Setup › Your tools.
+
+1. Choose **Sign in**. Cairn runs the tool's own command (`claude auth login`, `copilot login`, `kiro-cli login` or
+   `codex login`) and the tool opens its page in your browser.
+2. Finish in the browser. The line in Cairn turns to *Signed in* by itself; in a refused session, **Send my message
+   again** picks up where you were.
+
+If the browser does not open, use the link Cairn shows, or **Use a code instead** (Copilot, Kiro, Codex): you confirm
+a code on any device. With Kiro, a company account usually needs the browser way. In a terminal:
+`cairn workspace signin` lists the tools, `cairn workspace signin kiro` signs one in (`--code` for the code way).
+
+- The tool keeps the sign-in. Cairn never asks for a password or token, does not read the tool's credential files and
+  does not show the account name.
+- Copilot CLI has no command that tells whether it is signed in. Cairn goes by its last session; **Check** opens an
+  empty session to find out (no model runs).
+- Kiro may refuse because it believes it is still signed in. **Sign out and in again** then signs it out first.
+
 ## Several tools
 
 - **Compare tools** (in New session, when two or more tools are found): the same task on 2 to 4 tools at once, in
@@ -59,11 +101,12 @@ work in a project, make an agent or a skill, compare my tools) fill it in for yo
   others: how far each got and what it used, in each tool's own unit.
 - **Change tool in the middle of a conversation**: open the **Tool** chip under the text (or **More** › *Continue
   in…*), pick another tool and write your next message. The new tool works in the same folder with the same
-  approvals. It gets the messages so far, the files changed and the plan, with secrets masked; read exactly what it
-  was told under *Carried on from…*. Those messages go to that tool's provider. Its private reasoning, its tool
+  approvals. It gets the messages so far, the files changed and the plan, with secrets masked. **Before you
+  send**, a panel says what it gets, what it does not get, and shows the exact text; you find the text again under
+  *Carried on from…*. Those messages go to that tool's provider. Its private reasoning, its tool
   outputs and the model you chose do not follow. The earlier session stays in the list, with a link both ways, and
   stops once the new tool answers; when the new tool fails first (not signed in, for example), the earlier session
-  is still there. While an agent works, let it finish or stop it first.
+  is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
 
 ## See whether the Cairn team is used
@@ -121,6 +164,8 @@ cairn workspace tools                  # what is available, versions, Cairn agen
 cairn workspace run --tool claude-code --cwd E:\Code\my-app "Explain the build script"
 cairn workspace run --tool kiro --cwd E:\Code\my-app --level plan "Plan the export feature"
 cairn workspace run --tool claude-code "Explain git worktrees in five lines"   # no folder: a chat
+cairn workspace signin                 # which tools are signed in
+cairn workspace signin kiro            # sign one in, with its own command
 cairn workspace list                   # past sessions
 ```
 

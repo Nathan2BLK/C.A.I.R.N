@@ -10,6 +10,7 @@ import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs'
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { hasStrictRule } from '../../../hub/ui/lib/autonomy-rules.mjs';
+import { isSignedOutError } from '../signed-out.mjs';
 
 // auto and full keep Claude Code asking: Cairn answers, so its rules see every request (autonomy.mjs).
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan', auto: 'default', full: 'default' };
@@ -226,7 +227,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         const error = msg.is_error && !interrupted ? (typeof msg.result === 'string' && msg.result ? msg.result : (msg.errors || []).join('\n') || 'The run failed.') : null;
         for (const id of pendingPermissions.keys()) emit({ type: 'permission.resolved', id, outcome: 'cancelled', by: 'tool' });
         pendingPermissions.clear();
-        emit({ type: 'turn.ended', turn, stop, durationMs: msg.duration_ms, error });
+        emit({ type: 'turn.ended', turn, stop, durationMs: msg.duration_ms, error, ...(error && isSignedOutError(error) ? { signedOut: true } : {}) });
         busy = false;
         interrupted = false;
         if (queue.length) send(queue.shift());
@@ -257,6 +258,10 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         }
         break;
       }
+      case 'control_response':
+        // An older Claude Code may not take new rules while it runs: say it, rather than let the person rely on them.
+        if (msg.response?.subtype === 'error' && /^cairn-rules-/.test(msg.response.request_id ?? '')) emit({ type: 'notice', level: 'warn', text: 'This version of Claude Code did not take your new rules while it runs. Cairn applies them to every request it gets; what Claude Code allows by its own settings follows them from the next session.' });
+        break;
       case 'control_cancel_request':
         if (pendingPermissions.delete(msg.request_id)) emit({ type: 'permission.resolved', id: msg.request_id, outcome: 'cancelled', by: 'tool' });
         break;
@@ -311,7 +316,15 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       emit({ type: 'permission.resolved', id: requestId, optionId, outcome: allow ? 'allowed' : 'denied', by: 'you' });
     },
     /** Change approvals or model while the session runs (the SDK's set_permission_mode and set_model). */
-    configure({ level, model, option, until = null, by = 'you' } = {}) {
+    configure({ level, model, option, rules, until = null, by = 'you' } = {}) {
+      if (rules) {
+        const next = claudeRules(rules) ?? { ask: [], deny: [] };
+        if (JSON.stringify(next) !== JSON.stringify(claudeRules(options.rules) ?? { ask: [], deny: [] })) {
+          controlSeq += 1;
+          write({ type: 'control_request', request_id: `cairn-rules-${controlSeq}`, request: { subtype: 'apply_flag_settings', settings: { permissions: next } } });
+        }
+        options.rules = rules;
+      }
       if (option) {
         if (option.id !== 'model') throw new Error('Claude Code sets the effort when the session starts. Start a new session to change it.');
         model = option.value;

@@ -254,7 +254,8 @@
        "kind": "reject_once"
       }
      ],
-     "outcome": null,
+     "risk": { "level": "low", "reason": "Everyday work inside the session folder.", "actions": ["run"] },
+          "outcome": null,
      "at": "@now(-5m)",
      "turn": 1,
      "agent": "ag2"

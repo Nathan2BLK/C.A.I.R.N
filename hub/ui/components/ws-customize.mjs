@@ -7,6 +7,7 @@ import { AgentFace } from './agent-face.mjs';
 import { SIDE_TAB_LABELS } from './ws-side.mjs';
 import { Button, Checkbox, Segmented, Switch } from './controls.mjs';
 import { Chip } from './ws-controls.mjs';
+import { RulesEditor } from './ws-autonomy.mjs';
 
 /** A drawing of a layout: the sessions list, the conversation, the side panel. */
 function LayoutArt({ list, side }) {
@@ -61,6 +62,10 @@ export function Customize({ prefs, onChange }) {
         <${Row} label="Plan as a cairn" hint="In a session's title bar: a stone set down per finished part.">
           <${Switch} checked=${prefs.progress} onChange=${(v) => onChange({ progress: v })} label="Show the plan as a cairn" word=${['Shown', 'Hidden']} size="sm" />
         </${Row}>
+      </section>
+      <section>
+        <h3>What the agents may do alone</h3>
+        <${RulesEditor} />
       </section>
       <section>
         <h3>Side panel</h3>
