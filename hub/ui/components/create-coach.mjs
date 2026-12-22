@@ -17,13 +17,13 @@ import { DraftChips, SessionChips, useDraft } from './ws-draft.mjs';
 import { useSession, useSessionActions } from './ws-live.mjs';
 
 const KEY = 'cairn.create.coach';
-const read = () => { try { return sessionStorage.getItem(KEY) || null; } catch { return null; } };
+const read = (key) => { try { return sessionStorage.getItem(key) || null; } catch { return null; } };
 
 /** The coach's chat of this page, kept while the app stays open, so a visit to another screen does not lose it. */
-export function useCoachSession() {
-  const [id, setId] = useState(read);
+export function useCoachSession(key = KEY) {
+  const [id, setId] = useState(() => read(key));
   const set = (next) => {
-    try { if (next) sessionStorage.setItem(KEY, next); else sessionStorage.removeItem(KEY); } catch { /* storage off: this visit only */ }
+    try { if (next) sessionStorage.setItem(key, next); else sessionStorage.removeItem(key); } catch { /* storage off: this visit only */ }
     setId(next || null);
   };
   return [id, set];

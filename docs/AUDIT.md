@@ -148,4 +148,4 @@ When `~/.cairn/packs/personal/` has instructions or skills, the install renders 
 
 ## Coach role
 
-The coach cannot run commands. The coordinator runs `cairn audit --json` and gives the output to the coach in the brief. The coach cites finding ids and drafts one file per proposal (an instruction bullet, a SKILL.md or a note). The user runs `cairn propose new` with those files, reviews with `cairn propose show`, and accepts or rejects. The CLI applies; the coach never edits the personal pack.
+Proposals are drafted on request, never on their own. On the hub's Improvements screen, "What Cairn found" lists the failing behaviour checks of the latest audit; "Draft a fix" opens the coach's chat on the page with those finding ids. The coach drafts one file per finding (an instruction bullet or a SKILL.md) and records it with `cairn propose new`, which only adds it to the list. From a terminal, give the coordinator the output of `cairn audit --json` and ask the coach for the same thing. The user reviews and accepts or rejects (the screen, or `cairn propose show`, `accept`, `reject`). The CLI applies; the coach never edits the personal pack.
