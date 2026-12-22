@@ -377,6 +377,11 @@ fn boot(app: AppHandle) {
             format!("Developer run: Cairn from {}", cairn.repo.display()),
         );
     }
+    let version = app.package_info().version.to_string();
+    let cairn = match cli_shim::settle(cairn, &version) {
+        Ok(settled) => settled,
+        Err(error) => return fail(&app, error),
+    };
     if let Err(error) = cli_shim::install(&cairn) {
         note(
             &app,
@@ -1001,6 +1006,14 @@ fn smoke_test(report: &str) -> i32 {
             .to_path_buf();
         let prefixed = if cfg!(windows) {
             std::path::PathBuf::from(format!(r"\\?\{}", dir.display()))
+        } else if cfg!(target_os = "linux") {
+            // deb, rpm and AppImage put the resources in <prefix>/lib/<product>, next to <prefix>/bin.
+            let lib = dir.join("..").join("lib").join("Cairn");
+            if lib.is_dir() {
+                lib
+            } else {
+                dir.clone()
+            }
         } else {
             dir.clone()
         };
