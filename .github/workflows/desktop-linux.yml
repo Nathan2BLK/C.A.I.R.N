@@ -170,7 +170,7 @@ jobs:
       - name: Install the .deb and the test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 webkit2gtk-driver ./spike/packages/*.deb
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 webkit2gtk-driver weston ./spike/packages/*.deb
           dpkg-query -W libwebkit2gtk-4.1-0
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION"
@@ -183,6 +183,45 @@ jobs:
             tauri-driver & driver=$!
             node scripts/desktop-ui-smoke-webdriver.mjs --app /usr/bin/Cairn --shot smoke/home-24.04.png --timeout 120; code=$?
             kill $driver; exit $code'
+          "$HOME/.local/bin/cairn" service stop
+      - name: Smoke test the app window on Wayland (no X11 display at all)
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile-wayland"
+          export PATH="$HOME/.cargo/bin:$PATH" HOME="$RUNNER_TEMP/profile-wayland" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          XDG_RUNTIME_DIR="$(mktemp -d)"; export XDG_RUNTIME_DIR
+          unset DISPLAY
+          weston --backend=headless --socket=cairn-test --width=1440 --height=960 > "$RUNNER_TEMP/weston.log" 2>&1 & weston=$!
+          for _ in $(seq 20); do [ -S "$XDG_RUNTIME_DIR/cairn-test" ] && break; sleep 0.5; done
+          set +e
+          WAYLAND_DISPLAY=cairn-test dbus-run-session -- bash -c '
+            tauri-driver & driver=$!
+            node scripts/desktop-ui-smoke-webdriver.mjs --app /usr/bin/Cairn --shot smoke/home-wayland.png --timeout 120; code=$?
+            kill $driver; exit $code'
+          code=$?
+          "$HOME/.local/bin/cairn" service stop
+          kill $weston
+          [ $code -eq 0 ] || cat "$RUNNER_TEMP/weston.log"
+          exit $code
+      # The app's process ends with its terminal's session here, as when a person closes the window.
+      - name: Opened from a terminal, Cairn keeps running once the app is closed
+        timeout-minutes: 3
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile-terminal"
+          export HOME="$RUNNER_TEMP/profile-terminal" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          cat > "$RUNNER_TEMP/terminal.sh" <<'INNER'
+          script -qfec /usr/bin/Cairn /dev/null < /dev/null > /dev/null 2>&1 &
+          for _ in $(seq 120); do "$HOME/.local/bin/cairn" service status 2>/dev/null | grep -q '^Running' && break; sleep 0.5; done
+          app="$(pgrep -n -x Cairn)" || { echo 'The app is not running'; exit 1; }
+          "$HOME/.local/bin/cairn" service status
+          kill "$app"
+          sleep 4
+          if pgrep -x Cairn; then echo 'The app is still running'; exit 1; fi
+          "$HOME/.local/bin/cairn" service status | tee "$HOME/after.txt"
+          "$HOME/.local/bin/cairn" service stop
+          grep -q '^Running' "$HOME/after.txt" || { echo 'The hub stopped with the app'; exit 1; }
+          INNER
+          xvfb-run -a dbus-run-session -- bash "$RUNNER_TEMP/terminal.sh"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

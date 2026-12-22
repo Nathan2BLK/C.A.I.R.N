@@ -272,6 +272,26 @@ pub fn quiet(command: &mut Command) -> &mut Command {
     command.stdin(Stdio::null())
 }
 
+/// Puts a program in a session of its own. On Linux, a program the app starts stays tied to the terminal
+/// the app was opened from: when that closes, the system hangs up on the whole session, and the
+/// background hub would stop with the window.
+fn own_session(command: &mut Command) -> &mut Command {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: setsid is async-signal-safe and touches no memory of the parent.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    command
+}
+
 /// Runs a program and waits at most `limit`. A CLI call that hangs (a locked file, an antivirus scan,
 /// a stuck git) must never freeze the app's start, Retry or Quit: on timeout the program is killed
 /// and an error says so. Output is read on helper threads so a full pipe cannot block the wait.
@@ -465,7 +485,7 @@ impl Cairn {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        quiet(&mut command)
+        own_session(quiet(&mut command))
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("Cannot start {}: {e}", self.node.display()))
@@ -503,6 +523,19 @@ mod tests {
             Some("/usr/share:/opt/share")
         );
         assert_eq!(without_mount("/tmp/.mount_CairnX//usr", mount), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_supervisor_gets_its_own_session() {
+        // Field 6 of /proc/<pid>/stat is the session id: a leader's is its own process id.
+        let mut command = Command::new("sh");
+        command.args(["-c", "cut -d' ' -f1,6 /proc/$$/stat"]);
+        let output = own_session(&mut command).output().unwrap();
+        let line = text(&output.stdout);
+        let ids: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(ids.len(), 2, "{line}");
+        assert_eq!(ids[0], ids[1]);
     }
 
     #[test]
