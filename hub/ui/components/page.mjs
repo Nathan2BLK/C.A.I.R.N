@@ -1,6 +1,7 @@
 // Page anatomy shared by every screen: PageHeader (title, plain lede, the screen's actions, the sample-data
 // notice), StatStrip (one connected strip of numbers) and Notice (one inline message style for sample data,
 // stale data and other facts about the page). Rendered from the first paint so nothing is pushed down later.
+import { Ticker } from './ticker.mjs';
 import { html } from '../vendor/preact-htm.mjs';
 import { apiMode } from '../lib/api.mjs';
 import { Precision } from './badge.mjs';
@@ -65,7 +66,7 @@ export function Stat({ label, value, unit, precision, delta, hint, href, onClick
     <span class="kpi-label">${label}${precision === true || precision === false ? html` <${Precision} exact=${precision} compact />` : null}</span>
     <span class="kpi-value-row">
       ${tone ? html`<span class=${`kpi-glyph tone-${tone}`} aria-hidden="true"><${Waymark} tone=${tone} size=${14} /></span>` : null}
-      <span class="kpi-value num">${value}</span>${unit ? html`<span class="kpi-unit">${unit}</span>` : null}
+      <span class="kpi-value num"><${Ticker} value=${value} /></span>${unit ? html`<span class="kpi-unit">${unit}</span>` : null}
       ${visual ? html`<span class="kpi-visual" aria-hidden="true">${visual}</span>` : null}
     </span>
     <span class="kpi-foot">

@@ -125,6 +125,7 @@ test('feedback: a name does not survive in a folder with spaces, another reposit
     assert.ok(!/contoso|jane|doe|srv01|secret-app|plan v2/i.test(out), `${text} => ${out}`);
     assert.match(out, /failed$/, `${text} => ${out}`);
   }
+  assert.equal(scrubText('C:\\Users\\jane\\brain failed, mail jane@acme.com').text, '[path removed] failed, mail [email removed]', 'the words after a path stay');
   const plain = 'node.js, README.md and hub/ui/app.mjs, then 3 and/or 4: Setup > Packs.';
   assert.equal(scrubText(plain).text, plain);
 });

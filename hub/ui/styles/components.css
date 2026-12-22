@@ -202,6 +202,25 @@ a.chip:hover .chip-value, button.chip:hover .chip-value { text-decoration: under
 .segmented button:hover { color: var(--text); }
 .segmented button.is-on { background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
 .segmented-sm button { height: 22px; padding: 0 var(--p-space-2); font-size: var(--p-text-2xs); }
+/* Glide (useGlide): one raised stone slides to the chosen segment instead of each segment lighting up. */
+.segmented.has-glide { position: relative; }
+.segmented.has-glide::before {
+  content: ""; position: absolute; left: 0; top: 0; pointer-events: none;
+  width: var(--glide-w, 0px); height: var(--glide-h, 0px); transform: translate(var(--glide-x, 0px), var(--glide-y, 0px));
+  border-radius: var(--p-radius-sm); background: var(--surface-raised); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line);
+}
+.segmented.is-gliding::before { transition: transform var(--dur-settle) var(--ease-settle), width var(--dur-settle) var(--ease-settle), height var(--dur-shift) var(--ease-shift); }
+.segmented.has-glide button { position: relative; }
+.segmented.has-glide button.is-on { background: transparent; box-shadow: none; }
+
+/* Hold to confirm (HoldButton): the fill crosses the button while it is held, and empties fast when let go. */
+.hold-btn { position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none; }
+.hold-fill {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in oklab, currentColor 22%, transparent);
+  transform: scaleX(0); transform-origin: 0 50%; transition: transform 160ms var(--ease-shift);
+}
+.hold-btn.is-holding .hold-fill { transform: scaleX(1); transition: transform 900ms linear; }
 /* Accent swatches: mineral chips, 3 px corners (theme-aware so they match the accent they set). */
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .swatch-sky { background: var(--p-lichen-500); }

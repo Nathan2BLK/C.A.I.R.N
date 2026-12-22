@@ -101,7 +101,7 @@ const CAIRN_LINK = /^https:\/\/github\.com\/Nathan2BLK\/C\.A\.I\.R\.N(?:[/?#]|$)
 
 // A path: folders may hold spaces ("Jane Doe", "OneDrive - Acme"), so a segment runs to the next separator. The
 // last one stops at a space, unless it goes on to a file extension or a " - Name" tail.
-const PATH_REST = String.raw`(?:[^\\/\r\n"\x60<>|*?:]{1,80}[\\/])*(?:[^\\/\r\n"\x60<>|*?:]{1,60}\.[A-Za-z0-9]{1,6}\b|[^\s"\x60<>|]*(?: - [^\s"\x60<>|]+)*)`;
+const PATH_REST = String.raw`(?:[^\\/\r\n"\x60<>|*?:]{1,80}[\\/])*(?:[^\\/\r\n"\x60<>|*?:,;@]{1,60}\.[A-Za-z0-9]{1,6}\b|[^\s"\x60<>|]*(?: - [^\s"\x60<>|]+)*)`;
 
 // Built-in rules, in order. Each says what it took out so the screen can name it. Whole paths and links go first,
 // so that no later rule cuts one in half and leaves the rest readable.

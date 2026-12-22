@@ -29,8 +29,8 @@ On step 4, **No, make me one** makes a personal brain on this computer: choose w
 
 The same screen then shows how to back it up to GitHub, in three steps:
 
-1. **Make a private, empty repository on GitHub.** You do this yourself, in your browser: Cairn holds no GitHub account. Choose **Private** and leave everything else unticked (no README).
-2. **Tell Cairn where it is**: type `owner/name`. Cairn checks that the repository is empty and that a stranger cannot read it, then only records its address. A public repository, or one that already holds files, is refused with the reason.
+1. **Make a private, empty repository on GitHub.** If the GitHub CLI (`gh`) is installed and signed in on this computer (`gh auth login`, once), the step shows **Make it for me…**: you read the preview, and `gh` makes `you/<name>` as a private, empty repository and Cairn ties your brain to it (so step 2 is done too). The CLI keeps the sign-in: Cairn holds no GitHub account, app or token. Without it, **Open GitHub: new repository** opens the page with the name and **Private** already filled in; leave everything else unticked (no README).
+2. **Tell Cairn where it is** (when you made the repository yourself): type `owner/name`. Cairn checks that the repository is empty and that a stranger cannot read it, then only records its address. A public repository, or one that already holds files, is refused with the reason.
 3. **Send the first backup.** You see every file before it leaves; each one is checked for passwords, keys and notes marked private.
 
 Git signs in with the account already set up on this computer (your git credential manager). Cairn never asks for a password or a token and keeps none. If git does not know your name yet, the preview says so and gives the two commands to run once. Later backups are on the brain's **Backup** tab; Cairn never pushes on its own. The backup is optional: you can continue without it and do it later from the same step.

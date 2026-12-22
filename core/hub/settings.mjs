@@ -6,6 +6,7 @@ import { HubError, keepBrokenCopy } from './util.mjs';
 import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
+import { lookProblems } from '../../hub/ui/lib/look.mjs';
 import { GUIDE_IDS, GUIDE_STATES } from '../../hub/ui/lib/guide-steps.mjs';
 import { MAX_TERMS, termProblem } from '../../hub/ui/lib/feedback.mjs';
 
@@ -32,6 +33,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   theme: 'system',
   density: 'comfortable',
   accent: null,
+  // Motion, text size, corners and rail labels (hub/ui/lib/look.mjs); null until the person changes one.
+  look: null,
   layoutPreset: 'overview',
   layout: [],
   showRestricted: false,
@@ -209,6 +212,8 @@ export function validateSettings(value) {
   if (value.accent !== null && !(typeof value.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.accent))) {
     invalid('accent must be null or a #rrggbb colour');
   }
+  const lookIssues = lookProblems(value.look);
+  if (lookIssues.length) invalid(lookIssues[0]);
   if (typeof value.showRestricted !== 'boolean') invalid('showRestricted must be true or false');
   if (value.showCommands !== undefined && typeof value.showCommands !== 'boolean') invalid('showCommands must be true or false');
   const displayName = validateDisplayName(value.displayName);
@@ -231,6 +236,7 @@ export function validateSettings(value) {
     theme: value.theme,
     density: value.density,
     accent: value.accent === null ? null : value.accent.toLowerCase(),
+    look: value.look ? { ...value.look } : null,
     layoutPreset: value.layoutPreset,
     layout,
     showRestricted: value.showRestricted,
