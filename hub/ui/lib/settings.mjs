@@ -5,6 +5,7 @@ import { normalizeCalendar } from './forecast-days.mjs';
 import { get, putSettings } from './api.mjs';
 import { normalizeWorkspacePrefs } from './workspace-prefs.mjs';
 import { normalizeGuide } from './guide-steps.mjs';
+import { normalizeTerms } from './feedback.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 
@@ -58,7 +59,7 @@ export const PRESETS = {
 
 export const presetLayout = (name) => (PRESETS[name] || PRESETS.overview).cards.map(([id, size]) => ({ id, size }));
 
-const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null, tour: null, guide: null };
+const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false, displayName: null, tour: null, guide: null, feedbackTerms: [] };
 export const settings = createStore({ ...DEFAULTS, loaded: false });
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -118,6 +119,8 @@ export function fromApi(raw = {}) {
     guide: normalizeGuide(raw.guide),
     // The person's Workspace set-up (panels, detail, look, what a new chat starts with).
     workspace: normalizeWorkspacePrefs(raw.workspace),
+    // Words the Feedback screen takes out of every report (kept in the settings file, never sent).
+    feedbackTerms: normalizeTerms(raw.feedbackTerms),
     // Days left out of the usage forecast (usage.calendar). Absent until read from the server, so a
     // save made before then never sends (and wipes) them.
     ...(raw.usage && typeof raw.usage === 'object' ? { forecastDays: normalizeCalendar(raw.usage.calendar) } : {}),
@@ -138,6 +141,7 @@ export function toApi(s) {
     displayName: s.displayName || null,
     tour: s.tour === 'offered' || s.tour === 'done' ? s.tour : null,
     guide: normalizeGuide(s.guide),
+    feedbackTerms: normalizeTerms(s.feedbackTerms),
     ...(s.workspace ? { workspace: normalizeWorkspacePrefs(s.workspace) } : {}),
     // Only usage.calendar: the server merges usage one key deep, so the quotas entered elsewhere stay.
     ...(s.forecastDays ? { usage: { calendar: normalizeCalendar(s.forecastDays) } } : {}),
