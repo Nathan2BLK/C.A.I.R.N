@@ -17,6 +17,7 @@ import { auditUnused } from './checks/unused.mjs';
 import { notRun } from './finding.mjs';
 import { inventory } from './inventory.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { readIgnoredTools } from '../tools/ignored.mjs';
 
 export const AUDIT_SCHEMA = 'cairn.audit/1';
 const DAY = 86400000;
@@ -25,6 +26,19 @@ export const latestAuditPath = (home) => join(resolve(home), 'audit', 'latest.js
 
 export function defaultLedgerPath(home, env = process.env) {
   return env.CAIRN_USAGE_LEDGER ?? join(resolve(home), 'usage', 'ledger.jsonl');
+}
+
+// The tools the install manifest holds files for, without the ones switched off in Setup: a tool Cairn is not
+// set up in costs nothing, so its files are not audited. Null (every tool) before the first install.
+function installedTools(home) {
+  try {
+    const manifest = parseJson(readFileSync(join(home, 'rendered', 'install', 'manifest.json'), 'utf8'));
+    const ids = new Set((manifest.files ?? []).map(({ adapter }) => adapter).filter(Boolean));
+    for (const id of readIgnoredTools({ home })) ids.delete(id);
+    return ids.size > 0 ? [...ids].sort() : null;
+  } catch {
+    return null;
+  }
 }
 
 // A check that throws is reported as not-run with the error, never dropped.
@@ -70,7 +84,7 @@ export async function runAudit({ home, packs, adapters, days = 30, now = new Dat
   // Installed Kiro steering lives beside the sessions root: ~/.kiro/steering.
   const steeringDir = roots.kiroSteering ?? join(dirname(roots.kiro), 'steering');
   const checks = [
-    await guarded('budgets', () => auditBudgets({ home: root, packs, adapters })),
+    await guarded('budgets', () => auditBudgets({ home: root, packs, adapters, installed: installedTools(root) })),
     transcriptError
       ? notRun('unused', transcriptError, { harness: 'copilot' })
       : await guarded('unused', () => auditUnused({ items, transcripts, days })),

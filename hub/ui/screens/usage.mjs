@@ -153,6 +153,8 @@ export function UsageScreen({ route }) {
   // (not loaded yet, or a tool that names nothing) every row keeps its id as before.
   const titles = useResource(`/api/usage/session-titles?days=${days}`, { skip: view !== 'sessions' });
   const [dayCursor, setDayCursor] = useState(null);
+  const [span, setSpan] = useState(null); // days picked by dragging on a chart
+  useEffect(() => { setSpan(null); setDayCursor(null); }, [days]);
   const job = useJob('collect');
   const toolFacts = useToolFacts();
   const toolsWord = usageToolsPhrase(toolFacts);
@@ -216,7 +218,7 @@ export function UsageScreen({ route }) {
     const multi = gauges.filter((g) => g.total > 0);
     // One day cursor for every per-day chart: by default the last day any tool recorded something.
     const lastAny = (m.series || []).reduce((acc, d, i) => (multi.some((g) => (d.cost[g.unit] || 0) > 0) ? i : acc), (m.series || []).length - 1);
-    const shared = { cursor: dayCursor, setCursor: setDayCursor, fallback: lastAny };
+    const shared = { cursor: dayCursor, setCursor: setDayCursor, fallback: lastAny, span, setSpan };
     const byUnit = Object.fromEntries(gauges.filter((g) => g.unit).map((g) => [g.unit, { label: g.label, series: g.series, total: g.total }]));
     body = html`
       <${FuelGauges} gauges=${gauges} days=${m.days} />
@@ -226,7 +228,11 @@ export function UsageScreen({ route }) {
         <div class="span-12">
           <${Card} id="trend" title=${multi.length > 1 ? 'Per day, one chart per tool' : 'Per day'} generatedAt=${m.ledger.updated || undefined} staleAfter=${LEDGER_STALE_MIN} source=${`cairn usage report --by day --since ${m.days}d --json`}>
             ${multi.length
-              ? html`<div class=${`trend-multiples n-${multi.length}`}>${multi.map((g) => html`<${UsageTrend} key=${g.source} series=${m.series} units=${m.units} only=${g.unit} tone=${g.series} name=${multi.length > 1 ? g.label : null} shared=${multi.length > 1 ? shared : null} />`)}</div>`
+              ? html`<div class=${`trend-multiples n-${multi.length}`}>${multi.map((g) => html`<${UsageTrend} key=${g.source} series=${m.series} units=${m.units} only=${g.unit} tone=${g.series} name=${multi.length > 1 ? g.label : null} shared=${shared} />`)}</div>
+                <p class="trend-span-foot small">${span
+                  ? html`<a class="btn btn-sm btn-secondary" href=${`#/usage?${days === 7 ? '' : `days=${days}&`}view=sessions&from=${m.series[span.from].day}&to=${m.series[span.to].day}`}>See the sessions of ${span.from === span.to ? 'that day' : 'those days'}</a>
+                    <button type="button" class="btn btn-sm btn-ghost" onClick=${() => setSpan(null)}>Show every day</button>`
+                  : html`<span class="faint">Drag across the days to add them up. With the keyboard: Shift and the arrows.</span>`}</p>`
               : html`<p class="faint">Nothing recorded in this range.</p>`}
           </${Card}>
         </div>
@@ -241,6 +247,7 @@ export function UsageScreen({ route }) {
         <div class="span-6">
           <${Card} id="by-model" title="By model" count=${m.byModel.reduce((s, g) => s + g.items.length, 0) || null} source="cairn usage report --by model --json">
             <${UnitBars} groups=${m.byModel} byUnit=${byUnit} partWord="a model name" label="Cost by model" empty="No model recorded usage in this window." />
+            ${m.modelGaps ? html`<p class="faint small uq-foot-note">${m.modelGaps}</p>` : null}
           </${Card}>
         </div>
       </div>`;

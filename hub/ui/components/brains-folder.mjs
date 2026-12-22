@@ -9,6 +9,7 @@ import { confirmAction } from '../lib/ui.mjs';
 import { brainsFolderModel } from '../lib/model-brain.mjs';
 import { Button } from './controls.mjs';
 import { Waymark } from './icons.mjs';
+import { PLATFORM, examplePath } from '../lib/platform.mjs';
 
 /** <BrainsFolder id /> the saved folder with what waits in it, and the field to give or change it. */
 export function BrainsFolder({ id = 'brains-folder' }) {
@@ -50,7 +51,7 @@ export function BrainsFolder({ id = 'brains-folder' }) {
       <label class="field-label" for=${`${id}-path`}>${m.path ? 'Use another folder' : 'Folder that holds your brains'}</label>
       <div class="vault-row">
         <input id=${`${id}-path`} class="input vault-input" type="text" value=${path} spellcheck="false" autocomplete="off" maxlength="1024"
-          placeholder="C:\\Users\\you\\Brains" aria-invalid=${error ? 'true' : undefined} aria-describedby=${`${id}-help${error ? ` ${id}-err` : ''}`}
+          placeholder=${examplePath(PLATFORM, 'Brains')} aria-invalid=${error ? 'true' : undefined} aria-describedby=${`${id}-help${error ? ` ${id}-err` : ''}`}
           onInput=${(e) => { setPath(e.currentTarget.value); setError(null); setChoice(null); }} />
         <${Button} type="submit" variant="secondary" icon="search" busy=${busy}>${choosing ? 'Preview…' : 'Find brains…'}</${Button}>
       </div>

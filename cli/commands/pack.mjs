@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { PackIndexError, loadPackIndex, searchPackIndex, shippedPackIds } from '../../core/pack-source/pack-index.mjs';
 import { currentVersion } from '../../core/version.mjs';
 import { findVault } from '../../core/brain/config.mjs';
+import { migratePack } from '../../core/pack-source/migrate.mjs';
 import { syncPackBrains } from '../../core/brain/pack-brains.mjs';
 
 // A pack may bring a brain: after a pack changes, its brain joins, follows or leaves the list of brains.
@@ -37,6 +38,7 @@ const USAGE = `pack requires one of:
   validate [<folder>] [--strict] [--json] [--org]
   card <name | folder> [--check] [--json] [--org] [--home <dir>]
   review <name | folder> [--json] [--home <dir>]
+  migrate <folder> [--write] [--json]
   add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
   update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--yes] [--home <dir>]
   update --all [--strict] [--dry-run] [--yes] [--home <dir>]
@@ -45,13 +47,14 @@ const USAGE = `pack requires one of:
   sync [--dry-run] [--home <dir>]
   remove <name> [--dry-run] [--home <dir>]`;
 const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256', '--index']);
-const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force', '--yes', '--check']);
+const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force', '--yes', '--check', '--write']);
 const ALLOWED = {
   list: ['--home'], info: ['--home'], agent: ['--home', '--dry-run'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
   card: ['--home', '--check', '--json', '--org'],
   review: ['--home', '--json'],
+  migrate: ['--write', '--json'],
   add: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--org'],
   update: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--all', '--yes'],
   remove: ['--home', '--dry-run'],
@@ -198,6 +201,16 @@ export async function runPack(args) {
       for (const line of formatNeeds(needs, { id: pack.id })) console.log(line);
       for (const finding of findings) console.log(`${finding.severity === 'info' ? 'info ' : 'warn '} ${finding.rule}: ${finding.message}`);
       return 0;
+    }
+    if (command === 'migrate') {
+      if (!name || extra.length > 0) throw new Error('pack migrate requires the folder of a pack you write');
+      const result = migratePack(name, { write: Boolean(values['--write']) });
+      if (values['--json']) { print(result); return result.problems.length ? 1 : 0; }
+      for (const { file, changes, backup } of result.files) console.log(`${file}\n${changes.map((change) => `  ${change}`).join('\n')}${result.written ? `\n  kept as ${backup}` : ''}`);
+      for (const { file, message } of result.problems) console.error(`${file}: ${message}`);
+      if (!result.files.length && !result.problems.length) console.log('Already in the current formats: nothing to change.');
+      else if (result.files.length && !result.written) console.log('Nothing written. To do it, add --write.');
+      return result.problems.length ? 1 : 0;
     }
     if (command === 'review') {
       if (!name || extra.length > 0) throw new Error('pack review requires one pack name or folder');

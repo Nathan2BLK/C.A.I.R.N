@@ -184,12 +184,15 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   </div>`;
 }
 
+/** A sentence whose `commands` are shown as code. */
+const withCommands = (text) => String(text ?? '').split('`').map((part, i) => (i % 2 ? html`<code class="code">${part}</code>` : part));
+
 function NoTools({ tools }) {
   return html`<div class="ws-empty">
     <${EmptyState} icon="terminal" stones=${2} title="No agent tool found on this computer"
       body="The workspace drives the command-line tools you already use. Install one of them, sign in once in a terminal, then come back." />
     <ul class="ws-install">
-      ${tools.map((t) => html`<li key=${t.id}><strong>${t.name}</strong><span>${t.install}</span></li>`)}
+      ${tools.map((t) => html`<li key=${t.id}><strong>${t.name}</strong><span>${withCommands(t.install)}</span></li>`)}
     </ul>
   </div>`;
 }

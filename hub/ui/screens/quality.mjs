@@ -14,7 +14,9 @@ import { Icon } from '../components/icons.mjs';
 import { Term } from '../components/term.mjs';
 import { Goals, BeforeAfter, SplitForm } from '../components/quality-goals.mjs';
 import { ScenarioList } from '../components/quality-scenarios.mjs';
-import { AuditGroups } from '../components/quality-audit.mjs';
+import { AuditGroups, auditCounts } from '../components/quality-audit.mjs';
+import { Compare } from '../components/quality-compare.mjs';
+import { compareModel } from '../lib/model-compare.mjs';
 import { QualityTrail } from '../components/quality-trail.mjs';
 import { SubNav, replaceQuery } from '../components/subnav.mjs';
 import { useToolFacts } from '../lib/hooks.mjs';
@@ -24,38 +26,22 @@ import { JobProgress, JobConfirm, startJob, useJob } from '../components/quality
 const ServerNotes = ({ notes }) => (notes.length ? html`<details class="server-notes"><summary>${plural(notes.length, 'note')} from Cairn</summary><ul>${notes.map((n) => html`<li>${plainNote(n)}</li>`)}</ul></details>` : null);
 const realNotes = (env) => ((env && env.notes) || []).filter((n) => !/^sample data/i.test(n));
 
-function HistoryLine({ runs }) {
-  const W = 148; const H = 36; const vals = runs.map((r) => r.passRate);
-  const lo = Math.min(...vals); const hi = Math.max(...vals); const pad = Math.max(0.004, (hi - lo) * 0.15);
-  const y = (v) => H - 4 - ((v - (lo - pad)) / ((hi + pad) - (lo - pad))) * (H - 8);
-  const x = (i) => 3 + (i * (W - 6)) / Math.max(1, vals.length - 1);
-  const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-  return html`<svg class="history-line" width=${W} height=${H} viewBox=${`0 0 ${W} ${H}`} role="img"
-    aria-label=${`Share of checked cases passed over the last ${vals.length} runs: ${vals.map((v) => fmtPct(v, 1)).join(', ')}`}>
-    <polyline points=${pts} />
-    ${vals.map((v, i) => html`<circle class=${i === vals.length - 1 ? 'is-last' : ''} cx=${x(i)} cy=${y(v)} r=${i === vals.length - 1 ? 3.2 : 2} />`)}
-  </svg>`;
-}
-
 function ChecksSummary({ model }) {
   const c = model.counts;
-  const hist = model.history;
+  const often = model.items.filter((s) => s.status === 'fail' && s.tone === 'error').length;
+  const seen = c.pass + c.fail;
   return html`<div class="checks-summary">
     <p class="checks-line">
-      <span class="num checks-big">${model.passRate === null ? '–' : fmtPct(model.passRate, 1)}</span>
-      <span class="muted">of <span class="num">${model.units ?? 0}</span> checked cases passed</span>
+      <span class="num checks-big">${c.pass} of ${seen}</span>
+      <span class="muted">rules always followed</span>
     </p>
     <p class="checks-counts small">
-      <span class="tone-ok"><${Icon} name="check" size=${12} /> ${c.pass} passing</span>
-      <span class=${c.fail ? 'tone-error' : 'faint'}><${Icon} name="cross" size=${12} /> ${c.fail} failing</span>
-      <span class="faint"><${Icon} name="minus" size=${12} /> ${c.noEvidence} no evidence</span>
-      <span class="faint"><${Icon} name="eye" size=${12} /> ${c.manual} manual</span>
+      ${c.fail - often ? html`<span class="tone-warn"><${Icon} name="alert" size=${12} /> ${c.fail - often} mostly followed</span>` : null}
+      ${often ? html`<span class="tone-error"><${Icon} name="cross" size=${12} /> ${often} often missed</span>` : null}
       ${c.invalid ? html`<span class="tone-warn"><${Icon} name="alert" size=${12} /> ${c.invalid} invalid</span>` : null}
+      <span class="faint">${c.noEvidence} not seen yet, ${c.manual} checked by hand</span>
+      <span class="faint">${model.passRate === null ? '' : html`<span class="num">${fmtPct(model.passRate, 1)}</span> of <span class="num">${model.units ?? 0}</span> cases overall`}</span>
     </p>
-    ${hist.length > 1 ? html`<div class="checks-trend">
-      <${HistoryLine} runs=${hist} />
-      <span class="faint small num">${fmtPct(hist[0].passRate, 1)} → ${fmtPct(hist[hist.length - 1].passRate, 1)} over ${hist.length} runs</span>
-    </div>` : null}
   </div>`;
 }
 
@@ -108,7 +94,7 @@ export function QualityScreen({ route }) {
 
   // One primary action (run the checks). The audit runs on Improvements, where its proposals are decided.
   const head = html`<${PageHeader} title="Quality"
-    lede=${html`Two goals say whether Cairn pays off: fewer credits per session (<${Term} id="g1">cost goal</${Term}>), and a team that behaves at least as well as before (<${Term} id="g2">quality goal</${Term}>). The <${Term} id="checks">behaviour checks</${Term}> read your recorded sessions on this laptop and cost no credits.`}
+    lede=${html`Is Cairn worth it? The <${Term} id="g1">cost goal</${Term}> asks whether sessions got cheaper, the <${Term} id="g2">quality goal</${Term}> whether the team still follows its rules. Everything is read on this laptop and costs no credits.`}
     actions=${html`
       <${Button} variant="primary" icon="play" busy=${!!replayJob} onClick=${runChecks}>Run the checks</${Button}>
       <${Button} icon="route" busy=${!!baselineJob} onClick=${compare}>Compare before and after…</${Button}>`} />`;
@@ -126,7 +112,9 @@ export function QualityScreen({ route }) {
   const goals = goalsModel(q.data);
   const checks = scenariosModel(q.data, audit.data || null, plist);
   const base = baselineModel(q.data);
+  const cmp = compareModel(q.data);
   const am = auditModel(audit.data || null, plist);
+  const ac = am ? auditCounts(am) : null;
   const replayFresh = checks ? freshness(checks.generatedAt, STALE.replay) : null;
   const baseFresh = base ? freshness(base.generatedAt, STALE.baseline) : null;
   const notes = realNotes(q.env);
@@ -135,14 +123,14 @@ export function QualityScreen({ route }) {
   return html`<div class="page page-quality">
     ${head}
     <${SubNav} label="Quality sections" base="quality" current=${view}
-      tabs=${[{ id: 'checks', label: 'Goals and checks', count: checks ? checks.counts.total : null }, { id: 'compare', label: 'Before and after' }, { id: 'audit', label: 'Audit findings', count: am ? am.counts.warn + am.counts.info || null : null }]} />
+      tabs=${[{ id: 'checks', label: 'Goals and checks', count: checks ? checks.counts.total : null }, { id: 'compare', label: 'Before and after' }, { id: 'audit', label: 'Audit findings', count: ac ? ac.warn || null : null }]} />
     <${JobProgress} kinds=${['replay', 'baseline', 'audit']} />
     <div class="quality-grid" key="ready">
       ${unread.length ? html`<div class="span-12"><${UnreadTools} items=${unread} onChecks=${runChecks} onCompare=${compare} /></div>` : null}
       ${view === 'checks' ? html`<div class="span-12">
         <${Card} id="goals" title="Goals" generatedAt=${base ? base.generatedAt : undefined} staleAfter=${STALE.baseline} source="cairn eval baseline --split <date> --json"
           footer=${goals.hasBaseline ? html`<span class="faint small">Cost is alert-only: missing the cost goal never blocks anything.</span>` : null}>
-          <${Goals} goals=${goals} onCompare=${compare} onUsage=${() => navigate('usage')} onJump=${jump} configured=${configured} />
+          <${Goals} goals=${goals} onCompare=${base ? () => replaceQuery('quality', { view: 'compare' }) : compare} onUsage=${() => navigate('usage')} onJump=${jump} configured=${configured} />
         </${Card}>
       </div>
 
@@ -150,10 +138,10 @@ export function QualityScreen({ route }) {
         <${Card} id="checks" title="Behaviour checks" count=${checks ? checks.counts.total : null} generatedAt=${checks ? checks.generatedAt : undefined} staleAfter=${STALE.replay} source="cairn eval replay --json">
           ${checks ? html`
             ${replayFresh && replayFresh.stale ? html`<${StaleNotice} text=${`These results are from ${relTime(checks.generatedAt)}. Run the checks again to include your recent sessions.`} />` : null}
-            <div class="qt-wrap"><h3 class="qt-head">Every run, oldest to latest</h3><${QualityTrail} history=${checks.history} /></div>
+            <div class="qt-wrap"><h3 class="qt-head">Share of cases passed, run by run</h3><${QualityTrail} history=${checks.history} /></div>
             <${ChecksSummary} model=${checks} />
             <${ScenarioList} model=${checks} filter=${show} onFilter=${setShow} />
-            <p class="faint small uq-foot-note">Each check replays your recorded sessions from ${toolsWord} against one rule of good teamwork. No model is called. “No evidence” means no session asked for that kind of work yet; it is not a failure.</p>
+            <p class="faint small uq-foot-note">Each check replays your recorded sessions from ${toolsWord} against one rule of good teamwork. No model is called. “Not seen yet” means no session asked for that kind of work; it is not a failure.</p>
             <${ServerNotes} notes=${notes.filter((n) => /replay/i.test(n))} />`
             : html`<${EmptyState} icon="quality" title="No behaviour checks yet"
               body=${`The checks replay your recorded sessions from ${toolsWord} against 12 rules of good teamwork, such as “commits only when you ask” or “stop means stop”. They run on this laptop, call no model and cost no credits. Use “Run the checks” at the top.`} />`}
@@ -162,23 +150,25 @@ export function QualityScreen({ route }) {
 
       ${view === 'compare' ? html`<div class="span-12">
         <${Card} id="before-after" title="Before and after Cairn" generatedAt=${base ? base.generatedAt : undefined} staleAfter=${STALE.baseline} source="cairn eval baseline --split <date> --json">
+          ${splitOpen ? html`<${SplitForm} initial=${defaultSplit(q.data)} starts=${q.data.starts} onSubmit=${submitSplit} busy=${!!baselineJob} onCancel=${() => setSplitOpen(false)} />` : null}
           ${base ? html`
             ${baseFresh && baseFresh.stale ? html`<${StaleNotice} text=${`This comparison is from ${relTime(base.generatedAt)}. Compare again to include recent weeks.`} />` : null}
-            <${BeforeAfter} model=${base} configured=${configured} />` : null}
+            ${cmp ? html`<${Compare} model=${cmp} onPick=${() => setSplitOpen(true)} />` : html`
+              <${Notice} tone="info" action=${{ label: 'Compare again…', onClick: compare }}>This comparison was made by an older Cairn: it averages all sessions together, whatever their length. Compare again to read each tool on sessions of the same size.</${Notice}>
+              <${BeforeAfter} model=${base} configured=${configured} />`}` : null}
           ${!base && !splitOpen ? html`<${EmptyState} compact icon="route" title="No comparison yet"
             body="Pick the day you started using Cairn with “Compare before and after…” at the top. Cairn compares the 30 days before with the days since, from your usage records and recorded sessions, and fills in both goals." />` : null}
-          ${splitOpen ? html`<${SplitForm} initial=${defaultSplit(q.data)} onSubmit=${submitSplit} busy=${!!baselineJob} onCancel=${() => setSplitOpen(false)} />` : null}
           <${ServerNotes} notes=${notes.filter((n) => /baseline/i.test(n))} />
         </${Card}>
       </div>` : null}
 
       ${view === 'audit' ? html`<div class="span-12">
-        <${Card} id="audit" title="Audit findings" count=${am ? am.counts.warn + am.counts.info || null : null} generatedAt=${am ? am.generated : undefined} staleAfter=${STALE.audit} source="cairn audit --json"
+        <${Card} id="audit" title="Audit findings" count=${ac ? ac.warn || null : null} generatedAt=${am ? am.generated : undefined} staleAfter=${STALE.audit} source="cairn audit --json"
           status=${audit.status === 'error' && !audit.data ? 'error' : audit.status === 'loading' && !audit.data ? 'loading' : 'ready'} error=${audit.error} onRetry=${audit.reload}
           footer=${html`<a class="card-link" href=${href('improvements')}>${am ? 'Run the audit again on Improvements' : 'Run an audit on Improvements'}<${Icon} name="arrowRight" size=${14} /></a>`}>
           ${am ? html`
             ${freshness(am.generated, STALE.audit).stale ? html`<${StaleNotice} text=${`This audit is from ${relTime(am.generated)}. Run it again on Improvements.`} />` : null}
-            <p class="faint small audit-window">Last ${am.days || 30} days · ${plural(am.counts.warn, 'warning')}, ${plural(am.counts.info, 'note')}</p>
+            <p class="faint small audit-window">Last ${am.days || 30} days · ${plural(ac.warn, 'warning')}, ${plural(ac.info, 'note')} · <a href="#/quality">rules the team missed are under Goals and checks</a></p>
             <${AuditGroups} model=${am} />
             <${ServerNotes} notes=${realNotes(audit.env).filter((n) => !/^audit check .* not run:/i.test(n))} />`
             : html`<${EmptyState} compact icon="search" title="No audit yet"

@@ -20,6 +20,8 @@ import { toast } from '../components/toast.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
 import { PackArt } from '../components/pack-art.mjs';
+import { thing } from '../lib/things.mjs';
+import { packThing, partThing } from '../components/thing-kinds.mjs';
 import { openPackPart } from '../components/pack-part.mjs';
 
 // Sample data: an agent switched in a preview is replayed onto the mock install, so the screen follows.
@@ -71,10 +73,10 @@ function PackSwitch({ p, onToggle }) {
   return html`<${Switch} checked=${p.enabled} onChange=${() => onToggle(p)} label=${`${p.title}: ${p.enabled ? 'on' : 'off'}. ${p.enabled ? 'Turn off' : 'Turn on'} with a preview first`} />`;
 }
 
-function PackCard({ p, i, onToggle }) {
-  return html`<article class=${`pk-card lively-card ${p.enabled ? 'is-on' : ''} settle-in`} data-k=${String(Math.min(i, 7))} aria-labelledby=${`pk-${p.name}`}>
+function PackCard({ p, i, onToggle, packs }) {
+  return html`<article class=${`pk-card lively-card ${p.enabled ? 'is-on' : ''} settle-in`} data-k=${String(Math.min(i, 7))} aria-labelledby=${`pk-${p.name}`} data-morph-group ...${thing('pack', p.name, () => packThing(p, { onToggle, packs, art: html`<${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${52} />` }))}>
     <div class="pk-card-top">
-      <${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} />
+      <span class="pk-card-art" data-morph=${`pack:${p.name}`}><${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} /></span>
       <div class="pk-card-tags">
         ${p.layer ? html`<span class="pk-layer">${p.layer}</span>` : null}
         ${p.update && p.update.available ? html`<${Badge} tone=${p.update.major ? 'warn' : 'info'} icon="arrowUp">Update</${Badge}>` : null}
@@ -94,8 +96,11 @@ function PackCard({ p, i, onToggle }) {
 
 function AgentRow({ a, p, canSwitch, onAgent }) {
   const off = a.off;
-  return html`<li class=${`pk-agent ${off ? 'is-off' : ''}`}>
-    <button type="button" class="pk-open-row pk-agent-text" aria-haspopup="dialog" onClick=${() => openPackPart(p, { name: a.name, open: { kind: 'agent', name: a.name } })}>
+  const item = { ...a, open: { kind: 'agent', name: a.name } };
+  const open = () => openPackPart(p, item);
+  const flips = canSwitch && !(a.lock && !off);
+  return html`<li class=${`pk-agent ${off ? 'is-off' : ''}`} ...${thing('pack-agent', `${p.name}/${a.name}`, () => partThing(p, item, { open, flip: flips ? () => onAgent(p, a) : null }))}>
+    <button type="button" class="pk-open-row pk-agent-text" aria-haspopup="dialog" onClick=${open}>
       <span class="pk-agent-name"><code>${a.name}</code>${a.tier ? html`<${Badge} tone="neutral">${a.tier}</${Badge}>` : null}${off ? html`<span class="tag is-dashed">Off</span>` : null}<${Icon} name="chevronRight" size=${14} /></span>
       ${a.text ? html`<span class="pk-agent-line muted small">${a.text}</span>` : null}
       ${a.lock ? html`<span class="pk-agent-lock faint small"><${Icon} name="shield" size=${12} /><span>${a.lock.text}</span></span>` : null}
@@ -116,7 +121,7 @@ function Group({ g, p }) {
       const body = html`<span class="pk-item-name">${g.plain ? it.name : html`<code>${it.name}</code>`}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}${it.open ? html`<${Icon} name="chevronRight" size=${14} />` : null}</span>
         ${it.text ? html`<span class="pk-item-text muted small">${it.text}</span>` : null}`;
       return html`<li key=${`${it.name} ${it.open ? it.open.name : ''}`}>${it.open
-        ? html`<button type="button" class="pk-open-row" aria-haspopup="dialog" onClick=${() => openPackPart(p, it)}>${body}</button>`
+        ? html`<button type="button" class="pk-open-row" aria-haspopup="dialog" ...${thing(`pack-${it.open.kind}`, `${p.name}/${it.open.name}`, () => partThing(p, it, { open: () => openPackPart(p, it) }))} onClick=${() => openPackPart(p, it)}>${body}</button>`
         : html`<div class="pk-item">${body}</div>`}</li>`;
     })}</ul>
   </section>`;
@@ -127,10 +132,10 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
   const groups = c ? c.groups.filter((g) => g.id !== 'agents') : [];
   const canSwitch = p.kind !== 'personal';
   const switchable = c ? c.agents.filter((a) => !a.lock).length : 0;
-  return html`<div class="pk-detail fade-in">
+  return html`<div class="pk-detail fade-in" data-morph-group>
     <a class="pk-back link-btn small" href=${href('packs')}><${Icon} name="arrowLeft" size=${14} /><span>All packs</span></a>
     <header class="pk-hero lively-card">
-      <${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${128} />
+      <span class="pk-hero-art" data-morph=${`pack:${p.name}`}><${PackArt} name=${p.name} layer=${p.layerId} stones=${p.stones} size=${128} /></span>
       <div class="pk-hero-text">
         <p class="pk-hero-tags">${p.layer ? html`<span class="pk-layer">${p.layer}</span>` : null}<code>${p.name}</code>${p.version ? html`<span class="faint num">v${p.version}</span>` : null}</p>
         <h1 class="pk-hero-title">${p.title}</h1>
@@ -172,6 +177,7 @@ export function PacksScreen({ route }) {
   const source = useAsk();
   const query = (route && route.query) || {};
   const [filter, setFilter] = useState(PACK_FILTERS.includes(query.show) ? query.show : 'all');
+  useEffect(() => { if (PACK_FILTERS.includes(query.show)) setFilter(query.show); }, [query.show]);
   const mock = apiMode().mode === 'mock';
   const name = route && route.params && route.params.id;
   useEffect(() => { document.title = 'Packs · Cairn'; }, []);
@@ -242,7 +248,7 @@ export function PacksScreen({ route }) {
       <${Segmented} size="sm" label="Show" value=${filter} onChange=${setFilter} options=${v.filters} />
       <span class="faint small">Every switch shows what changes first. A backup is kept.</span>
     </div>
-    ${shown.length ? html`<div class="pk-grid">${shown.map((p, i) => html`<${PackCard} key=${p.name} p=${p} i=${i} onToggle=${onToggle} />`)}</div>`
+    ${shown.length ? html`<div class="pk-grid">${shown.map((p, i) => html`<${PackCard} key=${p.name} p=${p} i=${i} onToggle=${onToggle} packs=${shown} />`)}</div>`
       : html`<${EmptyState} compact icon="pack" title="No pack here" body="Nothing matches this filter." action=${{ label: 'Show all packs', onClick: () => setFilter('all') }} />`}
     ${dialogs}
   </div>`;
