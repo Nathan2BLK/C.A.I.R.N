@@ -36,7 +36,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Controlled experiments call your agent tool's own model and use your credits, capped by the `--cap` you set, and nothing runs unless you start it (`--dry-run` shows the plan first).
 - Feedback adds one optional key to the hub settings, `feedbackTerms` (your own words to keep out of reports). An older Cairn that reads the file keeps it as it is and ignores it. Reports open on GitHub, so sending one needs a free GitHub account.
 - The Workspace keeps your settings from 1.0 and 1.1.0-rc.1. The level of detail called Essentials is now called Story and is the same level; faces, the plan cairn and every side tab start on, and each can be turned off in Customize.
-- Workspace sessions from earlier versions open as before. New Copilot CLI chats start as the Cairn coordinator when Cairn is set up in Copilot; pick *Default agent* under **Agent** to keep Copilot's own.
+- Workspace sessions from earlier versions open as before. New Copilot CLI chats start as the Cairn coordinator when Cairn is set up in Copilot; pick *Tool default* under **Agent** to keep Copilot's own.
 
 ### Added
 - **Change tool from inside a Workspace session.** The **Tool** chip under the text (or **More**) carries the conversation on in another tool from your next message: same folder, same approvals, and a brief with the messages so far, the files changed and the plan, secrets masked, which you can read in the new session. The two sessions link to each other, and the earlier one stops only once the new tool answers. It replaces *Hand to another tool*. New route `POST /api/workspace/sessions/<id>/switch`.
