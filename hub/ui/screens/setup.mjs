@@ -15,6 +15,7 @@ import { Button, CommandHint } from '../components/controls.mjs';
 import { ErrorState, Skeleton, StaleNotice } from '../components/states.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { PackSourceDialog } from '../components/pack-source-dialog.mjs';
+import { SignInCard } from '../components/ws-signin.mjs';
 import { ToolsCard, PacksCard, HealthCard, BudgetCard, UpdatesCard, BrainCard, verifyDrawer } from '../components/setup-sections.mjs';
 import { Journey, useJourney } from '../components/setup-journey.mjs';
 import { Waymark } from '../components/icons.mjs';
@@ -189,7 +190,7 @@ export function SetupScreen({ route }) {
     // S2: the section nav already says what each section holds; no second set of tiles under the steps.
     start: () => html`<${Journey} m=${m} model=${jm} onDoctor=${doctorClick} doctorBusy=${doctorBusy} onInstall=${() => openInstall()} />`,
     tools: () => html`<div class="setup-grid">
-      <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} onRemove=${openRemove} onVerify=${runVerify} onIgnore=${openIgnore} verifying=${verifying} /></div>
+      <div class="span-main setup-col"><${ToolsCard} m=${m} env=${env} onInstall=${openInstall} onRemove=${openRemove} onVerify=${runVerify} onIgnore=${openIgnore} verifying=${verifying} /><${SignInCard} title="Signed in for the Workspace?" /></div>
       <div class="span-side setup-col"><${BudgetCard} m=${m} env=${env} /></div>
     </div>`,
     brain: () => html`<${BrainCard} m=${m} env=${env} />`,

@@ -1,18 +1,23 @@
 // `cairn workspace`: the hub's Workspace from a terminal (scripts, checks, and trying a tool without the app).
 //   cairn workspace tools [--json] [--home <dir>]
+//   cairn workspace signin [<tool>] [--code] [--json] [--home <dir>]
 //   cairn workspace list [--json] [--home <dir>]
 //   cairn workspace run --tool <id> [--cwd <dir>] [--copy] [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
 //   cairn workspace copies [--tidy] [--json] [--home <dir>]
 //   cairn workspace bring <session id> [--home <dir>]
 // `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
 // (refused when there is no terminal to ask), stops after the first turn and keeps the history for the hub.
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { cairnHome } from '../../core/install/state.mjs';
+import { childEnv } from '../../core/security/child-env.mjs';
 import { WorkspaceManager } from '../../core/workspace/manager.mjs';
+import { SignInService, signInLaunch } from '../../core/workspace/signin.mjs';
 import { PERMISSION_LEVELS, workspaceTools } from '../../core/workspace/tools.mjs';
 
 const USAGE = `Usage:
   cairn workspace tools [--json] [--home <dir>]
+  cairn workspace signin [<tool>] [--code] [--json] [--home <dir>]
   cairn workspace list [--json] [--home <dir>]
   cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--copy] [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
   cairn workspace copies [--tidy] [--json] [--home <dir>]
@@ -26,12 +31,13 @@ have no session left. A copy with work that was not brought back is never remove
 const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model']);
 
 function parse(args) {
-  const options = { json: false, words: [] };
+  const options = { json: false, code: false, words: [] };
   for (let i = 0; i < args.length; i += 1) {
     const argument = args[i];
     if (argument === '--json') options.json = true;
     else if (argument === '--copy') options.copy = true;
     else if (argument === '--tidy') options.tidy = true;
+    else if (argument === '--code') options.code = true;
     else if (VALUE_OPTIONS.has(argument)) {
       const value = args[i + 1];
       if (value === undefined || value.startsWith('--')) throw new Error(`${argument} needs a value.`);
@@ -47,6 +53,15 @@ function askLine(question, { input = process.stdin, output = process.stderr } = 
   return new Promise((done) => {
     const rl = createInterface({ input, output });
     rl.question(question, (answer) => { rl.close(); done(answer.trim()); });
+  });
+}
+
+/** Run a tool's login command on this terminal: its questions, its browser, its exit code. */
+function runLogin({ file, args }, { env = process.env } = {}) {
+  return new Promise((done) => {
+    const child = spawn(file, args, { stdio: 'inherit', env: childEnv(env) });
+    child.on('error', () => done(1));
+    child.on('close', (code) => done(code ?? 1));
   });
 }
 
@@ -73,6 +88,7 @@ export function eventLine(event, names = new Map()) {
 export async function runWorkspace(args = [], {
   env = process.env, write = (text) => process.stdout.write(text), writeErr = (text) => process.stderr.write(text),
   manager: makeManager = (options) => new WorkspaceManager(options), tools = workspaceTools,
+  signins = (given) => new SignInService(given), login = runLogin,
   ask = askLine, interactive = Boolean(process.stdin.isTTY), signal = process,
 } = {}) {
   const [verb, ...rest] = args;
@@ -87,6 +103,25 @@ export async function runWorkspace(args = [], {
     for (const row of rows) {
       const state = row.ignored ? 'switched off in Setup' : row.found ? `found${row.version ? `, ${row.version}` : ''}${row.via === 'shim' ? ' (npm launcher)' : ''}` : 'not found';
       write(`${row.name.padEnd(20)} ${state}${row.found && row.defaultAgent ? `, Cairn agent ${row.defaultAgent}` : ''}\n`);
+    }
+    return 0;
+  }
+
+  if (verb === 'signin') {
+    const [id] = options.words;
+    if (id) {
+      try {
+        const launch = signInLaunch(id, { useCode: options.code });
+        write(`Running ${launch.command}. The tool keeps the sign-in; Cairn does not see it.\n`);
+        return await login(launch, { env });
+      } catch (error) { writeErr(`${error.message}\n`); return 1; }
+    }
+    const rows = await signins({ cairnHome: home, env, sessions: () => makeManager({ cairnHome: home, env }).list() }).list();
+    if (options.json) { write(`${JSON.stringify({ schema: 'cairn.workspace.signin/1', tools: rows.map(({ job, ...row }) => row) }, null, 2)}\n`); return 0; }
+    if (!rows.length) write('No agent CLI was found on this computer. See `cairn workspace tools`.\n');
+    for (const row of rows) {
+      const word = row.state === 'in' ? 'signed in' : row.state === 'out' ? `signed out: run \`cairn workspace signin ${row.id}\`` : 'not known: it shows when a session starts';
+      write(`${row.name.padEnd(20)} ${word}\n`);
     }
     return 0;
   }
