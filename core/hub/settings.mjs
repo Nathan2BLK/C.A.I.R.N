@@ -8,6 +8,7 @@ import { parseJson } from '../fs/json.mjs';
 import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
 import { lookProblems } from '../../hub/ui/lib/look.mjs';
 import { GUIDE_IDS, GUIDE_STATES } from '../../hub/ui/lib/guide-steps.mjs';
+import { MAX_TERMS, termProblem } from '../../hub/ui/lib/feedback.mjs';
 
 export const SETTINGS_SCHEMA = 'hub-settings/1';
 export const MAX_LAYOUT_CARDS = 50;
@@ -46,6 +47,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   usage: DEFAULT_USAGE,
   // How the person set up their Workspace screen (hub/ui/lib/workspace-prefs.mjs); null until they change it.
   workspace: null,
+  // Words the Feedback screen always takes out of a report (an employer, a client, a project). They stay in this file.
+  feedbackTerms: Object.freeze([]),
 });
 
 const ENUMS = {
@@ -173,6 +176,21 @@ function validateWorkspace(value) {
   return normalizeWorkspacePrefs(value);
 }
 
+/** The Feedback screen's own words: a list of up to MAX_TERMS short words, no repeats; missing means none. */
+function validateFeedbackTerms(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) invalid('feedbackTerms must be a list of words');
+  if (value.length > MAX_TERMS) invalid(`feedbackTerms holds at most ${MAX_TERMS} words`);
+  const kept = [];
+  value.forEach((item, index) => {
+    if (typeof item !== 'string') invalid(`feedbackTerms[${index}] must be text`);
+    const problem = termProblem(item, kept);
+    if (problem) invalid(`feedbackTerms[${index}]: ${problem}`);
+    kept.push(item.replace(/\s+/g, ' ').trim());
+  });
+  return kept;
+}
+
 /** The guided setup's state: null, or { state, step } with known values only. */
 function validateGuide(value) {
   if (value === undefined || value === null) return null;
@@ -228,6 +246,7 @@ export function validateSettings(value) {
     guide,
     usage: validateUsage(value.usage),
     workspace: validateWorkspace(value.workspace),
+    feedbackTerms: validateFeedbackTerms(value.feedbackTerms),
   };
 }
 
