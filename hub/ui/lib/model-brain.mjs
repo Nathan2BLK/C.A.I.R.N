@@ -210,6 +210,7 @@ const LINT_TEXT = {
   MULTILINE_YAML: (f) => `“${f.field}” uses a multi-line YAML value, which the brain cannot read; use a single-line value instead.`,
   STALE: () => 'Not verified for a long time: check it is still true.',
   VAULT_NOT_V2: () => 'The vault uses an older layout. Run cairn brain migrate to upgrade it.',
+  VAULT_NEWER: () => 'This brain was written by a newer Cairn. You can read it here; update Cairn to write in it.',
   VAULT_CONFIG_UNREADABLE: () => 'The vault settings file (_brain/config.json) cannot be read.',
 };
 
