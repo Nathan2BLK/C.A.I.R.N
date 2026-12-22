@@ -53,11 +53,12 @@ work in a project, make an agent or a skill, compare my tools) fill it in for yo
   others: how far each got and what it used, in each tool's own unit.
 - **Change tool in the middle of a conversation**: open the **Tool** chip under the text (or **More** › *Continue
   in…*), pick another tool and write your next message. The new tool works in the same folder with the same
-  approvals. It gets the messages so far, the files changed and the plan, with secrets masked; read exactly what it
-  was told under *Carried on from…*. Those messages go to that tool's provider. Its private reasoning, its tool
+  approvals. It gets the messages so far, the files changed and the plan, with secrets masked. **Before you
+  send**, a panel says what it gets, what it does not get, and shows the exact text; you find the text again under
+  *Carried on from…*. Those messages go to that tool's provider. Its private reasoning, its tool
   outputs and the model you chose do not follow. The earlier session stays in the list, with a link both ways, and
   stops once the new tool answers; when the new tool fails first (not signed in, for example), the earlier session
-  is still there. While an agent works, let it finish or stop it first.
+  is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
 
 ## See whether the Cairn team is used

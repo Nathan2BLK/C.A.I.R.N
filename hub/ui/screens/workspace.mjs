@@ -7,11 +7,12 @@
 // Everything). Panels (your sessions on the left; agents, plan, files, usage on the right) show, hide and
 // resize; "Customize" keeps how you like it (lib/workspace-prefs.mjs, stored in the hub settings).
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
-import { compareModel, filterSessions, folderLabel, groupSessionsBy, sessionName, STARTERS, stateMeta, switchTargets, teamState, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
+import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoverFailed, sessionName, STARTERS, stateMeta, switchTargets, teamState, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
 import { relTime } from '../lib/format.mjs';
 import { IS_MAC } from '../lib/shortcuts.mjs';
+import { workspaceRequest } from '../lib/api.mjs';
 import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
@@ -339,10 +340,48 @@ function LiveTrace({ state, live }) {
   </div>`;
 }
 
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+// A message the person wrote for a tool that did not start: kept for the conversation they go back to.
+const unsent = new Map();
+
+/** Before the switch: what the new tool will be told, what it will not, and the exact text. */
+function HandoverPreview({ id, state, next, onCancel }) {
+  const [res, setRes] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    setRes(null);
+    workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/switch`, { preview: true, tool: next.id, agent: next.agent })
+      .then((env) => alive && setRes({ data: env.data }), (error) => alive && setRes({ error }));
+    return () => { alive = false; };
+  }, [id, next.id, next.agent, state.lastSeq]);
+  const passed = res?.data?.passed;
+  const gets = passed ? [`${plural(passed.messages, 'message')} of this conversation`, passed.files ? `the list of ${plural(passed.files, 'changed file')}` : null, passed.plan ? 'the plan' : null, 'the same folder and approvals'].filter(Boolean).join(', ') : 'The same folder and approvals; nothing was said yet';
+  return html`<div class="ws-handover" role="status">
+    <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.name} takes over from your next message.</strong>
+      <${Button} size="sm" variant="ghost" onClick=${onCancel}>Stay in ${toolName(state.tool)}</${Button}></p>
+    ${res?.error ? html`<p>This will not work now: ${res.error.message}</p>` : null}
+    ${res?.data ? html`<dl>
+      <div><dt>It gets</dt><dd>${gets}.${passed?.left ? ` ${plural(passed.left, 'message')} in the middle left out, for length.` : ''}${passed?.cut ? ` ${plural(passed.cut, 'long message')} shortened.` : ''}</dd></div>
+      <div><dt>It does not get</dt><dd>What the commands printed, the private reasoning and the model of ${toolName(state.tool)}. Secrets Cairn recognises are hidden.</dd></div>
+      <div><dt>If it fails</dt><dd>This conversation stays open here, as it is.</dd></div>
+    </dl>
+    ${res.data.brief ? html`<details><summary>Read the exact text</summary><pre class="ws-output">${res.data.brief}</pre></details>` : null}` : null}
+  </div>`;
+}
+
+/** The new tool never answered: say that nothing is lost and lead back, with the message that was not handled. */
+function HandoverFailed({ state }) {
+  const back = toolName(state.from.tool);
+  const said = [...state.items].reverse().find((item) => item.kind === 'user')?.text ?? '';
+  return html`<div class="ws-linked"><p><${Icon} name="route" size=${14} /><span><strong>${toolName(state.tool)} did not take over.</strong> Your conversation in ${back} is unchanged.</span>
+    <${Button} size="sm" onClick=${() => { if (said) unsent.set(state.from.id, said); goSession(state.from.id); }}>Back to ${back} with your message</${Button}></p></div>`;
+}
+
 /** Where this conversation came from, and where it went on, when it changed tool. */
 function Linked({ state }) {
   const link = (to) => html`<a href=${`#/workspace/${encodeURIComponent(to.id)}`}>Open that part</a>`;
   if (!state.from && !state.to) return null;
+  if (handoverFailed(state)) return html`<${HandoverFailed} state=${state} />`;
   return html`<div class="ws-linked">
     ${state.from ? html`<p><${Icon} name="route" size=${14} /><span>Carried on from ${toolName(state.from.tool)}. ${link(state.from)}</span></p>` : null}
     ${state.from && state.brief ? html`<details><summary>What ${toolName(state.tool)} was told</summary><pre class="ws-output">${state.brief}</pre></details>` : null}
@@ -355,7 +394,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const { state, summary, status, error, live, reload } = session;
   const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null), onSwitched: (next) => next && goSession(next.id) });
   const [view, setView] = useState('steps');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => unsent.get(id) ?? '');
+  useEffect(() => { unsent.delete(id); }, [id]);
   // The tool the person picked for the next message; null: stay in this one.
   const [next, setNext] = useState(null);
   const input = useRef(null);
@@ -420,6 +460,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
           : html`<${Conversation} state=${state} live=${live} prefs=${prefs} busy=${busy} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} />`}
         <div class="ws-foot" data-width=${prefs.width}>
           <${PlanLine} plan=${state.plan} />
+          ${next ? html`<${HandoverPreview} id=${id} state=${state} next=${next} onCancel=${() => pickNext(null)} />` : null}
           <${MessageBox} inputRef=${input} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
             placeholder=${placeholder} disabled=${!can} working=${working} queued=${summary?.queued ?? 0}
             primary=${{ busy: busy === 'prompt' || busy === 'continue' || busy === 'switch', stopping: busy === 'interrupt', label: next ? `Send to ${next.name}` : live ? null : 'Continue' }}
