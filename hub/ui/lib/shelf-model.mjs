@@ -17,10 +17,12 @@ export function comparable(items) {
  * One row per fact any of them has: [{ label, same, cells: [{ text, list: [{ name, shared }] | null }] }].
  * A list compares entry by entry, over every entry, not over the shortened text of the card.
  */
-export function compareRows(items) {
-  const labels = [...new Set(items.flatMap((i) => (i.facts || []).map((f) => f.label)))];
+export function compareRows(kept) {
+  // What a thing is for counts too: two skills may differ by nothing else.
+  const items = kept.map((i) => ({ facts: [...(i.line ? [{ label: 'What it is', value: i.line }] : []), ...(i.facts || [])] }));
+  const labels = [...new Set(items.flatMap((i) => i.facts.map((f) => f.label)))];
   return labels.map((label) => {
-    const facts = items.map((i) => (i.facts || []).find((f) => f.label === label) || null);
+    const facts = items.map((i) => i.facts.find((f) => f.label === label) || null);
     const lists = facts.some((f) => f && f.list) ? facts.map((f) => (f ? f.list || [String(f.value)] : [])) : null;
     if (!lists) {
       const text = facts.map((f) => (f ? String(f.value) : null));

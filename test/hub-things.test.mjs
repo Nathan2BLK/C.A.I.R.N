@@ -123,3 +123,8 @@ test('rail: every screen says what it is for on its card', () => {
   const kinds = ui('components/thing-kinds.mjs');
   for (const n of names) assert.match(kinds, new RegExp(`^  ${n}: \\{ line: `, 'm'), `${n} has no line in SCREENS`);
 });
+
+test('shelf: two things that differ only by what they are for are not called the same', () => {
+  const rows = compareRows([{ line: 'Plans', facts: [{ label: 'Pack', value: 'Dev' }] }, { line: 'Reviews', facts: [{ label: 'Pack', value: 'Dev' }] }]);
+  assert.deepEqual(rows.map((r) => [r.label, r.same]), [['What it is', false], ['Pack', true]]);
+});

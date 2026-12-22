@@ -80,6 +80,22 @@ export function packThing(p, { onToggle, art = null, packs = [] }) {
   };
 }
 
+const PART = { agent: ['Agent', 'team'], skill: ['Skill', 'spark'], mode: ['Coordinator mode', 'route'] };
+
+/** One openable part on a pack's page. `open` shows the same panel as a click; `flip` is the agent's own switch, when it has one. */
+export function partThing(p, it, { open, flip = null }) {
+  const [word, icon] = PART[it.open.kind] || ['Part', 'pack'];
+  return {
+    icon, kindLabel: `${word} of ${p.title}`, title: it.name, line: it.text || null,
+    facts: [fact('Pack', p.title), fact('Model tier', it.tier || it.badge), it.open.kind === 'agent' ? fact('State', it.off ? 'Off' : it.lock ? 'Always on' : 'On') : null].filter(Boolean),
+    actions: [
+      { id: 'open', label: 'See what is inside', icon: 'note', run: open, group: 'open' },
+      flip ? { id: 'flip', label: it.off ? 'Turn on…' : 'Turn off…', icon: it.off ? 'check' : 'minus', group: 'do', run: flip } : null,
+      copy('Copy its name', it.name),
+    ],
+  };
+}
+
 export function agentThing(a, { days = 30, open, team = [] }) {
   const used = a.usage && a.usage.measured;
   return {
