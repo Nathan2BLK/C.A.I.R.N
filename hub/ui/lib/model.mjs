@@ -626,6 +626,13 @@ export function previewModel(name, data = {}, context = {}) {
       more: Math.max(0, changed.length - 40), command: 'cairn install --apply', reversible: changed.length > 0, undo: changed.length > 0 ? UNDO.backup : null, followUp: null, blocked: null, job: false,
     };
   }
+  if (name === 'schedule-set' || name === 'schedule-delete') {
+    const changes = (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: [] }));
+    const base = { changes, command: null, followUp: null, notes: [], blocked: null, job: false };
+    return name === 'schedule-delete'
+      ? { ...base, summary: 'Deletes this task and the list of its runs. The sessions it had in the Workspace stay there.', reversible: false, undo: null }
+      : { ...base, summary: data.scriptChanged ? 'The script is not the one you approved: its content changed. Read it first. Turning the task on accepts it as it is now.' : 'The script is the one you approved. It runs again at its next time.', reversible: true, undo: 'Turn the task off again at any time.' };
+  }
   const writes = data.writes || [];
   return {
     summary: writes.length ? `Runs ${data.command || name}. It writes only the ${writes.length === 1 ? 'file' : 'files'} listed below.` : `Runs ${data.command || name}. Nothing is written.`,
@@ -648,6 +655,7 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'pack-agent' && r && r.agent) return { tone: 'ok', title: `${r.agent} is ${r.enabled ? 'on' : 'off'} in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : 'Your tools follow when the pack is on.' };
   if (name === 'repair-file' && r && r.file) return repairToast(r);
+  if (name === 'schedule-set') return { tone: 'ok', title: r.enabled ? 'The task is on' : 'The task is off' };
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
   if (name === 'update-check' && r && (r.current || r.message)) {
     const u = updateModel({ status: 'done', result: r }); return { tone: u.tone === 'info' ? 'info' : u.tone, title: u.title, body: u.body };

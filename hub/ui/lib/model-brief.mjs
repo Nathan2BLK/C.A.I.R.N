@@ -15,7 +15,7 @@ export const BRIEF_ROUTE = {
   baseline: { route: 'quality', id: null, short: 'Baseline', where: 'Quality' },
   usage: { route: 'usage', id: null, short: 'Usage', where: 'Usage' },
   updates: { route: 'settings', id: null, short: 'Updates', where: 'Settings' },
-  maintenance: { route: 'settings', id: 'background', short: 'Jobs', where: 'Background jobs' },
+  maintenance: { route: 'scheduled', id: null, short: 'Jobs', where: 'Scheduled' },
 };
 
 // Waymark glyph per status: ok = solid, attention = the blaze that asks for you, none = dashed (no data).

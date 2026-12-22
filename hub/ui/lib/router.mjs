@@ -12,6 +12,7 @@ export const ROUTES = [
   { name: 'create', path: '/create', label: 'Create', icon: 'plus', group: null, key: 'c' },
   { name: 'team', path: '/team', label: 'Team', icon: 'team', group: null, key: 't' },
   { name: 'workspace', path: '/workspace', label: 'Workspace', short: 'Sessions', icon: 'terminal', group: null, key: 'w' },
+  { name: 'scheduled', path: '/scheduled', label: 'Scheduled', short: 'Schedule', icon: 'clock', group: null, key: 'd' },
   { name: 'usage', path: '/usage', label: 'Usage', icon: 'usage', group: 'observe', key: 'u' },
   { name: 'quality', path: '/quality', label: 'Quality', icon: 'quality', group: 'observe', key: 'q' },
   // Feedback sits with Setup and Settings: it is about Cairn itself, not about your work.

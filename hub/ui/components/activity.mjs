@@ -60,17 +60,18 @@ export function JobsDock() {
 
 /* ---------------- Data hooks ---------------- */
 
-/** Notifications from the data the hub already has: jobs, overview, proposals, maintenance, brains, install. */
+/** Notifications from the data the hub already has: jobs, overview, proposals, maintenance, schedules, brains, install. */
 export function useNotifications() {
   const s = useStore(live);
   const overview = useResource('/api/overview');
   const proposals = useResource('/api/proposals');
   const maintenance = useResource('/api/maintenance');
+  const schedules = useResource('/api/schedules');
   const brains = useResource('/api/brain/brains');
   const install = useResource('/api/install');
   const read = useMemo(() => new Set(s.read), [s.read]);
-  const list = useMemo(() => notifications({ jobs: s.jobs, overview: overview.data, proposals: proposals.data, maintenance: maintenance.data, brains: brains.data, install: install.data },
-    { read, readBefore: s.readSince, now: new Date() }), [s.readSince, s.jobs, overview.data, proposals.data, maintenance.data, brains.data, install.data, read]);
+  const list = useMemo(() => notifications({ jobs: s.jobs, overview: overview.data, proposals: proposals.data, maintenance: maintenance.data, schedules: schedules.data, brains: brains.data, install: install.data },
+    { read, readBefore: s.readSince, now: new Date() }), [s.readSince, s.jobs, overview.data, proposals.data, maintenance.data, schedules.data, brains.data, install.data, read]);
   return { list, unread: unreadCount(list), loading: !overview.data && overview.status === 'loading' };
 }
 
@@ -80,13 +81,14 @@ function useActivity(days = 7) {
   const usage = useResource('/api/usage?days=14');
   const proposals = useResource('/api/proposals');
   const maintenance = useResource('/api/maintenance');
+  const schedules = useResource('/api/schedules');
   const feed = useMemo(() => activityFeed({
     sessions: usage.data ? usage.data.sessions || [] : (overview.data && overview.data.usage && overview.data.usage.topSessions) || [],
     toolNames: RECORD_NAMES,
     notes: (overview.data && overview.data.brain && overview.data.brain.recent) || [],
     proposals: proposals.data ? proposals.data.proposals : [],
-    jobs: s.jobs, maintenance: maintenance.data, sources: overview.data && overview.data.sources,
-  }, { now: new Date(), days }), [usage.data, overview.data, proposals.data, maintenance.data, s.jobs, days]);
+    jobs: s.jobs, maintenance: maintenance.data, schedules: schedules.data, sources: overview.data && overview.data.sources,
+  }, { now: new Date(), days }), [usage.data, overview.data, proposals.data, maintenance.data, schedules.data, s.jobs, days]);
   return { feed, loading: !overview.data && overview.status === 'loading' };
 }
 
