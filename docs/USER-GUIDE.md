@@ -970,10 +970,10 @@ cairn changelog --last 3
 
 ### Look at a thing, or act on it, without leaving the screen
 
-Packs, agents, brains, improvements, sessions and the side bar's screens answer the same gestures:
+Packs, agents (in the lists and on the Team map), brains, improvements, sessions, the hand-offs and requests of a trace in Team › Work, and the side bar's screens answer the same gestures:
 
 - **Rest the pointer** on one: a card says what it is and what state it is in. Move away and it closes. Hovering never changes anything.
-- **Space** keeps the card open; the up and down arrows walk to the next one, Escape closes it.
+- **Space** keeps the card open (on a map or a trace, where Space picks what has the focus, rest the pointer first); the up and down arrows walk to the next one, Escape closes it.
 - **Right-click** (or Shift F10) lists what you can do with it. Whatever writes a file opens its preview first, and each action also has its place on the screen. Shift and right-click opens the system's own menu.
 
 **Keep and compare.** Pull a card away with the pointer, press P while it is open, or click its pin: it stays on a shelf at the foot of the window while you go from screen to screen (four at most, until you clear it or close Cairn). With two of a kind, **Compare** shows them side by side; a filled mark is something only that one has. While a card is open, the things that go with it on the screen are outlined.

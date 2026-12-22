@@ -143,7 +143,7 @@ function useGestures() {
       if (card) { e.preventDefault(); if (card.held) closeCard(); else layer.set({ card: { ...card, held: true } }); return; }
       // Space on a button or a switch presses it, as everywhere; on a link or on the page it previews.
       const active = document.activeElement;
-      if (active && active !== document.body && active.matches('button, summary, [role="switch"], [role="radio"], [role="tab"]')) return;
+      if (active && active !== document.body && active.matches('button, summary, [role="button"], [role="switch"], [role="radio"], [role="tab"]')) return;
       const el = elOf(active) || over;
       if (!el) return;
       e.preventDefault();
@@ -203,7 +203,7 @@ function useKin(info) {
     const keys = new Set(info.kin.keys);
     const els = [...document.querySelectorAll('[data-thing]')].filter((e) => keys.has(e.dataset.thing));
     els.forEach((e) => e.classList.add('is-kin'));
-    setLit(els.length);
+    setLit(new Set(els.map((e) => e.dataset.thing)).size); // a thing drawn twice counts once
     return () => els.forEach((e) => e.classList.remove('is-kin'));
   }, [info.key]);
   return lit;

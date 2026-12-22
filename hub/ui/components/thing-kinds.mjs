@@ -1,6 +1,7 @@
 // What the preview card says and what the right-click menu offers, per kind of thing (lib/things.mjs).
 // Every action here also has a visible control on its screen; the ones that write open their preview first.
-import { fmtInt, plural, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
+import { fmtDayTime, fmtInt, fmtTime, fmtTokens, plural, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
+import { kindsList, spanText, workHref } from '../lib/model-work.mjs';
 import { href, navigate } from '../lib/router.mjs';
 import { ui, runAction } from '../lib/ui.mjs';
 import { proposalTitle } from '../lib/model.mjs';
@@ -112,6 +113,58 @@ export function agentThing(a, { days = 30, open, team = [] }) {
       a.pack ? { id: 'pack', label: 'Open its pack', icon: 'pack', href: href('packs', a.pack), group: 'open' } : null,
       { id: 'models', label: 'Choose its model', icon: 'settings', href: '#/team?view=models', group: 'open' },
       copy('Copy its name', a.name),
+    ],
+  };
+}
+
+/** One run on a session's trace: who got the work, how it went. `open` picks it, `zoom` shows its passage up close. */
+export function runThing(r, { session, runs = [], open, zoom, picked = false }) {
+  return {
+    icon: 'route', kindLabel: `Hand-off ${r.n}, from ${r.fromLabel}`, title: r.label,
+    facts: [
+      fact('Outcome', r.running ? 'Still working' : r.open ? 'No answer recorded' : r.ok === false ? 'Came back failed' : r.ok === true ? 'Answered' : 'Not reported'),
+      fact('Started', r.ts ? fmtTime(r.ts) : null), fact('Took', typeof r.ms === 'number' ? spanText(r.ms) : null),
+      fact('Model', r.model), fact('Tokens', r.tokens ? fmtTokens(r.tokens) : null), fact('Tool calls', r.toolCalls || null),
+      listFact('It did', kindsList(r.kinds).map((k) => k.label), 4),
+    ].filter(Boolean),
+    kin: kin('run', runs.filter((x) => x.agent === r.agent && x.n !== r.n).map((x) => `${session}/${x.n}`), 'by the same agent'),
+    actions: [
+      { id: 'open', label: picked ? 'Stop reading it' : 'Read it below', icon: 'note', run: open, group: 'here' },
+      { id: 'zoom', label: 'Zoom on it', icon: 'search', run: zoom, group: 'here' },
+    ],
+  };
+}
+
+/** One of your requests on the trace; its runs light up while the card is open. */
+export function askThing(q, { session, open, zoom, picked = false }) {
+  return {
+    icon: 'dot', kindLabel: q.origin === 'user' ? 'Your request' : 'Request', title: `Request ${q.n}, ${fmtTime(q.ts)}`,
+    line: q.runs.length ? null : 'The main agent answered it alone.',
+    facts: [
+      listFact('Handed to', q.agents.map((a) => (a.n > 1 ? `${a.label} ×${a.n}` : a.label)), 4),
+      fact('Agents took', q.ms !== null ? spanText(q.ms) : null), fact('Failed', q.failed ? plural(q.failed, 'hand-off') : null),
+    ].filter(Boolean),
+    kin: kin('run', q.runs.map((n) => `${session}/${n}`), 'came from it'),
+    actions: [
+      { id: 'open', label: picked ? 'Stop reading it' : 'Read it below', icon: 'note', run: open, group: 'here' },
+      { id: 'zoom', label: 'Zoom on it', icon: 'search', run: zoom, group: 'here' },
+    ],
+  };
+}
+
+/** A session in the list of Team › Work. */
+export function workSessionThing(s, { days, sessions = [] }) {
+  const route = s.routeSteps.map((x) => x.label).join(', ');
+  return {
+    icon: 'terminal', kindLabel: `Session in ${s.toolLabel}`, title: fmtDayTime(s.started),
+    facts: [
+      fact('Led by', s.leadLabel), fact('Lasted', s.spanText), fact('Hand-offs', s.handoffs), fact('Failed', s.failed || null),
+      fact('No answer', s.open || null), listFact('Route', s.routeSteps.map((x) => (x.times > 1 ? `${x.label} ×${x.times}` : x.label)), 5),
+    ].filter(Boolean),
+    kin: route ? kin('trace', sessions.filter((x) => x.key !== s.key && x.routeSteps.map((y) => y.label).join(', ') === route).map((x) => x.key), 'took the same route') : null,
+    actions: [
+      { id: 'open', label: 'Open its trace', icon: 'route', href: workHref(s.harness, s.id, { days: days === 30 ? undefined : days }), group: 'open' },
+      copy('Copy its id', s.id),
     ],
   };
 }
