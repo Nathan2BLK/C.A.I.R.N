@@ -42,10 +42,10 @@ export async function startJob(kind, params = {}) {
   if (running && running.status === 'running') return;
   try {
     const env = await action(kind, params);
-    if (env.data && env.data.jobId) follow(kind, env.data.jobId);
+    if (env.data && env.data.jobId) return follow(kind, env.data.jobId);
     else { (JOB_META[kind]?.invalidates || ['/api/']).forEach((p) => invalidate(p)); toast({ tone: 'ok', title: resultMessage(kind, env.data || {}) }); }
   } catch (err) {
-    if (err.code === 'job_running' && err.jobId) { follow(kind, err.jobId); return; }
+    if (err.code === 'job_running' && err.jobId) return follow(kind, err.jobId);
     toast({ tone: 'error', title: `${(JOB_META[kind] || { label: kind }).label} did not start`, body: err.message, timeout: 9000 });
   }
 }

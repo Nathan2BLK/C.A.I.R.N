@@ -48,8 +48,8 @@ export function trailPath(n) {
   return { d: `M${p0[0]} ${p0[1]} C ${p1[0]} ${p1[1]}, ${p2[0]} ${p2[1]}, ${p3[0]} ${p3[1]}`, mid };
 }
 
-/** <TeamGraph lead agents measured days onOpen(a) /> */
-export function TeamGraph({ lead, agents, measured, days, onOpen }) {
+/** <TeamGraph lead agents measured days onOpen(a) mark? /> : mark(a) gives the attributes that make an agent a thing (lib/things.mjs). */
+export function TeamGraph({ lead, agents, measured, days, onOpen, mark = () => ({}) }) {
   const nodes = graphLayout(agents);
   const [hot, setHot] = useState(null); // the agent name whose trail is lit (hover or keyboard focus)
   const lit = (name) => ({ onPointerEnter: () => setHot(name), onPointerLeave: () => setHot(null), onFocus: () => setHot(name), onBlur: () => setHot(null) });
@@ -72,7 +72,7 @@ export function TeamGraph({ lead, agents, measured, days, onOpen }) {
         d=${trailPath(n).d} stroke-width=${measured ? Math.max(2, n.w) : 1.2} />`)}
       ${hotNode ? html`<text class="tg-trail-label" x=${trailPath(hotNode).mid[0] + (hotNode.x < TOP.x ? -10 : 10)} y=${trailPath(hotNode).mid[1]}
         text-anchor=${hotNode.x < TOP.x ? 'end' : 'start'} aria-hidden="true">${measured ? plural(hotNode.d, 'hand-off') : 'not counted yet'}</text>` : null}
-      ${lead ? html`<g class="tg-node is-lead" tabindex="0" role="button" aria-label=${`${lead.label}: you talk to it. Open its details`} onClick=${() => onOpen(lead)} onKeyDown=${key(lead)}>
+      ${lead ? html`<g class="tg-node is-lead" tabindex="0" role="button" aria-label=${`${lead.label}: you talk to it. Open its details`} onClick=${() => onOpen(lead)} onKeyDown=${key(lead)} ...${mark(lead)}>
         <rect class="tg-hit" x=${TOP.x - 34} y=${TOP.y - 42} width="220" height="76" />
         <path class="tg-stone" d=${stonePath(lead.name, TOP.x, TOP.y, 30)} />
         <path class="tg-cap" d=${stonePath(`${lead.name}-cap`, TOP.x, TOP.y - 30, 9)} />
@@ -80,7 +80,7 @@ export function TeamGraph({ lead, agents, measured, days, onOpen }) {
         <text class="tg-meta" x=${TOP.x + 46} y=${TOP.y + 20}>You talk to it${measured && lead.usage.measured ? ` · ${plural(lead.usage.sessions, 'session')}` : ''}</text>
       </g>` : null}
       ${nodes.map((n, i) => html`<g key=${n.a.name} class=${`tg-node tier-${n.tier} ${n.a.unused ? 'is-unused' : ''} ${!n.a.core ? 'is-pack' : ''} ${hot === n.a.name ? 'is-hot' : ''}`} tabindex="0" role="button" ...${lit(n.a.name)}
-          aria-label=${`${n.a.label}, ${n.tier} tier${measured ? `, ${plural(n.d, 'hand-off')}` : ''}. Open its details`} onClick=${() => onOpen(n.a)} onKeyDown=${key(n.a)}>
+          aria-label=${`${n.a.label}, ${n.tier} tier${measured ? `, ${plural(n.d, 'hand-off')}` : ''}. Open its details`} onClick=${() => onOpen(n.a)} onKeyDown=${key(n.a)} ...${mark(n.a)}>
         <rect class="tg-hit" x=${n.x - Math.max(n.r, 56)} y=${n.y - n.r - 4} width=${Math.max(n.r, 56) * 2} height=${n.r * 2 + (n.a.core ? 30 : 44)} />
         <g class="settle-in" data-k=${String(Math.min(7, i))}>
           <path class="tg-stone" d=${stonePath(n.a.name, n.x, n.y, n.r)} />

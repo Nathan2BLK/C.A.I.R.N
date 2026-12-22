@@ -10,6 +10,10 @@ import { filterSessions, sessionFilters } from '../hub/ui/lib/model-usage.mjs';
 
 const ui = (path) => readFileSync(new URL(`../hub/ui/${path}`, import.meta.url), 'utf8');
 
+// The cards' texts come from modules of the page, which read its address when they load.
+globalThis.location ??= { hash: '', search: '', pathname: '/' };
+const { askThing, runThing, workSessionThing } = await import('../hub/ui/components/thing-kinds.mjs');
+
 test('things: an element carries only a key; its info is built when a gesture asks, without empty actions', () => {
   let built = 0;
   assert.deepEqual(thing('agent', 'coach', () => { built += 1; return { title: 'Coach', actions: [{ id: 'open', label: 'Open' }, null] }; }), { 'data-thing': 'agent:coach' });
@@ -127,4 +131,24 @@ test('rail: every screen says what it is for on its card', () => {
 test('shelf: two things that differ only by what they are for are not called the same', () => {
   const rows = compareRows([{ line: 'Plans', facts: [{ label: 'Pack', value: 'Dev' }] }, { line: 'Reviews', facts: [{ label: 'Pack', value: 'Dev' }] }]);
   assert.deepEqual(rows.map((r) => [r.label, r.same]), [['What it is', false], ['Pack', true]]);
+});
+
+test('trace: a request lights up its own hand-offs, a hand-off those of the same agent; nothing is acted on by drawing the card', () => {
+  let acted = 0; const act = () => { acted += 1; };
+  const runs = [{ n: 1, agent: 'qa' }, { n: 2, agent: 'dev' }, { n: 3, agent: 'qa' }];
+  const run = runThing({ ...runs[0], label: 'QA', fromLabel: 'Coordinator', ok: false, ms: 60000, kinds: { read: 2 } }, { session: 'kiro:a', runs, open: act, zoom: act });
+  assert.deepEqual(run.kin.keys, ['run:kiro:a/3']);
+  assert.equal(run.facts.find((f) => f.label === 'Outcome').value, 'Came back failed');
+  assert.ok(!run.facts.some((f) => f.label === 'Tokens'), 'a figure the tool does not give is left out, not shown as zero');
+  const ask = askThing({ n: 1, ts: '2026-12-22T10:00:00Z', origin: 'user', ms: 1000, runs: [1, 2], failed: 0, agents: [{ label: 'QA', n: 1 }] }, { session: 'kiro:a', open: act, zoom: act });
+  assert.deepEqual(ask.kin.keys, ['run:kiro:a/1', 'run:kiro:a/2']);
+  assert.equal(acted, 0);
+  assert.deepEqual(keptInfo(run).actions, [], 'kept aside, it offers nothing tied to the trace it left');
+});
+
+test('trace: a session opens at its own address, with the period being read', () => {
+  const s = { key: 'kiro:a', harness: 'kiro', id: 'a', toolLabel: 'Kiro', leadLabel: 'Coordinator', spanText: '5 min', handoffs: 2, routeSteps: [{ label: 'QA', times: 2 }] };
+  const info = workSessionThing(s, { days: 7, sessions: [s, { ...s, key: 'kiro:b' }, { ...s, key: 'kiro:c', routeSteps: [{ label: 'Planner', times: 1 }] }] });
+  assert.equal(info.actions[0].href, '#/team?view=work&days=7&session=kiro%3Aa');
+  assert.deepEqual(info.kin.keys, ['trace:kiro:b']);
 });

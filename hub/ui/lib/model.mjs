@@ -299,7 +299,7 @@ export function improvementsEmpty(auditError = null) {
   if (auditError && auditError.code === 'audit_unreadable') {
     return { unreadable: true, title: 'The last audit file is unreadable', body: 'An audit ran, but its file cannot be read (it may have been cut short). Run the audit again to replace it; the coach drafts its changes from the new one.', action: 'Run the audit again' };
   }
-  return { unreadable: false, title: 'This fills after your first audit', body: 'The coach turns what the audit finds into small changes to your personal pack. Each one waits here with its evidence until you accept or reject it. An audit reads your sessions on this laptop and costs no credits.', action: 'Run audit' };
+  return { unreadable: false, title: 'This fills after your first audit', body: 'The audit lists here what could work better; you then ask the coach to draft a small change to your personal pack, and accept or reject it. An audit reads your sessions on this laptop and costs no credits.', action: 'Run audit' };
 }
 
 /** An improvement link whose proposal is gone (404): show "no longer exists", never a Retry that cannot work. */

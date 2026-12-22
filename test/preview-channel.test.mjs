@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareVersions, isPreviewBuild, isReleaseTitle, previewNotes, previewVersion, shouldReplace, testBuildTag } from '../scripts/preview-channel.mjs';
+import { compareVersions, isPreviewBuild, isReleaseTitle, offer, previewNotes, previewVersion, shouldReplace, testBuildTag } from '../scripts/preview-channel.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (...parts) => readFileSync(join(root, ...parts), 'utf8');
@@ -106,4 +106,29 @@ test('a release PR build ranks below the release it prepares, above the one befo
   assert.ok(!isReleaseTitle('chore: release v1.1.0-rc.2 (pre-release)', '1.1.0'));
   assert.ok(!isReleaseTitle('feat: something', '1.1.0-rc.2'));
   assert.ok(!isReleaseTitle(undefined, '1.1.0-rc.2'));
+});
+
+test('two builds writing the Preview channel at the same moment: the newest one ends up on it', async () => {
+  const wait = async () => {};
+  const older = { version: '1.1.0-rc.3.preview.300.pr1' };
+  const newer = { version: '1.1.0-rc.3.preview.301.pr2' };
+
+  // Refused once because the other build has just uploaded: tried again from a fresh read.
+  let channel = null;
+  let writes = 0;
+  const refusedOnce = (next) => { writes += 1; if (writes === 1) { channel = older; throw new Error('HTTP 422 already exists'); } channel = next; };
+  assert.deepEqual(await offer({ read: () => channel, write: refusedOnce, next: newer, wait }), { replaced: true, before: null });
+  assert.equal(channel, newer);
+
+  // The other build is newer: this one stops without an error.
+  channel = null;
+  assert.equal((await offer({ read: () => channel, write: () => { channel = newer; throw new Error('HTTP 422 already exists'); }, next: older, wait })).replaced, false);
+  assert.equal(channel, newer);
+
+  // The asset is missing for a moment while it is replaced: not taken for an empty channel.
+  const reads = [null, newer];
+  assert.equal((await offer({ read: () => reads.shift(), write: () => assert.fail('must not write'), next: older, wait })).replaced, false);
+
+  // A real failure is still reported.
+  await assert.rejects(offer({ read: () => null, write: () => { throw new Error('HTTP 403'); }, next: newer, tries: 3, wait }), /403/);
 });

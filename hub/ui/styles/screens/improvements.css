@@ -127,3 +127,17 @@
 .im-stone.is-dropping { animation: im-stone-drop var(--dur-settle) var(--ease-settle) both; animation-duration: calc(var(--dur-settle) * 1.8); }
 @keyframes im-stone-drop { 0% { opacity: 0; transform: translateY(-26px) rotate(-8deg); } 55% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .im-stone.is-dropping { animation: none; } }
+
+/* What Cairn found: one row per failing check, its rate first, then what can be done elsewhere. */
+.im-found { display: flex; flex-direction: column; gap: var(--grid-gap); margin-bottom: var(--grid-gap); }
+.im-found .card-body { display: flex; flex-direction: column; gap: var(--p-space-3); }
+.im-checks, .im-else { display: flex; flex-direction: column; }
+.im-check { display: grid; grid-template-columns: 4.5ch minmax(0, 1fr) auto; gap: var(--p-space-4); align-items: center; padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.im-check-rate { font-family: var(--font-display); font-size: var(--p-text-lg); font-weight: 600; text-align: right; }
+.im-check-title { font-weight: 600; }
+.im-check-act { display: flex; align-items: center; gap: var(--p-space-2); flex-wrap: wrap; justify-content: flex-end; }
+.im-clean { display: flex; align-items: center; gap: 8px; font-size: var(--p-text-sm); }
+.im-else { border-top: 1px solid var(--line); padding-top: var(--p-space-3); gap: 6px; font-size: var(--p-text-sm); color: var(--text-2); }
+.im-else li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.im-compose { display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-4); background: var(--surface-2); border-radius: var(--p-radius-md); }
+@media (max-width: 720px) { .im-check { grid-template-columns: 4.5ch minmax(0, 1fr); } .im-check-act { grid-column: 2; justify-content: flex-start; } }
