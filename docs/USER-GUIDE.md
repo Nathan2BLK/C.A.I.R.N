@@ -27,6 +27,7 @@ cairn lint --strict         # check the shipped agent, skill and pack definition
 cairn budget                # always-loaded word budgets per tool for the enabled packs
 cairn check --strict        # lint, budgets and render determinism together (what CI runs)
 cairn audit                 # deterministic audit: budgets, unused agents and skills, duplicates, drift, cost
+cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
 cairn policy                # the organisation policy of the installed org packs, and every violation
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
