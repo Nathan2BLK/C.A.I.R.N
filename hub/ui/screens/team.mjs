@@ -192,7 +192,7 @@ export function TeamScreen({ route }) {
             ? html`<span class="tag is-dashed">Not installed yet</span><a class="tm-install-link" href=${href('setup')}>Preview install…</a>`
             : tools.length ? html`Installed in ${tools.map((t, i) => html`${i ? ' ' : ''}<span class="tag">${t.name}</span>`)}` : null}</p>
         </div>
-        <${TeamGraph} lead=${m.lead} agents=${[...m.specialists, ...m.packAgents]} measured=${m.measured} days=${days} onOpen=${open} />
+        <${TeamGraph} lead=${m.lead} agents=${[...m.specialists, ...m.packAgents]} measured=${m.measured} days=${days} onOpen=${open} mark=${(a) => thing('agent', a.name, () => agentThing(a, { days, open: () => open(a), team: m.agents }))} />
       </section>
       ${m.lead ? html`<${Lead} a=${m.lead} m=${m} days=${days} harness=${harness} tools=${tools} />` : null}
       <${Roster} m=${m} days=${days} harness=${harness} env=${res.env} tools=${tools} />

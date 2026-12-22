@@ -69,9 +69,10 @@ function useZoom(detail, zoomable, given) {
  * <WorkTrace detail selected onSelect(n) highlight? zoomable? turn? onTurn(i)? focusOn? /> where detail is the
  * data of GET /api/agents/work/session (or the Workspace's live flow); highlight is a list of run numbers to
  * light (the runs of a request); turn is the picked request and onTurn picks one; focusOn {from, to} zooms
- * there each time it changes.
+ * there each time it changes. runMark(run, runs) and askMark(i) give the attributes of a run and of a request
+ * that make them things (lib/things.mjs): a preview card and a menu.
  */
-export function WorkTrace({ detail, selected = null, onSelect = () => {}, width = 960, highlight = null, zoomable = false, turn = null, onTurn = null, focusOn = null }) {
+export function WorkTrace({ detail, selected = null, onSelect = () => {}, width = 960, highlight = null, zoomable = false, turn = null, onTurn = null, focusOn = null, runMark = null, askMark = null }) {
   const { L, zoom, scroller, by, to, fit } = useZoom(detail, zoomable, width);
   const [hot, setHot] = useState(null);
   const [drag, setDrag] = useState(null);
@@ -176,8 +177,8 @@ export function WorkTrace({ detail, selected = null, onSelect = () => {}, width 
           const words = many ? `${plural(g.asks.length, 'request')} from ${fmtTime(first.ts)} to ${fmtTime(g.asks.at(-1).ts)}${zoomable ? ': zoom on them' : ''}` : `${first.origin === 'user' ? 'Your request' : 'Request'} ${first.i + 1}, ${fmtTime(first.ts)}`;
           const w = many ? Math.max(18, g.x1 - g.x0 + 10) : 10;
           return html`<g class=${`wt-ask is-${first.origin} ${many ? 'is-many' : ''} ${g.asks.some((a) => a.i === turn) ? 'is-selected' : ''}`} key=${`g${first.i}`}
-              tabindex=${can ? '0' : undefined} role=${can ? 'button' : undefined} aria-label=${words} onClick=${can ? () => pick(g) : undefined} onKeyDown=${can ? enter(g) : undefined}>
-            <title>${words}</title>
+              tabindex=${can ? '0' : undefined} role=${can ? 'button' : undefined} aria-label=${words} onClick=${can ? () => pick(g) : undefined} onKeyDown=${can ? enter(g) : undefined} ...${askMark && !many ? askMark(first.i) : {}}>
+            ${askMark && !many ? null : html`<title>${words}</title>`}
             ${can ? html`<rect class="wt-hit" x=${g.x - Math.max(w, 18) / 2} y=${y - 12} width=${Math.max(w, 18)} height="24" />` : null}
             <rect class="wt-ask-mark" x=${g.x - w / 2} y=${y - (many ? 8 : 5)} width=${w} height=${many ? 16 : 10} rx=${many ? 3 : 0} />
             ${many ? html`<text class="wt-ask-n" x=${g.x} y=${y + 4}>${g.asks.length}</text>` : null}
@@ -186,7 +187,7 @@ export function WorkTrace({ detail, selected = null, onSelect = () => {}, width 
         ${L.links.map((k) => html`<path key=${`${k.kind}${k.n}`} class=${`wt-link is-${k.kind} ${isHot(k.n) ? 'is-hot' : ''}`} d=${k.d} />`)}
         ${runs.map((r, i) => html`<g key=${`r${r.n}`} class=${`wt-run ${r.ok === false ? 'is-failed' : ''} ${r.open ? 'is-open' : ''} ${r.running ? 'is-running' : ''} ${r.nested ? 'is-nested' : ''} ${isHot(r.n) ? 'is-hot' : ''} ${selected === r.n ? 'is-selected' : ''}`}
             tabindex="0" role="button" aria-pressed=${selected === r.n ? 'true' : 'false'} aria-label=${`Hand-off ${r.n}: ${runWords(r)} Show its messages`}
-            onClick=${() => onSelect(r.n)} onDblClick=${zoomable ? () => to({ from: Date.parse(r.ts) - 15000, to: (Date.parse(r.doneTs || '') || Date.parse(r.ts) + (r.ms || 0)) + 15000 }) : undefined} onKeyDown=${key(r.n)} ...${lit(r.n)}>
+            onClick=${() => onSelect(r.n)} onDblClick=${zoomable ? () => to({ from: Date.parse(r.ts) - 15000, to: (Date.parse(r.doneTs || '') || Date.parse(r.ts) + (r.ms || 0)) + 15000 }) : undefined} onKeyDown=${key(r.n)} ...${lit(r.n)} ...${runMark ? runMark(r, runs) : {}}>
           <rect class="wt-hit" x=${r.x0 - 4} y=${r.y - 16} width=${r.x1 - r.x0 + 8} height="32" />
           <g class="settle-in" data-k=${String(Math.min(7, i))}>
             <rect class="wt-slab" x=${r.x0} y=${r.y - 10} width=${r.x1 - r.x0} height="20" rx="4" />

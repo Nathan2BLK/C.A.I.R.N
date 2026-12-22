@@ -64,6 +64,10 @@
 
 /* ---------- What goes with the previewed thing lights up ---------- */
 [data-thing].is-kin { outline: 1.5px solid var(--accent-line); outline-offset: -1px; }
+/* On a drawing the shape itself takes the line, and what goes together is not faded with the rest. */
+svg [data-thing].is-kin, svg [data-thing].is-previewed { outline: none; }
+.wt-run.is-kin .wt-slab, .tg-node.is-kin .tg-stone { stroke: var(--accent); stroke-width: 2; }
+.wt.has-focus .wt-run.is-kin:not(.is-hot):not(.is-selected), .tg.has-hot .tg-node.is-kin:not(.is-hot):not(.is-lead) { opacity: 1; }
 .thing-card-kin { display: flex; align-items: center; gap: 8px; margin: var(--p-space-3) 0 0; font-size: var(--p-text-xs); color: var(--accent-ink); }
 .thing-card-kin span { flex: none; width: 12px; height: 8px; border: 1.5px solid var(--accent); border-radius: 3px; }
 

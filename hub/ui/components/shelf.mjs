@@ -9,7 +9,7 @@ import { Button, IconButton, Switch } from './controls.mjs';
 import { Dialog } from './overlay.mjs';
 import { Icon } from './icons.mjs';
 
-const WORD = { pack: 'pack', agent: 'agent', brain: 'brain', proposal: 'improvement', session: 'session', 'pack-agent': 'agent', 'pack-skill': 'skill', 'pack-mode': 'mode' };
+const WORD = { pack: 'pack', agent: 'agent', brain: 'brain', proposal: 'improvement', session: 'session', 'pack-agent': 'agent', 'pack-skill': 'skill', 'pack-mode': 'mode', run: 'hand-off', ask: 'request', trace: 'session' };
 
 function Cell({ cell }) {
   if (cell.list) return cell.list.length ? html`<ul class="cmp-list">${cell.list.map((x) => html`<li key=${x.name} class=${x.shared ? 'is-shared' : 'is-only'}>${x.name}</li>`)}</ul>` : html`<span class="faint">None</span>`;
