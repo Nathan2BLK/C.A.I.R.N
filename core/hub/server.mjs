@@ -21,6 +21,7 @@ import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
 import { readWhatsNew } from '../release/whats-new.mjs';
 import { HUB_SCHEMA, HubError, redactHome, requireFeature, toHubError } from './util.mjs';
 import { featureStates } from '../features.mjs';
+import { githubView } from './github.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchUrl, sameLaunchKey } from './launch.mjs';
@@ -258,19 +259,24 @@ export function createHub({
     { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', () => data.overview()) },
     { method: 'GET', path: '/api/brief', auth: 'open', handle: read('brief', () => data.brief()) },
     { method: 'GET', path: '/api/usage', auth: 'open', handle: read('usage', (params) => data.usage(days(params, 7, 90, 7))) },
+    { method: 'GET', path: '/api/usage/session-titles', auth: 'token', handle: read('usage/session-titles', (params) => data.usageSessionTitles(days(params, 7, 90, 7))) },
     { method: 'GET', path: '/api/usage/savings', auth: 'open', handle: read('usage/savings', (params) => data.usageSavings(days(params, 30, 365))) },
     { method: 'GET', path: '/api/quality', auth: 'open', handle: read('quality', () => data.quality()) },
     { method: 'GET', path: '/api/audit', auth: 'open', handle: read('audit', () => data.audit()) },
     { method: 'GET', path: '/api/proposals', auth: 'open', handle: read('proposals', () => data.proposals()) },
     { method: 'GET', path: /^\/api\/proposals\/(.+)$/, auth: 'open', handle: read('proposal', (params, match) => data.proposal(decodePathPart(match[1]))) },
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
+    // A pack's part as written (an agent's contract, a skill's text): content, so it needs the token.
+    { method: 'GET', path: '/api/packs/item', auth: 'token', handle: read('packs/item', (params) => data.packItem({ pack: params.get('pack') ?? '', kind: params.get('kind') ?? '', name: params.get('name') ?? '' })) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
-    { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => { requireFeature('create', { home }); return authorView(home); }) },
+    { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
     // The feature switches (core/features.mjs): what this version shows, what waits for a later one.
     { method: 'GET', path: '/api/features', auth: 'open', handle: read('features', () => ({ notes: [], data: { features: featureStates({ home }) } })) },
     { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },
     { method: 'GET', path: '/api/agents/work/session', auth: 'token', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
     { method: 'GET', path: '/api/agents/work/messages', auth: 'token', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
+    // The GitHub account the GitHub CLI is signed in to (read by `gh api user`; no token passes through Cairn).
+    { method: 'GET', path: '/api/github', auth: 'token', handle: read('github', () => githubView({ seams: brainRepos?.gh })) },
     { method: 'GET', path: '/api/brain/context', auth: 'open', handle: read('brain/context', () => data.brainContext()) },
     { method: 'GET', path: '/api/brain/search', auth: 'token', handle: read('brain/search', (params) => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 10) })) },
     { method: 'GET', path: '/api/brain/search/all', auth: 'token', handle: read('brain/search/all', (params) => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 20) })) },

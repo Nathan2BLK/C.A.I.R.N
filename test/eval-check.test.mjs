@@ -246,16 +246,13 @@ test('check --live: it needs --yes, one tool and a cap the tool can enforce; the
   assert.equal(live.calls.managers, 1);
 });
 
-test('cli: `cairn eval check` is behind the experiments switch and refuses a tool that cannot be isolated', (t) => {
+test('cli: `cairn eval check` refuses a tool that cannot be isolated', (t) => {
   const b = box(t);
   const run = (env, ...args) => spawnSync(process.execPath, [CLI, 'eval', 'check', '--home', b.home, ...args], { encoding: 'utf8', env: { ...process.env, CAIRN_HOME: '', ...env }, timeout: 120_000 });
-  const off = run({ CAIRN_FEATURES: '' }, '--tool', 'kiro');
-  assert.equal(off.status, 1);
-  assert.match(off.stderr, /arrives in Cairn 1\.1\.0/);
-  const codex = run({ CAIRN_FEATURES: 'experiments' }, '--tool', 'codex', '--json');
+  const codex = run({}, '--tool', 'codex', '--json');
   assert.equal(codex.status, 1, codex.stderr);
   assert.match(codex.stderr + codex.stdout, /Codex|has no Cairn render|not found/);
-  const flag = run({ CAIRN_FEATURES: 'experiments' }, '--nope');
+  const flag = run({}, '--nope');
   assert.equal(flag.status, 1);
   assert.match(flag.stderr, /Unknown eval option: --nope/);
 });

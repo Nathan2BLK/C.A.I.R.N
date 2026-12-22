@@ -186,6 +186,7 @@ const summary = (report) => ({
   id: report.pack.id, version: report.pack.version, sha256: report.pack.sha256, title: report.pack.title,
   contributes: report.pack.contributes, agents: report.pack.agents, skills: report.pack.skills, mcp: report.pack.mcp,
   capabilities: report.pack.capabilities,
+  ...(report.pack.card ? { card: report.pack.card } : {}),
 });
 const notes = (report) => report.findings.filter(({ severity }) => severity !== 'error').map(({ rule, severity, message }) => ({ rule, severity, message }));
 

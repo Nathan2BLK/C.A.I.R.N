@@ -37,7 +37,8 @@ test('roster: core roles come from pack data, in definition order, under the one
   const listedIn = (section) => [...section.matchAll(/^- ([a-z-]+): /gm)].map(([, name]) => name);
   for (const text of [copilot, kiro]) {
     const section = sectionOf(text);
-    assert.match(section, /^Dispatch only the roles listed here or one the user names explicitly\. Use a harness agent only if it is listed for this tool and no role fits, and name it in the report\.$/m);
+    assert.match(section, /^Dispatch only the roles listed here or one the user names explicitly\.$/m);
+    assert.doesNotMatch(section, /harness agent/i, 'the harness-agent rule costs words only where one is listed');
     assert.deepEqual(listedIn(section), ['brain-keeper', 'researcher', 'coach']);
     assert.doesNotMatch(section, /^### /m, 'no pack or harness groups without packs or allowlist');
   }
@@ -90,7 +91,7 @@ test('roster: harness agents are listed only for the harness that allows them', 
   assert.ok(harnessBuiltins('copilot').includes('rubber-duck'));
   const builtins = [{ name: 'rubber-duck', harnesses: ['copilot'], purpose: 'Use when a design needs a sounding board.' }];
   const section = rosterSection({ packs: ['core'], harness: 'copilot', builtins });
-  assert.match(section, /### Harness agents \(this tool only\)\n\n- rubber-duck: Use when a design needs a sounding board\.$/);
+  assert.match(section, /### Harness agents \(this tool only\)\n\nUse a harness agent only if no role fits, and name it in the report\.\n\n- rubber-duck: Use when a design needs a sounding board\.$/);
   assert.deepEqual(rosterNames({ packs: ['core'], harness: 'copilot', builtins }).builtins, ['rubber-duck']);
   assert.doesNotMatch(rosterSection({ packs: ['core'], harness: 'kiro' }), /Harness agents/);
   assert.throws(() => allowedBuiltins({ packs: ['core'], harness: 'vscode' }), /No roster for harness vscode/);

@@ -11,7 +11,7 @@ import { previewProposal } from '../proposals/preview.mjs';
 import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
 import { assertPolicyAllows } from '../policy/org.mjs';
-import { installPackNames, listPackDefinitions, packSelection, packToggle, selectedPackModels, setPackEnabled, withPacksHome } from '../packs.mjs';
+import { PackError, installPackNames, listPackDefinitions, packAgentToggle, packSelection, packToggle, selectedPackModels, setPackAgentEnabled, setPackEnabled, withPacksHome, withPlannedChoices } from '../packs.mjs';
 import { packPresetTiers } from '../config/pack-models.mjs';
 import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
@@ -20,13 +20,13 @@ import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan,
 } from './brains.mjs';
-import { HubError, requireFeature } from './util.mjs';
+import { HubError } from './util.mjs';
 import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
 import { pullPlan, pushPlan } from '../brain/sync.mjs';
 import { applyVaultCreate, applyVaultRepo, vaultCreatePlan, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
-import { applyBrainRemote, brainRemotePlan } from './brain-remote.mjs';
+import { applyBrainRemote, applyBrainRepoCreate, brainRemotePlan, brainRepoCreatePlan } from './brain-remote.mjs';
 import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
@@ -164,7 +164,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -184,6 +184,14 @@ function updateError(error, code) {
 }
 
 // An organisation policy (core/policy/org.mjs) refusing a change, as a 409 with the policy's reason.
+// A refusal of packAgentToggle as a HubError: unknown pack or agent is 404, a refusal 409 with its reason and,
+// for `agent-needed`, the modes that still send work to the agent.
+function packAgentError(error) {
+  if (!(error instanceof PackError)) return error;
+  if (error.code === 'pack-unknown' || error.code === 'agent-unknown') return new HubError(404, 'not_found', error.message);
+  return new HubError(409, 'refused', error.message, { reason: error.code, ...(error.code === 'agent-needed' ? { needs: error.problems } : {}) });
+}
+
 function guardPolicy({ home, after, action }) {
   try {
     assertPolicyAllows({ home, after, action });
@@ -415,7 +423,6 @@ export async function runAction(name, body, hub) {
   if (name === 'diagnostics-set') return diagnosticsAction(name, body, hub, preview);
   if (name === 'support-open') return supportOpenAction(name, body, hub, preview);
   if (AUTHOR_ACTIONS.includes(name)) {
-    requireFeature('create', { home });
     return authorAction(name, body, hub);
   }
   if (name === 'feature-set') {
@@ -505,6 +512,27 @@ export async function runAction(name, body, hub) {
     data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes: install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`),
       data: { action: name, preview: false, result: { pack, enabled, added: toggle.added, packs: toggle.config.packs, install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } } };
+  }
+  if (name === 'pack-agent') {
+    // One agent of a pack on or off (config packChoices). Refusals (core pack, policy, a mode that needs it)
+    // come back as 409 with the reason; an enabled pack is installed again so the tools follow at once.
+    checkKeys(name, body, ['pack', 'agent', 'enabled']);
+    const pack = requireString(body, 'pack');
+    const agent = requireString(body, 'agent');
+    if (typeof body.enabled !== 'boolean') bad('enabled must be true or false');
+    let plan;
+    try { plan = packAgentToggle({ home, pack, agent, enabled: body.enabled }); } catch (error) { throw packAgentError(error); }
+    if (preview) {
+      const install = plan.enabledPack && !plan.unchanged ? await withPlannedChoices(plan.config, () => runInstall({ home, adapters: hub.adapters })) : null;
+      return { status: 200, notes: install ? install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`) : [],
+        data: { action: name, preview: true, command: `cairn pack agent ${pack} ${agent} ${body.enabled ? 'on' : 'off'}`,
+          plan: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, enabledPack: plan.enabledPack, ...(plan.named ? { named: plan.named } : {}), ...(install ? { install: { changed: install.changed, skipped: install.skipped } } : {}) } } };
+    }
+    try { setPackAgentEnabled({ home, pack, agent, enabled: body.enabled }); } catch (error) { throw packAgentError(error); }
+    const install = plan.enabledPack && !plan.unchanged ? await runInstall({ home, adapters: hub.adapters, apply: true }) : null;
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes: install ? install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`) : [],
+      data: { action: name, preview: false, result: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, ...(install ? { install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } : {}) } } };
   }
   if (name === 'pack-add' || name === 'pack-update' || name === 'pack-remove') {
     const args = packSourceArgs(name, body);
@@ -818,18 +846,24 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-remote') {
     // Where a brain is backed up: sets its git remote `origin` (a private, empty repository the person made).
     // Nothing is pushed here; the first backup is brain-sync, with its own checks.
-    checkKeys(name, body, ['id', 'repo']);
+    checkKeys(name, body, ['id', 'repo', 'create', 'name']);
     const id = requireString(body, 'id', BRAIN_ID_PATTERN);
-    if (typeof body.repo !== 'string' || !body.repo.trim()) bad('repo is required: owner/name (GitHub), or the https address of the repository');
+    const create = body.create === true;
+    if (body.create !== undefined && typeof body.create !== 'boolean') bad('create must be true or false');
+    if (create && body.repo !== undefined) bad('give either repo (one you made) or create: true (Cairn makes a private one), not both');
+    if (body.name !== undefined && (!create || typeof body.name !== 'string' || body.name.length > 100)) bad('name is the new repository\'s name, with create: true');
+    if (!create && (typeof body.repo !== 'string' || !body.repo.trim())) bad('repo is required: owner/name (GitHub), or the https address of the repository');
     data.requireVault();
     const found = knownBrains(data.vault).find((brain) => brain.id === id);
     if (!found) throw new HubError(404, 'not_found', `No brain named ${id}.`);
     if (!found.state?.reachable || !found.path) throw new HubError(409, 'refused', `Refused: ${id} is not on this computer.`);
     const seams = hub.brainRepos ?? {};
-    const plan = await brainRemotePlan(found, body.repo, { ...(seams.git ? { git: seams.git } : {}), ...(seams.visibility ? { visibility: seams.visibility } : {}) });
+    const planSeams = { ...(seams.git ? { git: seams.git } : {}), ...(seams.visibility ? { visibility: seams.visibility } : {}) };
+    // `create`: the GitHub CLI already signed in on this computer makes the private repository (never a token in Cairn).
+    const plan = create ? await brainRepoCreatePlan(found, { name: body.name }, { ...planSeams, ...(seams.gh ? { gh: seams.gh } : {}) }) : await brainRemotePlan(found, body.repo, planSeams);
     // Checked again on apply: the repository may have changed (made public, filled) since the preview.
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
-    const result = applyBrainRemote(plan);
+    const result = create ? await applyBrainRepoCreate(plan, { ...(seams.gh ? { gh: seams.gh } : {}) }) : applyBrainRemote(plan);
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result } };
   }

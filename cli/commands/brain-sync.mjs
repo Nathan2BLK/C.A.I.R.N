@@ -46,19 +46,24 @@ function brainFor(vault, id) {
 }
 
 function describe(id, state) {
-  const lines = [`${id}: ${WORD[syncSummary(state)]}`];
-  if (!state.isRepo) return lines;
-  if (state.remote) lines.push(`  remote   ${state.remoteName} ${state.remote}`);
-  if (state.branch) lines.push(`  branch   ${state.branch}${state.upstream ? ` -> ${state.upstream}` : ''}`);
-  if (state.upstreamCommit) lines.push(`  remote has  ${state.upstreamCommit.subject} (${state.upstreamCommit.date})`);
-  if (state.ahead) lines.push(`  ${state.ahead} commit(s) to push`);
-  if (state.behind) lines.push(`  ${state.behind} commit(s) to pull`);
-  if (state.changeCount) {
-    lines.push(`  ${state.changeCount} file(s) not saved:`);
-    for (const change of state.changes.slice(0, 30)) lines.push(`    ${change.op.padEnd(8)} ${change.from ? `${change.from} -> ` : ''}${change.path}`);
-    if (state.changeCount > 30) lines.push(`    … and ${state.changeCount - 30} more`);
+  // A folder inside a repository is versioned by it: its state is read from there, limited to this folder.
+  const inside = !state.isRepo ? state.enclosing : null;
+  const lines = [`${id}: ${WORD[syncSummary(state)]}${inside ? ` (versioned by the repository ${inside.name})` : ''}`];
+  const repo = inside ?? (state.isRepo ? state : null);
+  if (!repo) return lines;
+  if (inside) lines.push(`  repository  ${inside.name} (${inside.top}); what follows concerns this folder only`);
+  if (repo.remote) lines.push(`  remote   ${repo.remoteName} ${repo.remote}`);
+  if (repo.branch) lines.push(`  branch   ${repo.branch}${repo.upstream ? ` -> ${repo.upstream}` : ''}`);
+  if (repo.upstreamCommit) lines.push(`  remote has  ${repo.upstreamCommit.subject} (${repo.upstreamCommit.date})`);
+  if (repo.ahead) lines.push(`  ${repo.ahead} commit(s) to push`);
+  if (repo.behind) lines.push(`  ${repo.behind} commit(s) to pull`);
+  if (repo.changeCount) {
+    lines.push(`  ${repo.changeCount} file(s) not saved:`);
+    for (const change of repo.changes.slice(0, 30)) lines.push(`    ${change.op.padEnd(8)} ${change.from ? `${change.from} -> ` : ''}${change.path}`);
+    if (repo.changeCount > 30) lines.push(`    … and ${repo.changeCount - 30} more`);
   }
-  lines.push(`  last checked with the remote: ${state.fetchedAt ?? 'never'} (cairn brain sync --fetch)`);
+  lines.push(`  last checked with the remote: ${repo.fetchedAt ?? 'never'} (${inside ? `git -C "${inside.top}" fetch` : 'cairn brain sync --fetch'})`);
+  if (inside) lines.push('  Cairn does not commit or push part of a repository: save it with that repository\'s own commit and push.');
   return lines;
 }
 

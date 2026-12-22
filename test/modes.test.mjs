@@ -51,7 +51,7 @@ const DEV_LINES = [
 ];
 const GENERIC_LINES = [
   '- ANSWER: answer directly, no dispatch, no mutation.',
-  '- ANALYSIS: targeted read-only investigation; dispatch only for needed expertise.',
+  '- ANALYSIS: read-only; at most 5 read or search calls yourself, wider investigation goes to a specialist.',
   '2. Bound it: deliverable, files in scope, acceptance check, non-goals, stop condition, and the writable target (repo, branch). Ask at most one question, only when a missing answer blocks progress.',
   '- Keep each brief under about 300 words: objective, scope, acceptance, constraints, evidence, required return. Pass only fresh evidence, never the whole session.',
   '- When the user says pause or stop, do no further work.',

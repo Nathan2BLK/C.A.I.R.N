@@ -10,6 +10,8 @@ import { Button } from './controls.mjs';
 import { Notice } from './page.mjs';
 import { Icon, Waymark } from './icons.mjs';
 import { Markdown } from './brain-markdown.mjs';
+import { AgentFace } from './agent-face.mjs';
+import { friendlyAgentName } from '../lib/agent-face.mjs';
 
 const STATUS_WAYMARK = { completed: 'ok', failed: 'problem', in_progress: 'info', pending: 'pending', cancelled: 'pending' };
 
@@ -18,9 +20,10 @@ function agentName(state, id) {
 }
 
 /** One step inside a work block: a line; open, it shows what the step ran and what came back. */
-function Step({ item, state, open, onToggle }) {
+function Step({ item, state, open, onToggle, faces = 'faces', again = false }) {
   const by = agentName(state, item.agent);
-  const who = by ? html`<span class="wsc-by">${by}</span>` : null;
+  const agent = by ? state.agents.find((a) => a.id === item.agent) : null;
+  const who = by ? html`<span class=${again && faces !== 'none' ? 'wsc-by is-again' : 'wsc-by'} title=${by}>${again ? null : html`<${AgentFace} name=${by} status=${agent?.status} look=${faces} size=${16} quiet />`}${faces === 'none' ? by : friendlyAgentName(by)}</span>` : null;
   if (item.kind === 'tool') {
     const running = item.status === 'pending' || item.status === 'in_progress';
     return html`<li class=${`wsc-step is-tool is-${item.status} ${by ? 'is-sub' : ''}`}>
@@ -70,7 +73,7 @@ function Step({ item, state, open, onToggle }) {
 }
 
 /** A run of steps: one line that says what was done, open or closed. */
-function WorkBlock({ block, state, detail, open, onToggle, now }) {
+function WorkBlock({ block, state, detail, open, onToggle, now, faces = 'faces' }) {
   const [openSteps, setOpenSteps] = useState(() => new Set());
   const allOpen = detail === 'everything';
   const toggleStep = (id) => setOpenSteps((set) => { const next = new Set(set); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -85,17 +88,18 @@ function WorkBlock({ block, state, detail, open, onToggle, now }) {
       ${time ? html`<span class="wsc-work-time">${time}</span>` : null}
     </button>
     ${open ? html`<ol class="wsc-steps">
-      ${block.items.map((item) => html`<${Step} key=${item.id} item=${item} state=${state} open=${allOpen ? !openSteps.has(item.id) : openSteps.has(item.id)} onToggle=${() => toggleStep(item.id)} />`)}
+      ${block.items.map((item, i) => html`<${Step} faces=${faces} again=${i > 0 && !!item.agent && block.items[i - 1].agent === item.agent} key=${item.id} item=${item} state=${state} open=${allOpen ? !openSteps.has(item.id) : openSteps.has(item.id)} onToggle=${() => toggleStep(item.id)} />`)}
     </ol>` : null}
   </li>`;
 }
 
 /** A question from the tool: the one blaze card of the screen, with the tool's own answers. */
-function AskCard({ item, state, onAnswer, busy }) {
+function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
+  const asker = agentName(state, item.agent) || state.agents[0]?.name || toolName(state.tool);
   return html`<li class="wsc-ask" role="alert">
     <div class="wsc-ask-head">
-      <${Waymark} kind="needs" size=${14} />
-      <span><strong>${toolName(state.tool)} asks:</strong> ${item.title}</span>
+      ${faces === 'none' ? html`<${Waymark} kind="needs" size=${14} />` : html`<${AgentFace} name=${asker} asking look=${faces} size=${24} lead=${!item.agent} />`}
+      <span><strong>${item.agent && faces !== 'none' ? `${friendlyAgentName(asker)} asks` : `${toolName(state.tool)} asks`}:</strong> ${item.title}</span>
     </div>
     ${item.command ? html`<pre class="ws-output">${item.command}</pre>` : null}
     ${item.detail ? html`<pre class="ws-output">${item.detail}</pre>` : null}
@@ -145,12 +149,12 @@ export function Conversation({ state, live, prefs, onAnswer, busy, empty = null,
         ${blocks.map((block) => {
           if (block.type === 'user') return html`<li key=${block.id} class="wsc-user"><div class="wsc-bubble"><span class="sr-only">You: </span>${userText(block.item.text)}</div></li>`;
           if (block.type === 'answer') return html`<li key=${block.id} class=${`wsc-answer ${block.item.streaming ? 'is-streaming' : ''}`}><${Markdown} text=${block.item.text} topLevel=${3} className="wsc-md" /></li>`;
-          if (block.type === 'work') return html`<${WorkBlock} key=${block.id} block=${block} state=${state} detail=${prefs.detail} open=${isOpen(block)} onToggle=${() => toggle(block)} now=${now} />`;
-          if (block.type === 'ask') return html`<${AskCard} key=${block.id} item=${block.item} state=${state} onAnswer=${onAnswer} busy=${busy} />`;
+          if (block.type === 'work') return html`<${WorkBlock} faces=${prefs.faces} key=${block.id} block=${block} state=${state} detail=${prefs.detail} open=${isOpen(block)} onToggle=${() => toggle(block)} now=${now} />`;
+          if (block.type === 'ask') return html`<${AskCard} faces=${prefs.faces} key=${block.id} item=${block.item} state=${state} onAnswer=${onAnswer} busy=${busy} />`;
           const tone = block.item.level === 'error' ? 'error' : 'warn';
           return html`<li key=${block.id} class="wsc-notice"><${Notice} tone=${tone}>${block.item.text}</${Notice}></li>`;
         })}
-        ${waiting ? html`<li class="wsc-waiting" aria-label="The agent is working"><span class="wsc-pulse" aria-hidden="true"></span>
+        ${waiting ? html`<li class="wsc-waiting" aria-label="The agent is working">${prefs.faces === 'faces' ? html`<${AgentFace} name=${state.agents[0]?.name} status="working" lead look="faces" size=${20} />` : html`<span class="wsc-pulse" aria-hidden="true"></span>`}
           <span>Working${turnStart ? html`, ${fmtDurationMs(Math.max(0, now.getTime() - turnStart))}` : '…'}</span></li>` : null}
       </ol>
     </div>

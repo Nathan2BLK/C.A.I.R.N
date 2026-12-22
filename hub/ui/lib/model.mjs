@@ -9,7 +9,7 @@ export const G1_TARGET = -30; // product goal: credits per session down 30% or m
 
 export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
-  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
+  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
   'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings',
   'repair-file': 'Repair a file',
@@ -391,10 +391,11 @@ export function previewModel(name, data = {}, context = {}) {
     const label = p.repo ? (p.repo.host === 'github.com' ? p.repo.path : p.repo.url) : 'the repository';
     return {
       summary: p.unchanged ? `${label} is already where this brain is backed up. Nothing would change.`
+        : p.create ? `Makes a private, empty repository ${label} in your GitHub account, then records it as the place ${p.id === 'own' ? 'your brain' : p.id} is backed up to${p.init ? ' (after starting a history in its folder)' : ''}. Nothing of your notes is sent yet: the first backup is the next step.`
         : `Records ${label} as the place ${p.id === 'own' ? 'your brain' : p.id} is backed up to${p.init ? ', after starting a history in its folder (git init)' : ''}. Nothing is sent yet: the first backup is the next step.`,
       changes: p.unchanged ? [] : [{ path: `${where}/.git/config`, op: p.init ? 'create' : 'modify', lines: [{ type: 'add', text: `[remote "origin"] url = ${p.repo.url}` }] }],
       command: data.command || null, reversible: true,
-      undo: p.unchanged ? null : `To take it back, run git -C "${where}" remote remove origin in a terminal. No note is touched either way.`,
+      undo: p.unchanged ? null : p.create ? `To take it back, delete the repository on GitHub (its Settings, at the bottom) and run git -C "${where}" remote remove origin in a terminal. No note is touched either way.` : `To take it back, run git -C "${where}" remote remove origin in a terminal. No note is touched either way.`,
       followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
@@ -588,6 +589,25 @@ export function previewModel(name, data = {}, context = {}) {
       undo: UNDO.backup, followUp: null, blocked: null, job: false,
     };
   }
+  if (data.plan && name === 'pack-agent') {
+    // One agent of a pack on or off (config packChoices): the rest of the pack stays as it is.
+    const p = data.plan;
+    const changed = (p.install && p.install.changed) || [];
+    const what = `${p.enabled ? 'Turns on' : 'Turns off'} ${p.agent} in the ${p.pack} pack`;
+    return {
+      summary: p.unchanged ? `${p.agent} is already ${p.enabled ? 'on' : 'off'}. Nothing changes.`
+        : p.enabledPack ? `${what}, then applies the install: ${plural(changed.length, 'file')} change. A backup is kept.`
+          : `${what}. The pack is off, so your tools change only when you turn it on.`,
+      changes: [
+        { path: '~/.cairn/config.json', op: 'modify', lines: [{ type: p.enabled ? 'del' : 'add', text: `"packChoices": { "${p.pack}": { "agentsOff": [ "${p.agent}" ] } }` }] },
+        ...changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
+      ],
+      more: Math.max(0, changed.length - 40), command: data.command || `cairn pack agent ${p.pack} ${p.agent} ${p.enabled ? 'on' : 'off'}`, reversible: true,
+      undo: `Turn ${p.agent} ${p.enabled ? 'off' : 'on'} again the same way. ${UNDO.backup}`, followUp: null,
+      // A mode that only names the agent keeps working: say what happens in its place before the person confirms.
+      notes: p.named && p.named.length ? [`${p.named.length > 1 ? 'Modes' : 'Mode'} ${p.named.join(', ')} ${p.named.length > 1 ? 'mention' : 'mentions'} ${p.agent}. Without it, the coordinator does a small step itself, or tells you the agent is off.`] : [], blocked: null, job: false,
+    };
+  }
   if (data.plan && data.plan.pack) {
     const p = data.plan;
     const changed = (p.install && p.install.changed) || [];
@@ -626,6 +646,7 @@ export function resultToast(name, data = {}) {
     const manual = (r.after && r.after.manual) || 0;
     return { tone: failed ? 'error' : manual ? 'warn' : 'ok', title: failed ? `${plural(failed, 'fix', 'fixes')} failed` : `${plural(r.results.length, 'fix', 'fixes')} done`, body: manual ? `${plural(manual, 'finding')} left for you: see Health.` : 'Health is checked again.' };
   }
+  if (name === 'pack-agent' && r && r.agent) return { tone: 'ok', title: `${r.agent} is ${r.enabled ? 'on' : 'off'} in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : 'Your tools follow when the pack is on.' };
   if (name === 'repair-file' && r && r.file) return repairToast(r);
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
   if (name === 'update-check' && r && (r.current || r.message)) {
@@ -638,6 +659,7 @@ export function resultToast(name, data = {}) {
     return { tone: r.repository === false ? 'warn' : 'ok', title: 'Your brain is made and connected', body: `${String(r.after).replace(/\\/g, '/')}: ${plural(r.files || 0, 'file')}. ${r.repository === false ? 'git was not found, so it has no history yet.' : 'It is on this computer only: back it up when you are ready.'}` };
   }
   if (name === 'brain-remote' && r && r.id) {
+    if (r.created) return { tone: 'ok', title: 'Private repository made', body: `${r.repository || 'It'} is private and empty on GitHub, and your brain is tied to it. Nothing was sent yet: send the first backup when you are ready.` };
     return { tone: 'ok', title: r.changed ? 'Backup place set' : 'Nothing to change', body: r.changed ? 'Nothing was sent yet. Send the first backup when you are ready.' : 'This brain was already tied to that repository.' };
   }
   if (name === 'config-vault' && r && r.after && r.repo) {

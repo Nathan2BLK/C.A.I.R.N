@@ -77,22 +77,44 @@ function* gitStateSteps(path) {
   if (!path || !existsSync(path)) return { isRepo: false, reason: 'folder not found' };
   let top;
   let gitDir;
+  let prefix;
   try {
-    [top, gitDir] = String(yield ['rev-parse', '--show-toplevel', '--absolute-git-dir']).split(/\r?\n/);
+    [top, gitDir, prefix = ''] = String(yield ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--show-prefix']).split(/\r?\n/);
   } catch (error) {
     // A repository whose own config names a program for git to run is not touched at all.
     if (error?.code === 'unsafe-git-config') return { isRepo: false, unsafe: error.keys, reason: error.message };
     return { isRepo: false };
   }
-  // A folder inside another repository is not a brain repository of its own: its push would carry the outer repo.
+  // A folder inside another repository is not a brain repository of its own: Cairn never commits or pushes
+  // for it (a push would carry the outer repository). It is still versioned by that repository, so its state
+  // is read, local only and limited to this folder, and offered as `enclosing`: the Backup tab tells the truth.
   const real = (p) => { try { return realpathSync.native(resolve(p)).toLowerCase(); } catch { return resolve(p).toLowerCase(); } };
-  if (real(top) !== real(path)) return { isRepo: false, reason: 'inside another git repository', top };
+  if (real(top) !== real(path)) {
+    const { isRepo, ...enclosing } = yield* readRepository(gitDir, { prefix });
+    return { isRepo: false, reason: INSIDE_REPOSITORY, top, enclosing: { name: top.split(/[\\/]/).filter(Boolean).at(-1) ?? top, top, ...enclosing } };
+  }
+  return yield* readRepository(gitDir);
+}
+
+/** The reason a brain folder that sits inside a repository carries (state.reason). */
+export const INSIDE_REPOSITORY = 'inside another git repository';
+
+/**
+ * The state of the repository git sits in. With `prefix` (the folder's path inside a bigger repository,
+ * `brain/`), everything is limited to that folder: its changes (named relative to it), the commits that touch
+ * it, its last commit; `repoAhead`/`repoBehind` keep the whole repository's counts.
+ */
+function* readRepository(gitDir, { prefix = null } = {}) {
+  const scoped = prefix !== null;
+  const only = scoped ? ['--', '.'] : [];
+  const relative = (file) => (scoped && prefix && typeof file === 'string' && file.startsWith(prefix) ? file.slice(prefix.length) : file);
   // One status call gives the branch, its upstream, ahead/behind and the changes (`## branch...upstream [ahead 1, behind 2]`).
   let raw = '';
-  try { raw = String(yield { raw: true, args: ['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all'] }); } catch { raw = ''; }
+  try { raw = String(yield { raw: true, args: ['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all', ...only] }); } catch { raw = ''; }
   const [head = '', ...rest] = raw.split('\0');
   const header = head.startsWith('## ') ? parseBranchHeader(head.slice(3)) : { branch: null, upstream: null, ahead: null, behind: null };
-  const all = parseStatus(head.startsWith('## ') ? rest.join('\0') : raw);
+  const all = parseStatus(head.startsWith('## ') ? rest.join('\0') : raw)
+    .map((change) => (scoped ? { ...change, path: relative(change.path), ...(change.from ? { from: relative(change.from) } : {}) } : change));
   let remoteUrls = {};
   try {
     for (const line of String(yield ['config', '--get-regexp', '^remote\\..*\\.url$']).split(/\r?\n/)) {
@@ -104,11 +126,21 @@ function* gitStateSteps(path) {
   const { branch, upstream } = header;
   const remoteName = upstream ? upstream.split('/')[0] : remotes.includes('origin') ? 'origin' : remotes[0] ?? null;
   const remote = remoteName ? redactUrl(remoteUrls[remoteName] ?? null) : null;
-  const ahead = upstream ? header.ahead ?? 0 : null;
-  const behind = upstream ? header.behind ?? 0 : null;
+  const repoAhead = upstream ? header.ahead ?? 0 : null;
+  const repoBehind = upstream ? header.behind ?? 0 : null;
+  let ahead = repoAhead;
+  let behind = repoBehind;
+  if (scoped && upstream) {
+    // Only the commits that touch this folder count: the rest of the repository is not this brain's.
+    for (const [which, range] of [['ahead', `${upstream}..HEAD`], ['behind', `HEAD..${upstream}`]]) {
+      let count = which === 'ahead' ? repoAhead : repoBehind;
+      try { count = Number(yield ['rev-list', '--count', range, '--', '.']) || 0; } catch { /* keeps the whole repository's count */ }
+      if (which === 'ahead') ahead = count; else behind = count;
+    }
+  }
   const commit = function* (ref) {
     let line;
-    try { line = yield ['log', '-1', '--format=%H%x09%cI%x09%s', ref, '--']; } catch { return null; }
+    try { line = yield ['log', '-1', '--format=%H%x09%cI%x09%s', ref, '--', ...(scoped ? ['.'] : [])]; } catch { return null; }
     if (!line) return null;
     const [hash, date, ...subject] = String(line).split('\t');
     return { hash, date, subject: subject.join('\t') };
@@ -118,7 +150,7 @@ function* gitStateSteps(path) {
   let unpushed = [];
   if (upstream && ahead) {
     try {
-      unpushed = String(yield ['log', '--format=%h%x09%s', '-n', '20', `${upstream}..HEAD`]).split('\n').filter(Boolean)
+      unpushed = String(yield ['log', '--format=%h%x09%s', '-n', '20', `${upstream}..HEAD`, ...only]).split('\n').filter(Boolean)
         .map((line) => { const [id, ...subject] = line.split('\t'); return { id, subject: subject.join('\t') }; });
     } catch { unpushed = []; }
   }
@@ -141,6 +173,7 @@ function* gitStateSteps(path) {
     upstreamCommit,
     unpushed,
     fetchedAt,
+    ...(scoped ? { repoAhead, repoBehind } : {}),
   };
 }
 
@@ -202,9 +235,13 @@ export async function brainGitStateAsync(path, { git = runGitAsync } = {}) {
   return next.value;
 }
 
-/** One word for the state, for a badge: clean, changes, ahead, behind, diverged, no-remote, no-upstream, not-repo. */
+/**
+ * One word for the state, for a badge: clean, changes, ahead, behind, diverged, no-remote, no-upstream, not-repo.
+ * A folder inside a repository is read through that repository, limited to the folder (state.enclosing).
+ */
 export function syncSummary(state) {
-  if (!state?.isRepo) return 'not-repo';
+  if (!state?.isRepo && !state?.enclosing) return 'not-repo';
+  if (!state.isRepo) state = state.enclosing;
   if (!state.hasRemote) return 'no-remote';
   if (state.changeCount) return 'changes';
   if (!state.upstream) return 'no-upstream';
@@ -223,9 +260,16 @@ export function isRiskyFile(file) {
   return RISKY_FILE.test(file) && !ENCRYPTED_FILE.test(file);
 }
 
+/** Why git cannot save this brain folder, as a sentence: part of a bigger repository, or no repository at all. */
+export function notRepoReason(state) {
+  if (state?.enclosing) return `this brain folder is part of the repository ${state.enclosing.name}: Cairn does not commit or push part of a repository, so save it with that repository's own commit and push`;
+  return 'this brain folder is not a git repository';
+}
+
 /** Is the brain one the person may push from Cairn? { ok, reason } */
 export function pushAllowed(brain) {
   if (!brain) return { ok: false, reason: 'unknown brain' };
+  if (brain.kind === 'pack' && brain.managed) return { ok: false, reason: `this brain comes with the pack ${brain.pack ?? 'it belongs to'}: it is saved with that pack's own repository, never pushed from here` };
   if (brain.managed) return { ok: false, reason: 'Cairn cloned this brain read-only; it is updated from its repository, never pushed from here' };
   if (brain.format === 'foreign') return { ok: false, reason: 'a foreign brain is read-only in Cairn' };
   if (brain.url && !brain.path) return { ok: false, reason: 'a remote brain has no local folder' };
@@ -481,7 +525,7 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
   const block = (reason) => ({ ...base, blocked: reason });
   if (!allowed.ok) return block(allowed.reason);
   if (state.unsafe) return block(state.reason.replace(/^Refused to run git/, 'Cairn does not run git').replace(/\.$/, ''));
-  if (!state.isRepo) return block(state.reason === 'inside another git repository' ? 'this brain folder sits inside another git repository; push that repository instead' : 'this brain folder is not a git repository');
+  if (!state.isRepo) return block(notRepoReason(state));
   if (!state.hasRemote) return block('this brain has no remote yet: add one (git remote add origin <url>) to back it up');
   if (state.detached) return block('the brain is not on a branch (detached HEAD)');
   if (state.conflicts) return block('the brain has unresolved merge conflicts');
@@ -632,7 +676,7 @@ export function pullPlan(brain, { git = runGit } = {}) {
   const base = { op: 'pull', id: brain.id, path: brain.path, state, blocked: null, notes: [] };
   if (brain.managed) return { ...base, blocked: 'Cairn updates this read-only clone itself: use “Pull connected brains” or cairn brain brains update' };
   if (state.unsafe) return { ...base, blocked: state.reason.replace(/^Refused to run git/, 'Cairn does not run git').replace(/\.$/, '') };
-  if (!state.isRepo) return { ...base, blocked: 'this brain folder is not a git repository' };
+  if (!state.isRepo) return { ...base, blocked: notRepoReason(state) };
   if (!state.upstream) return { ...base, blocked: state.hasRemote ? 'this branch has no upstream yet: push it once first' : 'this brain has no remote' };
   if (state.changeCount) return { ...base, blocked: 'the brain has changes not saved yet: push them first (Cairn never overwrites them)' };
   return { ...base, command: `git -C "${brain.path}" pull --ff-only`, notes: ['Fetches the remote, then moves this brain forward only if it has not diverged.'] };
@@ -657,7 +701,7 @@ export function applyPull(brain, { git = runGit } = {}) {
 export function fetchBrain(brain, { git = runGit } = {}) {
   const state = brainGitState(brain.path, { git });
   if (state.unsafe) throw Object.assign(new Error(state.reason), { code: 'refused' });
-  if (!state.isRepo || !state.hasRemote) throw Object.assign(new Error(`Refused: ${state.isRepo ? 'this brain has no remote' : 'this brain folder is not a git repository'}.`), { code: 'refused' });
+  if (!state.isRepo || !state.hasRemote) throw Object.assign(new Error(`Refused: ${state.isRepo ? 'this brain has no remote' : notRepoReason(state)}.`), { code: 'refused' });
   try {
     trimmed(git)(brain.path, ['fetch', '--quiet', '--no-recurse-submodules', '--', state.remoteName], { timeout: 300_000 });
   } catch (error) {

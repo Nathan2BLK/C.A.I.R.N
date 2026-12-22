@@ -17,7 +17,6 @@ import { runHook } from '../commands/hook.mjs';
 import { runBrand } from '../commands/brand.mjs';
 import { runPack } from '../commands/pack.mjs';
 import { runNew } from '../commands/new.mjs';
-import { featureOffMessage, featureOn } from '../../core/features.mjs';
 import { runPreset } from '../commands/preset.mjs';
 import { runPolicy } from '../commands/policy.mjs';
 import { runTeam } from '../commands/team.mjs';
@@ -100,6 +99,8 @@ Usage:
   cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
   cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
+  cairn pack card <name | folder> [--check] [--json] [--org] [--home <dir>]
+  cairn pack review <name | folder> [--json] [--home <dir>]
   cairn pack add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
   cairn pack update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--home <dir>]
   cairn pack update --all [--strict] [--dry-run] [--home <dir>]
@@ -391,15 +392,7 @@ async function run(args) {
   if (command === 'usage') return await runUsage(rest);
   if (command === 'mcp') return await runMcp(rest);
   if (command === 'brand') return runBrand(rest);
-  if (command === 'new') {
-    // Create is switched off until its release (core/features.mjs); the message says how to try it now.
-    const at = rest.indexOf('--home');
-    if (!featureOn('create', { home: at >= 0 && rest[at + 1] && !rest[at + 1].startsWith('--') ? rest[at + 1] : undefined })) {
-      console.error(featureOffMessage('create'));
-      return 1;
-    }
-    return await runNew(rest);
-  }
+  if (command === 'new') return await runNew(rest);
   if (command === 'pack') return await runPack(rest);
   if (command === 'preset') return await runPreset(rest);
   if (command === 'policy') return runPolicy(rest);

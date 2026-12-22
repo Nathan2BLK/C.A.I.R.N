@@ -134,7 +134,7 @@ test('quality model: the behaviour checks in plain words, failing sessions with 
   const p = mock('proposals').data.proposals;
   const s = scenariosModel(q, a, p);
   assert.equal(s.items.length, 12);
-  assert.equal(Object.keys(SCENARIO_CATALOG).length, 13);
+  assert.equal(Object.keys(SCENARIO_CATALOG).length, 14);
   // Every shipped scenario has a plain title, and the catalog names no scenario that does not ship.
   const shipped = readdirSync(fileURLToPath(new URL('../evals/scenarios', import.meta.url))).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5));
   assert.deepEqual(Object.keys(SCENARIO_CATALOG).sort(), shipped.sort());

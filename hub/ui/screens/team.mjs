@@ -22,10 +22,8 @@ import { SkillsDeck } from '../components/team-skills.mjs';
 import { TeamGraph } from '../components/team-graph.mjs';
 import { SubNav } from '../components/subnav.mjs';
 import { WorkView } from '../components/team-work.mjs';
-import { CreateView } from '../components/team-create.mjs';
-import { useFeature } from '../lib/features.mjs';
 
-const VIEWS = ['team', 'work', 'models', 'skills', 'create'];
+const VIEWS = ['team', 'work', 'models', 'skills'];
 
 const AUDIT_STALE_MIN = 7 * 1440; // the audit is stale after 7 days (docs/hub/API.md, Freshness)
 const INVALIDATES = ['/api/agents', '/api/audit', '/api/overview', '/api/proposals'];
@@ -134,8 +132,15 @@ export function TeamScreen({ route }) {
   const query = (route && route.query) || {};
   const asked = query.tool || 'all';
   // Create waits for its release unless it was turned on early (lib/features.mjs).
-  const canCreate = useFeature('create');
-  const view = VIEWS.includes(query.view) && (query.view !== 'create' || canCreate) ? query.view : 'team';
+  const view = VIEWS.includes(query.view) && query.view !== 'create' ? query.view : 'team';
+  // Create has its own screen now: an older address (#/team?view=create&kind=…) lands there with its query.
+  useEffect(() => {
+    if (query.view !== 'create') return;
+    const { view: _view, tool: _tool, ...rest } = query;
+    const q = new URLSearchParams(rest).toString();
+    history.replaceState(history.state, '', `#/create${q ? `?${q}` : ''}`);
+    dispatchEvent(new HashChangeEvent('hashchange'));
+  }, [query.view]);
   const setHarness = (v) => { const q = new URLSearchParams(); if (view !== 'team') q.set('view', view); if (v !== 'all') q.set('tool', v); const next = `#/team${q.toString() ? `?${q}` : ''}`; if (location.hash !== next) { history.replaceState(history.state, '', next); dispatchEvent(new HashChangeEvent('hashchange')); } };
   useEffect(() => { document.title = 'Team · Cairn'; }, []);
 
@@ -156,7 +161,7 @@ export function TeamScreen({ route }) {
       actions=${html`
         ${options && m.measured && view === 'team' ? html`<${Segmented} size="sm" label="Count use in" value=${harness} onChange=${setHarness} options=${options} />` : null}
         ${m && m.measured && view === 'team' ? html`<${IconButton} icon="refresh" label="Count the use again (runs an audit)" onClick=${runAudit} />` : null}
-        ${canCreate && view !== 'create' ? html`<a class="btn btn-secondary btn-md" href="#/team?view=create"><${Icon} name="plus" size=${16} /><span>Create your own</span></a>` : null}`} />
+        <a class="btn btn-secondary btn-md" href="#/create"><${Icon} name="plus" size=${16} /><span>Create your own</span></a>`} />
 
     ${res.status === 'loading' && !res.env ? html`<div class="tm-loading" aria-busy="true">
       <div class="tm-lead"><div class="tm-lead-main"><${Skeleton} lines=${4} /></div><div class="tm-lead-side"><${Skeleton} lines=${5} /></div></div>
@@ -170,7 +175,7 @@ export function TeamScreen({ route }) {
       action=${{ label: 'Install in Setup', href: href('setup') }} />` : null}
 
     ${m && !m.empty ? html`<${SubNav} label="Team sections" base="team" current=${view} query=${{ tool: harness }}
-      tabs=${[{ id: 'team', label: 'Agents', count: m.agents.length }, { id: 'work', label: 'Work' }, { id: 'models', label: 'Models' }, { id: 'skills', label: 'Skills', count: m.skills.filter((x) => x.installed).length }, ...(canCreate ? [{ id: 'create', label: 'Create' }] : [])]} />` : null}
+      tabs=${[{ id: 'team', label: 'Agents', count: m.agents.length }, { id: 'work', label: 'Work' }, { id: 'models', label: 'Models' }, { id: 'skills', label: 'Skills', count: m.skills.filter((x) => x.installed).length }]} />` : null}
 
     ${m && !m.empty && view === 'team' ? html`<div class="tm-stack">
       ${m.noAudit ? html`<div class="tm-notice"><${EmptyState} compact icon="usage" title="Use is not counted yet"
@@ -199,8 +204,6 @@ export function TeamScreen({ route }) {
     </div>` : null}
 
     ${m && !m.empty && view === 'work' ? html`<${WorkView} query=${query} />` : null}
-
-    ${res.env && view === 'create' ? html`<${CreateView} query=${query} />` : null}
 
     ${m && !m.empty && view === 'models' ? html`<div class="tm-stack"><${TeamModelCard} m=${m} /></div>` : null}
 

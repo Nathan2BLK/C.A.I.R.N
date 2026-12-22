@@ -87,6 +87,8 @@ function sessionModel(s, unitOrder) {
     subagent: Boolean(s.subagent),
     // One display name per agent everywhere (Team's): "docs-keeper" -> "Docs keeper".
     agentLabel: s.agent ? roleLabel(s.agent) : null,
+    // The name the tool shows for the session (withSessionTitles); null when it has none or none was loaded.
+    title: null,
     dispatches: num(s.dispatches),
     turns: num(s.turns),
     models: s.models || [],
@@ -106,6 +108,18 @@ function sessionModel(s, unitOrder) {
     callsOmitted: num(s.callsOmitted) || 0,
     callsAgg: dispatchAggregate(calls),
   };
+}
+
+/**
+ * Attach the names the tools show for the listed sessions (GET /api/usage/session-titles: { '<tool>:<id>': name }).
+ * A session without a name keeps the display it had. The names are display text only: never sorted, exported or logged.
+ */
+export function withSessionTitles(sessions, titles) {
+  if (!titles || typeof titles !== 'object') return sessions;
+  return sessions.map((s) => {
+    const title = titles[`${s.harness}:${s.id}`];
+    return typeof title === 'string' && title.trim() ? { ...s, title } : s;
+  });
 }
 
 /** Sort sessions. key: start | harness | agent | dispatches | turns | credits. Credits sort within a unit (exact first), never across units. */

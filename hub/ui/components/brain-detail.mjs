@@ -196,7 +196,7 @@ function Backup({ b, reload }) {
       <div class=${`bk-node ${s.remote ? '' : 'is-missing'}`}>
         <span class="bk-node-label faint small">${s.remote ? (c.kept && c.kept.kind === 'github' ? 'On GitHub' : 'Remote') : 'No remote'}</span>
         <strong>${s.remote ? html`<span class="bk-remote"><${RepoGlyph} size=${14} /><code class="code">${remoteName}</code></span>` : 'Not backed up'}</strong>
-        <span class="small muted">${s.lastSaved ? `Last saved ${s.lastSaved.when}` : s.remote ? 'Never pushed' : 'Add a private remote to back it up'}</span>
+        <span class="small muted">${s.lastSaved ? `Last saved ${s.lastSaved.when}` : s.remote ? 'Never pushed' : s.repository ? 'Add a remote to that repository' : 'Add a private remote to back it up'}</span>
       </div>
     </section>
     <p class=${`bk-state wm-word wm-${c.sync.kind}`}><${Waymark} kind=${c.sync.kind} size=${16} /> <strong>${s.label}.</strong> <span class="muted">${s.text}</span></p>
@@ -206,8 +206,8 @@ function Backup({ b, reload }) {
       ${s.canCheck ? html`<${Button} variant="ghost" icon="refresh" onClick=${() => startSync(b, 'fetch', reload)}>Check the remote</${Button}>` : null}
       ${s.canCheck ? html`<span class="faint small">Checked ${s.checked}</span>` : null}
     </div>
-    ${s.pushRefusal ? html`<p class="small faint">${s.pushRefusal}.</p>` : null}
-    ${!s.isRepo ? html`<p class="small muted">To back it up: <code class="code">git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
+    ${s.repository ? html`<p class="small muted bk-repository">${s.repository.text}</p>` : s.pushRefusal ? html`<p class="small faint">${s.pushRefusal}.</p>` : null}
+    ${!s.versioned ? html`<p class="small muted">To back it up: <code class="code">git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
     ${s.changes.length ? html`<section class="bk-files">
       <button type="button" class="brain-card-more small" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
         <${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /> ${open ? 'Hide the files' : `Show the ${out} ${out === 1 ? 'file' : 'files'} not saved`}

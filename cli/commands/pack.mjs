@@ -1,9 +1,13 @@
 import { assertPolicyAllows } from '../../core/policy/org.mjs';
-import { listPackDefinitions, packFindings, packStatus, packToggle, renamedPackMessage, setPackEnabled } from '../../core/packs.mjs';
+import { listPackDefinitions, packAgentToggle, packFindings, packStatus, packToggle, readPackRecords, renamedPackMessage, setPackAgentEnabled, setPackEnabled } from '../../core/packs.mjs';
 import { PackSourceError, addPack, removePack, updatePack } from '../../core/pack-source/add.mjs';
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
 import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-source/updates.mjs';
 import { validatePack } from '../../core/pack-source/validate.mjs';
+import { formatReview, reviewPack } from '../../core/pack-source/review.mjs';
+import { formatNeeds, needsReport } from '../../core/pack-source/needs.mjs';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { PackIndexError, loadPackIndex, searchPackIndex, shippedPackIds } from '../../core/pack-source/pack-index.mjs';
 import { currentVersion } from '../../core/version.mjs';
 import { findVault } from '../../core/brain/config.mjs';
@@ -28,8 +32,11 @@ function followPackBrains(home, dryRun) {
 
 const USAGE = `pack requires one of:
   list | info <name> | enable <name> [--force] | disable <name>      [--dry-run] [--home <dir>]
+  agent <pack> <agent> on|off                                        [--dry-run] [--home <dir>]
   new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds ${SCAFFOLD_KINDS.join(',')}]
   validate [<folder>] [--strict] [--json] [--org]
+  card <name | folder> [--check] [--json] [--org] [--home <dir>]
+  review <name | folder> [--json] [--home <dir>]
   add <git https URL | folder> [--ref <tag|commit>] [--sha256 <hash>] [--org] [--strict] [--dry-run] [--home <dir>]
   update <name> [<folder>] [--ref <tag|commit>] [--sha256 <hash>] [--strict] [--dry-run] [--yes] [--home <dir>]
   update --all [--strict] [--dry-run] [--yes] [--home <dir>]
@@ -38,11 +45,13 @@ const USAGE = `pack requires one of:
   sync [--dry-run] [--home <dir>]
   remove <name> [--dry-run] [--home <dir>]`;
 const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '--kinds', '--ref', '--sha256', '--index']);
-const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force', '--yes']);
+const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force', '--yes', '--check']);
 const ALLOWED = {
-  list: ['--home'], info: ['--home'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
+  list: ['--home'], info: ['--home'], agent: ['--home', '--dry-run'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
+  card: ['--home', '--check', '--json', '--org'],
+  review: ['--home', '--json'],
   add: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--org'],
   update: ['--home', '--ref', '--sha256', '--strict', '--dry-run', '--all', '--yes'],
   remove: ['--home', '--dry-run'],
@@ -162,6 +171,46 @@ export async function runPack(args) {
       if (values['--json']) print(report); else printValidation(report);
       return report.ok ? 0 : 1;
     }
+    if (command === 'card') {
+      if (!name || extra.length > 0) throw new Error('pack card requires one pack name or folder');
+      // A folder wins when it is a pack; else an installed pack by name (an external pack lives in the Cairn home).
+      let dir = existsSync(join(name, 'pack.json')) ? name : null;
+      let layer = values['--org'] ? 'org' : 'contribution';
+      if (!dir) {
+        const record = readPackRecords({ home }).find((entry) => entry.id === name && entry.dir);
+        if (!record) throw new Error(`Unknown pack or folder: ${name}`);
+        dir = record.dir;
+        if (record.layer === 'org') layer = 'org';
+      }
+      const report = validatePack(dir, { layer });
+      if (!report.pack?.card) { console.error(`${name} cannot be read as a pack: ${report.findings.filter(({ severity }) => severity === 'error').map(({ message }) => message).join(' ') || 'no card'}`); return 1; }
+      const needs = needsReport(report.pack.card, { check: Boolean(values['--check']) });
+      const findings = report.findings.filter(({ rule }) => rule.startsWith('card-'));
+      if (values['--json']) { print({ card: report.pack.card, needs: needs.needs, offers: needs.offers, unavailable: needs.unavailable, checked: needs.checked, findings }); return 0; }
+      const { pack, measured, declared } = report.pack.card;
+      console.log(`${pack.title ?? pack.id} (${pack.id} ${pack.version ?? '?'})`);
+      if (declared?.summary) console.log(`  ${declared.summary}`);
+      if (declared?.audience) console.log(`  For: ${declared.audience}`);
+      const counts = measured.counts;
+      console.log(`  Holds ${counts.agents} agent(s), ${counts.skills} skill(s), ${counts.modes} mode(s), ${counts.mcp} MCP server(s) (${counts.managedMcp} written into your tools).`);
+      console.log(`  Loaded every turn once enabled: about ${measured.loadedWords.total} words (${measured.loadedWords.rosterWords} roster, ${measured.loadedWords.modeWords} modes).`);
+      console.log(`  Contacts: ${measured.hosts.length ? measured.hosts.join(', ') : 'no host in its MCP declarations'}.`);
+      for (const line of formatNeeds(needs, { id: pack.id })) console.log(line);
+      for (const finding of findings) console.log(`${finding.severity === 'info' ? 'info ' : 'warn '} ${finding.rule}: ${finding.message}`);
+      return 0;
+    }
+    if (command === 'review') {
+      if (!name || extra.length > 0) throw new Error('pack review requires one pack name or folder');
+      let dir = existsSync(join(name, 'pack.json')) ? name : null;
+      if (!dir) {
+        const record = readPackRecords({ home }).find((entry) => entry.id === name && entry.dir);
+        if (!record) throw new Error(`Unknown pack or folder: ${name}`);
+        dir = record.dir;
+      }
+      const review = reviewPack(dir);
+      if (values['--json']) print({ pack: name, ...review }); else for (const line of formatReview(review, { id: name })) console.log(line);
+      return 0;
+    }
     if (command === 'new') {
       if (!name || extra.length > 0) throw new Error('pack new requires one pack id');
       print(scaffoldPack({
@@ -175,6 +224,12 @@ export async function runPack(args) {
       const added = addPack({ home, source: name, ref: values['--ref'], sha256: values['--sha256'], strict, dryRun, org: Boolean(values['--org']) });
       print(added);
       printCapabilities(added.added.id, added.added.capabilities?.facts ?? []);
+      if (added.added.card) {
+        for (const line of formatNeeds(needsReport(added.added.card), { id: added.added.id })) console.error(line);
+        // The review reads the staged or installed folder; a dry run leaves `path` where it would go, so only read what exists.
+        if (added.path && existsSync(join(added.path, 'pack.json'))) for (const line of formatReview(reviewPack(added.path), { id: added.added.id, limit: 8 })) console.error(line);
+        console.error(`Read it all: cairn pack review ${added.added.id}`);
+      }
       followPackBrains(home, dryRun);
       return 0;
     }
@@ -205,6 +260,18 @@ export async function runPack(args) {
       print(updated);
       printCapabilityChange(name, updated.capabilities);
       followPackBrains(home, dryRun);
+      return 0;
+    }
+    if (command === 'agent') {
+      // One agent of a pack on or off (config packChoices): the rest of the pack stays as it is.
+      const [agent, state] = extra;
+      if (!name || !agent || !['on', 'off'].includes(state) || extra.length > 2) throw new Error('pack agent requires <pack> <agent> on|off');
+      const enabled = state === 'on';
+      const plan = dryRun ? packAgentToggle({ home, pack: name, agent, enabled }) : setPackAgentEnabled({ home, pack: name, agent, enabled });
+      const { config: _config, ...result } = plan;
+      print({ ...result, ...(dryRun ? { dryRun: true } : {}) });
+      if (result.unchanged) console.error(`${agent} of ${name} is already ${state}: nothing to do.`);
+      else if (!dryRun && result.enabledPack) console.error(`Run \`cairn install --apply\` to ${enabled ? 'add' : 'remove'} ${agent} in your tools.`);
       return 0;
     }
     if (command === 'remove') {

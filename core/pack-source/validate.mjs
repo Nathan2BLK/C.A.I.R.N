@@ -12,6 +12,7 @@ import { scanDirectory } from '../security/scan.mjs';
 import { hashDirectory } from '../spec/hash.mjs';
 import { ACTIVE_KINDS } from '../spec/kinds.mjs';
 import { capabilitiesOf } from './capabilities.mjs';
+import { buildPackCard } from './card.mjs';
 import { packDefinitionFindings, placeholderIn } from '../lint/definitions.mjs';
 import { validateTemplate } from '../brain/templates/validate.mjs';
 import { MANIFEST_FILE } from '../brain/templates/registry.mjs';
@@ -221,6 +222,13 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
   let sha256 = null;
   try { sha256 = hashDirectory(path).sha256; } catch (error) { add('pack-hash', 'error', `The pack cannot be hashed: ${error.message}`); }
   const kinds = new Set(ACTIVE_KINDS.map(({ key }) => key));
+  // The pack card (core/pack-source/card.mjs): measured here, compared with the author's card.json. 
+  let card = null;
+  {
+    const built = buildPackCard(path, { manifest, requires: record.requires, artifacts, capabilities, sha256, files: tree.files.length, bytes, contributes: manifest.contributes });
+    card = built.card;
+    for (const finding of built.findings) add(finding.rule, finding.severity, finding.message, finding.file);
+  }
   return done({
     id: manifest.name,
     version: record.version,
@@ -236,5 +244,6 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
     modes: names.mode,
     mcp: artifacts.servers.map(({ name, managed, command, args, url }) => ({ name, managed: Boolean(managed), ...(command ? { command: [command, ...(args ?? [])].join(' ') } : {}), ...(url ? { url } : {}) })),
     capabilities,
+    ...(card ? { card } : {}),
   });
 }

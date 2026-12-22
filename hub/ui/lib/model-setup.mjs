@@ -187,8 +187,9 @@ function externalFields(p) {
 const cap = (word) => (word ? word[0].toUpperCase() + word.slice(1) : word);
 
 /**
- * What a pack holds, as groups for its drop-down in Packs: agents, skills, coordinator modes, MCP
- * servers, base rules, presets, branding, and what it needs. `summary` is the closed line
+ * What a pack holds, as groups for its page in Packs and its drop-down in Setup: agents, skills, coordinator
+ * modes, MCP servers, brand and templates, models, rules and presets, and what it needs. An item with `open`
+ * ({ kind, name }) can be opened to see what is inside (GET /api/packs/item). `summary` is the closed line
  * ("5 agents, 4 skills, 4 modes"); null when the API sent no contents (an older hub server).
  */
 export function packContentsView(c) {
@@ -196,29 +197,34 @@ export function packContentsView(c) {
   const list = (value) => (Array.isArray(value) ? value : []);
   const groups = [];
   const agents = list(c.agents);
-  if (agents.length) groups.push({ id: 'agents', title: 'Agents', items: agents.map((a) => ({ name: a.name, badge: a.tier ? cap(a.tier) : null, text: a.description || '' })) });
+  if (agents.length) groups.push({ id: 'agents', title: 'Agents', items: agents.map((a) => ({ name: a.name, badge: a.tier ? cap(a.tier) : null, text: a.description || '', open: { kind: 'agent', name: a.name } })) });
   const skills = list(c.skills);
-  if (skills.length) groups.push({ id: 'skills', title: 'Skills', items: skills.map((s) => ({ name: s.name, text: s.description || '' })) });
+  if (skills.length) groups.push({ id: 'skills', title: 'Skills', items: skills.map((s) => ({ name: s.name, text: s.description || '', open: { kind: 'skill', name: s.name } })) });
   const modes = list(c.modes);
-  if (modes.length) groups.push({ id: 'modes', title: 'Coordinator modes', items: modes.map((m) => ({ name: m.name, text: m.route ? `Route: ${m.route}` : '' })) });
+  if (modes.length) groups.push({ id: 'modes', title: 'Coordinator modes', items: modes.map((m) => ({ name: m.name, text: m.route || '', open: { kind: 'mode', name: m.name } })) });
   const mcp = list(c.mcp);
-  if (mcp.length) groups.push({ id: 'mcp', title: 'MCP servers', items: mcp.map((m) => ({ name: m.name, text: m.purpose || '' })) });
-  const other = [];
-  if (c.instructions) other.push({ name: 'Base rules', text: 'Instructions every tool loads with each message.' });
-  if (c.branding) other.push({ name: 'Branding', text: `The ${c.branding} identity for decks and documents.` });
-  if (c.templates) other.push({ name: 'Templates', text: plural(c.templates, 'template') });
-  const presets = list(c.presets);
-  if (presets.length) other.push({ name: 'Presets', text: presets.map((p) => p.title || p.name).join(', ') });
+  if (mcp.length) groups.push({ id: 'mcp', title: 'MCP servers', items: mcp.map((m) => ({ name: m.name, text: m.purpose || '', open: { kind: 'mcp', name: m.name } })) });
+  const brand = [];
+  if (c.branding) brand.push({ name: c.branding, text: 'Colours, fonts, logos and tone for decks and documents.', open: { kind: 'branding', name: '' } });
+  if (c.templates) brand.push({ name: 'Templates', text: plural(c.templates, 'template'), open: { kind: 'templates', name: '' } });
+  if (brand.length) groups.push({ id: 'brand', title: 'Brand and templates', plain: true, items: brand });
   const models = c.models && typeof c.models === 'object' ? c.models : null;
   if (models) {
+    const rows = [];
+    const open = { kind: 'models', name: '' };
     const catalogs = list(models.tools).filter((t) => t.count > 0);
-    if (catalogs.length) other.push({ name: 'Model catalogue', text: catalogs.map((t) => `${t.tool}: ${plural(t.count, 'model')}`).join(', ') });
+    if (catalogs.length) rows.push({ name: 'Model catalogue', text: catalogs.map((t) => `${t.tool}: ${plural(t.count, 'model')}`).join(', '), open });
     const sets = list(models.tierSets);
-    if (sets.length) other.push({ name: 'Tier sets', text: sets.map((t) => t.title || t.name).join(', ') });
+    if (sets.length) rows.push({ name: 'Tier sets', text: sets.map((t) => t.title || t.name).join(', '), open });
     const tierPresets = list(models.presets);
-    if (tierPresets.length) other.push({ name: 'Tier presets', text: tierPresets.map((t) => t.title || t.name).join(', ') });
+    if (tierPresets.length) rows.push({ name: 'Tier presets', text: tierPresets.map((t) => t.title || t.name).join(', '), open });
+    if (rows.length) groups.push({ id: 'models', title: 'Models', plain: true, items: rows });
   }
-  if (other.length) groups.push({ id: 'other', title: 'Also', items: other });
+  const presets = list(c.presets);
+  const rules = [];
+  if (c.instructions) rules.push({ name: 'Base rules', text: 'Instructions every tool loads with each message.', open: { kind: 'rules', name: '' } });
+  for (const p of presets) rules.push({ name: p.title || p.name, badge: 'Preset', text: '', open: { kind: 'preset', name: p.name } });
+  if (rules.length) groups.push({ id: 'rules', title: c.instructions && presets.length ? 'Rules and presets' : presets.length ? 'Presets' : 'Rules', plain: true, items: rules });
   const needs = [];
   const req = c.requires || {};
   const packs = list(req.packs);
@@ -228,7 +234,7 @@ export function packContentsView(c) {
   const opt = engines.filter((e) => e.optional);
   if (must.length) needs.push({ name: 'Tools', text: must.map((e) => (e.range ? `${e.name} ${e.range}` : e.name)).join(', ') });
   if (opt.length) needs.push({ name: 'Optional tools', text: opt.map((e) => e.name).join(', ') });
-  if (needs.length) groups.push({ id: 'needs', title: 'Needs', items: needs });
+  if (needs.length) groups.push({ id: 'needs', title: 'Needs', plain: true, items: needs });
   const parts = [
     agents.length ? plural(agents.length, 'agent') : null,
     skills.length ? plural(skills.length, 'skill') : null,
@@ -239,7 +245,22 @@ export function packContentsView(c) {
     presets.length ? plural(presets.length, 'preset') : null,
     models && list(models.tierSets).length ? plural(list(models.tierSets).length, 'tier set') : null,
   ].filter(Boolean);
-  return { groups, summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs') };
+  // The agents one by one for the Packs screen: off (the person turned it off) and lock (why it cannot be).
+  const agentRows = agents.map((a) => ({ name: a.name, tier: a.tier ? cap(a.tier) : null, text: a.description || '', off: a.off === true, lock: lockView(a.lock), named: list(a.named).map(String) }));
+  return { groups, agents: agentRows, counts: { agents: agents.length, agentsOn: agentRows.filter((a) => !a.off).length, skills: skills.length, modes: modes.length, mcp: mcp.length },
+    summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs') };
+}
+
+/** Why an agent of a pack cannot be turned off, in words, or null when it can. */
+export function lockView(lock) {
+  if (!lock || typeof lock !== 'object') return null;
+  if (lock.kind === 'core') return { kind: 'core', text: 'Cairn itself works through this agent, so it stays on.' };
+  if (lock.kind === 'policy') return { kind: 'policy', text: 'Your organisation’s policy requires this pack whole.' };
+  if (lock.kind === 'mode') {
+    const names = (Array.isArray(lock.names) ? lock.names : []).map((n) => String(n));
+    return { kind: 'mode', names, text: names.length ? `A step of ${names.length > 1 ? 'the modes' : 'the mode'} ${names.join(', ')}, which cannot run without it.` : 'A step of a coordinator mode, which cannot run without it.' };
+  }
+  return null;
 }
 
 function packsModel(packs = {}, budget) {
@@ -282,6 +303,13 @@ function backupCheck(backup) {
     if (git.dirty) bits.push('You have uncommitted changes.');
     if (typeof git.ahead === 'number' && git.ahead > 0) bits.push(`${plural(git.ahead, 'commit')} not pushed to ${git.remoteName || 'the remote'}.`);
     if (typeof git.behind === 'number' && git.behind > 0) bits.push(`${plural(git.behind, 'commit')} behind ${git.remoteName || 'the remote'}.`);
+    if (git.enclosing) {
+      // Part of a bigger repository: versioned by it, saved with its own commit and push (Cairn never commits part of a repository).
+      const detail = `Your brain folder is versioned by the repository ${git.enclosing.name}, which has a remote (${git.remote || git.remoteName}).${bits.length ? ` In this folder: ${bits.join(' ')}` : ''}`;
+      return bits.length
+        ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Commit and push that repository to save these notes. Cairn shows the state of this folder but does not commit part of a repository.', command: `git -C "${git.enclosing.top}" push`, link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } }
+        : { id: 'backup', title: 'Brain backup', status: 'ok', detail };
+    }
     const detail = `Your brain folder is already a git repo with a remote (${git.remote || git.remoteName}).${bits.length ? ` ${bits.join(' ')}` : ''}`;
     return bits.length
       ? { id: 'backup', title: 'Brain backup', status: 'info', detail, fix: 'Open your main vault’s Backup tab to see which notes are not saved yet, then Commit and push from there (checked for secrets first).', command: 'cairn brain sync --push', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } }
@@ -291,6 +319,9 @@ function backupCheck(backup) {
     // A repo, but Cairn's git safety refuses its own settings: say so, never "no history" or "no remote".
     const keys = git.refused.keys.join(', ');
     return { id: 'backup', title: 'Brain backup', status: 'warn', detail: `Your brain folder is a git repo, but Cairn does not run git in it: its own git settings ${keys} name a program or another file for git to use.`, fix: 'If you did not set it on purpose, remove it; otherwise move it to your global git config. Cairn can then read the repo’s remote and backup state.', command: git.refused.commands[0] };
+  }
+  if (git.isRepo && git.enclosing) {
+    return { id: 'backup', title: 'Brain backup', status: 'info', detail: `Your brain folder is versioned by the repository ${git.enclosing.name}, which has no remote. Optional.`, fix: 'Add a private remote to that repository to back up your notes.', command: `git -C "${git.enclosing.top}" remote add origin <url>`, link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } };
   }
   if (git.isRepo) {
     return { id: 'backup', title: 'Brain backup', status: 'info', detail: 'Your brain folder is a git repo but has no remote. Optional.', fix: 'Add a private remote to that repo to back up your notes; its Backup tab then shows what is saved and pushes it.', command: 'git -C <brain> remote add origin <url>', link: { href: '#/brain/own?tab=backup', label: 'Open its backup' } };
