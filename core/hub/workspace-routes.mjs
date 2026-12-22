@@ -2,6 +2,12 @@
 // needs the hub token: sessions hold code, prompts and answers. The server's route table applies that
 // guard (core/hub/server.mjs, guardRequest) before calling handle().
 //   GET  /api/workspace                                  tools and sessions
+//                                                        (a running one with its open questions, its step and its plan), and projects
+//   POST /api/workspace/projects                         { folder, name, color }: add a folder as a project
+//   POST /api/workspace/projects/<id>/<edit|remove>      { name, color } | forget the name and colour; never touches the folder
+//   GET  /api/workspace/creations?project=&session=&kind=&limit=   what the sessions produced
+//   GET  /api/workspace/creations/<id>                   one creation, to show: text with secrets masked, or a picture
+//   POST /api/workspace/creations/<id>/open              { open: file | folder } in the system's own app
 //   GET  /api/workspace/folders?path=                    the folders inside a folder (names only), for the folder picker
 //   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
@@ -13,6 +19,9 @@
 //                                                        | switch { tool, text, agent }: carry the conversation on in another tool
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
+import { openPath, OPEN_WAYS } from '../support/open.mjs';
+import { CREATION_ID, CREATION_KINDS } from '../workspace/creations.mjs';
+import { PROJECT_ID } from '../workspace/projects.mjs';
 import { HubError } from './util.mjs';
 
 const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'settings', 'switch']);
@@ -21,10 +30,61 @@ const ID = /^ws-[a-z0-9-]{4,40}$/;
 const asHub = (error) => (error instanceof WorkspaceError ? new HubError(error.status, error.code, error.message) : error);
 
 /** home: the Cairn home (~/.cairn); userHome: the person's home folder (where ~/.claude and ~/.kiro live). */
-export function createWorkspaceRoutes({ home, userHome, env = process.env, manager: given, toolsSeam } = {}) {
+export function createWorkspaceRoutes({ home, userHome, env = process.env, manager: given, toolsSeam, openSeam = openPath } = {}) {
   let manager = given ?? null;
   const ensure = () => (manager ??= new WorkspaceManager({ cairnHome: home, ...(userHome ? { userHome } : {}), env }));
   const tools = toolsSeam ?? (() => workspaceTools({ cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
+
+  const only = (method, wanted, path) => { if (method !== wanted) throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`); };
+
+  /** Projects and creations. Returns false when the path is neither. */
+  async function organise({ path, method, params, req, readBody, envelope, res }) {
+    const m = ensure();
+    if (path === '/api/workspace/projects') {
+      only(method, 'POST', path);
+      const body = await readBody(req);
+      envelope(res, 'workspace/projects', { data: { project: m.addProject({ folder: body.folder, name: body.name, color: body.color }) } }, 201);
+      return true;
+    }
+    const project = /^\/api\/workspace\/projects\/([^/]+)\/(edit|remove)$/.exec(path);
+    if (project) {
+      only(method, 'POST', path);
+      const body = await readBody(req);
+      envelope(res, `workspace/projects/${project[2]}`, { data: project[2] === 'edit' ? { project: m.editProject(project[1], { name: body.name, color: body.color }) } : m.removeProject(project[1]) });
+      return true;
+    }
+    if (path === '/api/workspace/creations') {
+      only(method, 'GET', path);
+      const query = { project: params.get('project'), session: params.get('session'), kind: params.get('kind') };
+      if (query.project && query.project !== 'none' && !PROJECT_ID.test(query.project)) throw new HubError(400, 'invalid_query', 'project must be a project id, or none');
+      if (query.session && !ID.test(query.session)) throw new HubError(400, 'invalid_query', 'session must be a session id');
+      if (query.kind && !CREATION_KINDS.includes(query.kind)) throw new HubError(400, 'invalid_query', `kind must be one of ${CREATION_KINDS.join(', ')}`);
+      const limit = params.has('limit') ? Number(params.get('limit')) : undefined;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) throw new HubError(400, 'invalid_query', 'limit must be a whole number from 1');
+      envelope(res, 'workspace/creations', { data: await m.creations.list({ ...query, limit }) });
+      return true;
+    }
+    const creation = /^\/api\/workspace\/creations\/([^/]+)(\/open)?$/.exec(path);
+    if (!creation) return false;
+    const gone = () => new HubError(404, 'unknown_creation', 'That creation is no longer listed: its session was deleted.');
+    if (!CREATION_ID.test(creation[1])) throw gone();
+    if (!creation[2]) {
+      only(method, 'GET', path);
+      const data = await m.creations.read(creation[1]);
+      if (!data) throw gone();
+      envelope(res, 'workspace/creation', { data });
+      return true;
+    }
+    only(method, 'POST', path);
+    const { open } = await readBody(req);
+    if (!OPEN_WAYS.includes(open)) throw new HubError(400, 'bad_open', `open must be ${OPEN_WAYS.join(' or ')}`);
+    const file = await m.creations.file(creation[1]);
+    if (!file) throw gone();
+    if (!file.path) throw new HubError(409, 'missing', `${file.creation.name} is no longer in its folder.`);
+    try { openSeam(file.path, open, { env }); } catch (error) { throw new HubError(409, error.code ?? 'not_opened', error.message); }
+    envelope(res, 'workspace/creations/open', { data: { opened: open, name: file.creation.name } });
+    return true;
+  }
 
   async function handle({ path, method, params, req, readBody, envelope, res }) {
     if (!(path === '/api/workspace' || path.startsWith('/api/workspace/'))) return false;
@@ -32,9 +92,10 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
       if (path === '/api/workspace') {
         if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const [toolRows, sessions] = await Promise.all([tools(), Promise.resolve(ensure().list())]);
-        envelope(res, 'workspace', { data: { tools: toolRows, sessions, levels: PERMISSION_LEVELS, limits: { live: ensure().maxLive } }, notes: [] });
+        envelope(res, 'workspace', { data: { tools: toolRows, sessions, projects: ensure().listProjects(sessions), levels: PERMISSION_LEVELS, limits: { live: ensure().maxLive } }, notes: [] });
         return true;
       }
+      if (await organise({ path, method, params, req, readBody, envelope, res })) return true;
       if (path === '/api/workspace/folders') {
         if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         envelope(res, 'workspace/folders', { data: ensure().folders(params.get('path')) });
