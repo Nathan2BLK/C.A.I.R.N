@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createHub } from '../core/hub/server.mjs';
+import { createWorkspaceRoutes } from '../core/hub/workspace-routes.mjs';
 import { autoAnswer, insideFolder, legacyModelOption, mapConfigOptions } from '../core/workspace/drivers/acp.mjs';
 import { claudeArgs, claudeOptions, describeClaudeTool } from '../core/workspace/drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch, shimScript } from '../core/workspace/launch.mjs';
@@ -15,7 +16,7 @@ import { handoverBrief } from '../core/workspace/handover.mjs';
 import { checkChoices, checkFolder, listFolders, WorkspaceManager } from '../core/workspace/manager.mjs';
 import { readToolOptions } from '../core/workspace/options.mjs';
 import { DEFAULT_SETTINGS, validateSettings } from '../core/hub/settings.mjs';
-import { defaultAgent, listWorkspaceTools, toolById } from '../core/workspace/tools.mjs';
+import { defaultAgent, listWorkspaceTools, probeVersion, toolById } from '../core/workspace/tools.mjs';
 import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
 import { compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
 import { nextDetail, normalizeWorkspacePrefs, rememberStart, withLayout, withPanel, WORKSPACE_PREFS_DEFAULT } from '../hub/ui/lib/workspace-prefs.mjs';
@@ -516,6 +517,30 @@ test('workspace switch: refused while the agent works; a tool that fails to star
   assert.equal(old.summary.status, 'ready');
   assert.equal(old.summary.to ?? null, null);
   assert.equal(handoverFailed(m.get(next.id).state), true, 'the screen says so and leads back');
+  const errors = m.get(next.id).state.items.filter((item) => item.kind === 'notice' && item.level === 'error').map((item) => item.text);
+  assert.equal(new Set(errors).size, errors.length, 'the same error is said once');
+});
+
+test('workspace tools: a CLI that never says its version is not asked again at each refresh of the list', async () => {
+  let asked = 0;
+  let clock = 1_000;
+  const row = { id: 'copilot', launch: { file: 'copilot', prefix: [], path: '/nowhere/silent-copilot' } };
+  const seams = { exec: (file, args, options, done) => { asked += 1; done(new Error('timeout'), '', ''); }, stat: () => ({ mtimeMs: 1 }), clock: () => clock };
+  assert.equal(await probeVersion(row, seams), null);
+  assert.equal(await probeVersion(row, seams), null);
+  assert.equal(asked, 1);
+  clock += 11 * 60_000;
+  await probeVersion(row, seams);
+  assert.equal(asked, 2, 'asked again later');
+});
+
+test('workspace route: the sessions are read after the tools, so a slow CLI does not show an old state', async (t) => {
+  const box = sandbox(t);
+  const order = [];
+  const manager = { list: () => { order.push('sessions'); return []; }, maxLive: 4 };
+  const routes = createWorkspaceRoutes({ home: box.cairnHome, manager, toolsSeam: async () => { await new Promise((done) => setTimeout(done, 20)); order.push('tools'); return []; } });
+  await routes.handle({ path: '/api/workspace', method: 'GET', params: new URLSearchParams(), envelope: () => {}, res: {} });
+  assert.deepEqual(order, ['tools', 'sessions']);
 });
 
 test('workspace switch: a chat without folder keeps its own folder, also after the hub restarts', async (t) => {

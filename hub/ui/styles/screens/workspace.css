@@ -6,7 +6,7 @@
    Shared with Team › Create (the coach's chat): .wsc-*, .ws-box, .ws-chip*. */
 
 .ws-page { display: flex; flex-direction: column; gap: var(--p-space-4); }
-.ws-pagehead { margin-bottom: 0; align-items: center; }
+.ws-pagehead { margin-bottom: 0; align-items: center; flex-direction: row; flex-wrap: wrap; } /* one line in a narrow window too: the shell below counts on it */
 .ws-pagehead .page-head-text { display: flex; align-items: center; gap: var(--p-space-4); flex-wrap: wrap; }
 .ws-pagehead .page-head-text > .notice { margin-top: 0; }
 .ws-pagehead h1 { font-size: var(--p-text-xl); }
@@ -20,7 +20,7 @@
 .ws-shell {
   --ws-list-w: 280px; --ws-side-w: 340px;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 0;
-  height: calc(100vh - var(--topbar-h) - 112px); min-height: 520px;
+  height: calc(100vh - var(--topbar-h) - 112px); min-height: 400px;
   background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1);
   overflow: hidden;
 }
