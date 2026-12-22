@@ -384,7 +384,7 @@ cairn brain template list      # finance ... my-team pack
 cairn init --template finance --vault D:\brains\finance
 ```
 
-Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: Team › Create › **Brain template**, or ask the coach. The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
+Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: Team › Create › **Brain template**, or ask the coach. Note types can follow in braces, `Choices [team] {decision, gotcha}: ...`; without them a zone holds reference and procedure notes. Before you save, Cairn shows the card a brain made from it starts with: the questions it answers, the words that open it and its most private level. One `sensitive` zone makes the whole brain red, so an AI tool opens it only when you name it. Changing a template keeps what you edited by hand in `template.json` (version, colours, titles, roles). The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
 
 In a pack, templates live in `brain-templates/<id>/` and the manifest lists them: `"contributes": { "brainTemplates": "brain-templates/" }`. `cairn pack validate` runs the template gate on each one and refuses an id that is not its folder name. Templates of enabled packs show in `cairn brain template list`, `cairn init --template` and the hub's Add a brain. When a pack template has the id of another, use `<pack>:<id>`.
 
@@ -621,7 +621,13 @@ Claude Code usage is in tokens, exact from its transcripts, and is never added t
 
 A pack is the smallest thing you turn on, but you do not have to take every agent in it. On the **Packs** screen (left rail), open a pack: each agent has its own switch, with a preview of what changes first. From a terminal, `cairn pack agent <pack> <agent> off` does the same (`on` brings it back, `--dry-run` only shows the plan). The choice is kept in `~/.cairn/config.json` under `packChoices`, survives pack updates, and the rest of the pack stays as it is.
 
-Some agents stay with their pack, and the screen says why: the agents of Cairn core (the coordinator and the coach rely on them), the agents of a pack your organisation's policy requires, and an agent a coordinator mode still sends work to (the development pack's planner, developer and qa, for example). Turn the whole pack off instead in those cases.
+This works in Cairn's own packs too: `brain-keeper` and `researcher` in Cairn core, `committer` and `docs-keeper` in the development pack, `presenter` and `designer` in the creative pack. When a mode or a skill mentions an agent you turned off, it keeps working: the coordinator does the step itself if it is small, or tells you the agent is off. The preview names the modes concerned.
+
+Some agents stay with their pack, and the screen says why: the coordinator and the coach (Cairn itself works through them), an agent that is a step of a mode's sequence (`planner`, `developer` and `qa`: the mode cannot run without them), and the agents of a pack your organisation's policy requires. In the last two cases, turn the whole pack off instead if you can do without it.
+
+### See what is inside a pack
+
+On a pack's page, every agent, skill, coordinator mode, MCP server, brand, model list, rule and preset is a row you can click. A panel opens on the side with what is inside: an agent's instructions and the tools it may use, the text of a skill and the files beside it, a mode's route and steps, how an MCP server starts, a brand's colours and fonts. It works before you turn the pack on, and it only reads.
 
 ### Leave weekends and holidays out of the forecast
 
@@ -740,6 +746,17 @@ Which kind? A **rule** is one line every session follows. A **skill** is a proce
 Where it goes: skills and rules go to your personal pack by default (yours only). Agents and modes live in a pack: Cairn keeps yours in your workshop, `<Cairn home>/workshop/<id>` (`my-team` unless you name it), and validates, adds, pins and turns it on each time you save. Shipped packs are never changed, so an update never overwrites your work. To share a workshop pack, push its folder to a repository; others add it with `cairn pack add <url>`.
 
 What the checks enforce: kebab-case names that are not taken, a description and roster line that say "Use when ...", a roster line of at most 20 words, the fewest tools (a specialist never gets `dispatch`), a real tier, no secrets, no template text left, and the word budgets (coordinator 1000, rules 600, skill list 800, agent contract 700, skill body 1500). Errors (`x`) block a save. Warnings (`!`) are Cairn's practices: fix them, or save anyway on purpose (`--force`, or the hub's checkbox).
+
+### The card of your pack
+
+People read a pack's card before they turn it on. Cairn measures one half (what it holds, the words it loads, the hosts of its MCP servers); you write the other in the pack form, or with the coach: who it is for, how private its data is, which hosts it contacts and what it needs. It is saved as `card.json`.
+
+```powershell
+cairn new pack review-kit --title "Review kit" --description "..." --audience "Teams that review their own changes." --data internal --network api.github.com --technologies "Node.js [program]: runs the checks (https://nodejs.org) | GitHub [account, optional]: reads the pull requests"
+cairn new pack --edit review-kit --network none   # change the pack's name or card later
+```
+
+A need is `Name [program|service|app|account]: why (https address)`; write `Name <id>` when the id Cairn gives it is not the one you want. A field the card cannot use stops the save, and a host an MCP server contacts that your card denies is a warning. In the hub, **What you made** has **Fill in its card** beside each pack. A pack keeps its id.
 
 ## Brands and creative tools
 
@@ -945,6 +962,18 @@ cairn changelog --last 3
 
 `cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
 
+### Make the hub look your way
+
+**Settings › Appearance** keeps your choices in `~/.cairn/hub/settings.json` (the documentation follows the theme and accent):
+
+- **Theme**, **Accent** and **Density**: Slate (dark), Paper (light) or the system's; one of four mineral accents; comfortable or compact rows.
+- **Motion**: *Full* makes buttons lean towards the pointer, cards catch the light and tilt a little, presses leave a ripple, numbers count to their value and the marker of a choice or a tab glides to it. *Calm* keeps only the gliding and fading. *Still* stops everything. When your system asks for less motion, nothing moves, whatever you choose.
+- **Text size**: Small, Default or Large scales the whole hub, text and spacing together.
+- **Corners**: Sharp, Stone (Cairn's own) or Round.
+- **Side bar**: icons with their names, or icons only for more room (each icon still says its name when you point at it).
+
+**Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.
+
 ### Early features
 
 Some features are finished and tested but presented in a later version, so that each release brings one thing you can try at leisure. They ship switched off: their screens and tabs do not show, and their commands say which version brings them.
@@ -964,6 +993,19 @@ cairn config get preferences.earlyFeatures
 | `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
 
 Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
+
+## Send feedback without leaking anything
+
+Open **Feedback** on the hub's left rail (`g f`). Pick what it is about (something is broken, an idea, or a limit that is in your way), write a title and the boxes, and read the text on the right: it is exactly what will be sent.
+
+- **Cairn sends nothing itself.** It cleans the text on your computer, then opens GitHub's own issue form in your browser with that text filled in. Nothing reaches the project until you press GitHub's **Submit** button, and you can still edit every word there. You need a free GitHub account, and the report is public. If no browser opens (some work computers block it), use **Copy the link**. A long report does not fit in a link: Cairn copies the text and opens a blank form to paste it into.
+- **What it takes out:** keys, tokens and passwords, email addresses, links (only those to Cairn's own repository stay), internal addresses and IP numbers, and file paths. Taken out text shows as `[path removed]` and so on, and a line says how many of each.
+- **Your own words.** Under *Your own words to keep out*, list the names that must never leave: your employer, your clients, your projects. Cairn removes them in any case, with or without spaces or accents (`Acme Cloud` also finds `acme-cloud`), even inside an email address. The list lives in your hub settings on this computer (`feedbackTerms`) and is never sent.
+- **You confirm.** The **Open on GitHub** button waits until you tick *I read it*. Any change to the text, the kind or your word list clears the tick, so what you confirmed is what is sent.
+- **Version and system** (for example `Cairn 1.1.0, Windows`) are added when you leave the box ticked, and nothing else about your computer. Notes, files, usage and diagnostics are never attached; add an exported diagnostics file yourself on GitHub, after reading it.
+- A security problem does not belong in a public issue: use the private report form linked at the top of the screen.
+
+Cleaning is a net, not a guarantee: it cannot know every name. Read the preview before you tick.
 
 ## Uninstall
 

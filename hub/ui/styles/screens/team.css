@@ -242,6 +242,9 @@ details.tm-models-section > summary { cursor: pointer; }
 .cr-kind-what { color: var(--text-2); font-size: var(--p-text-sm); }
 .cr-kind-pick { color: var(--text-2); font-size: var(--p-text-xs); }
 .cr-group { display: flex; align-items: center; gap: 8px; margin: var(--p-space-3) 0 var(--p-space-2); font-size: var(--p-text-sm); font-weight: 600; }
+.cr-group > .cr-item-actions { margin-left: auto; font-weight: 400; }
+.cr-studio-side .cr-group { flex-wrap: wrap; }
+.cr-studio-side .cr-group > .cr-item-actions { margin-left: 0; flex-basis: 100%; }
 .cr-group:first-child { margin-top: 0; }
 .cr-group-empty { margin: 0 0 var(--p-space-2); }
 .cr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -275,6 +278,10 @@ details.tm-models-section > summary { cursor: pointer; }
 .cr-findings li.is-warn { border-color: var(--warn); }
 .cr-sev { display: block; font-size: var(--p-text-xs); font-weight: 600; color: var(--text-3); }
 .cr-impact { display: flex; flex-direction: column; gap: var(--p-space-2); }
+.cr-card-rows { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--p-text-sm); }
+.cr-card-rows > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--p-space-2); }
+.cr-card-rows dt { color: var(--text-3); overflow-wrap: anywhere; }
+.cr-card-rows dd { margin: 0; overflow-wrap: anywhere; }
 .cr-meter-top { display: flex; justify-content: space-between; gap: 8px; font-size: var(--p-text-xs); color: var(--text-2); }
 .cr-meter meter { width: 100%; height: 8px; }
 .cr-meter p { margin: 2px 0 0; }

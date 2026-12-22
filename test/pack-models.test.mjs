@@ -241,7 +241,7 @@ test('pack models: the pack preview lists the catalogue, tier sets and tier pres
   assert.deepEqual(contents.models.tools, [{ tool: 'copilot', count: 3 }, { tool: 'kiro', count: 2 }]);
   assert.deepEqual(contents.models.tierSets.map(({ name }) => name), ['balanced', 'thrifty']);
   const view = packContentsView(contents);
-  const also = view.groups.find(({ id }) => id === 'other').items.map(({ name }) => name);
-  assert.deepEqual(also, ['Model catalogue', 'Tier sets', 'Tier presets']);
+  const models = view.groups.find(({ id }) => id === 'models').items.map(({ name }) => name);
+  assert.deepEqual(models, ['Model catalogue', 'Tier sets', 'Tier presets']);
   assert.match(view.summary, /2 tier sets/);
 });

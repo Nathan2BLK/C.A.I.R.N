@@ -220,6 +220,15 @@
   content: ""; position: absolute; left: var(--p-space-2); right: var(--p-space-2); bottom: -1px; height: 3px;
   background: var(--accent); border-radius: 1px;
 }
+/* Glide (useGlide): the underline slides to the current tab. */
+.subnav.has-glide { position: relative; }
+.subnav.has-glide .subnav-tab.is-current::after { display: none; }
+.subnav.has-glide::after {
+  content: ""; position: absolute; left: 0; bottom: -1px; height: 3px; pointer-events: none;
+  width: calc(var(--glide-w, 0px) - 2 * var(--p-space-2)); transform: translateX(calc(var(--glide-x, 0px) + var(--p-space-2)));
+  background: var(--accent); border-radius: 1px;
+}
+.subnav.is-gliding::after { transition: transform var(--dur-settle) var(--ease-settle), width var(--dur-settle) var(--ease-settle); }
 .subnav-count { font-size: var(--p-text-xs); color: var(--text-3); padding: 0 5px; border-radius: 3px; background: var(--neutral-soft); }
 
 /* ---------- Fuel gauges: one row per tool, own unit, own budget ---------- */

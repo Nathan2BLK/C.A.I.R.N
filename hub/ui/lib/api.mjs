@@ -109,6 +109,12 @@ async function mockGet(path) {
     env = { ...env, data: { ...env.data, proposals: { ...env.data.proposals, pending: Math.max(0, env.data.proposals.pending - decided) } } };
   }
   if (/^proposals\//.test(name)) env = applyProposalDetailOverride(env);
+  if (name === 'packs-item') {
+    const key = `${query.get('pack')}/${query.get('kind')}/${query.get('name') || query.get('kind')}`;
+    const item = env.data.items[key];
+    if (!item) throw new ApiError('The sample data has no text for this one.', { status: 404, resource: name });
+    return envelope('packs/item', item, item.cut ? ['Long text: only the start is shown.'] : []);
+  }
   if (name === 'brain-search') {
     const q = (query.get('q') || '').trim().toLowerCase();
     const results = (env.data.results || []).filter((r) => !q || `${r.title} ${r.summary} ${r.type}`.toLowerCase().includes(q));
@@ -278,7 +284,9 @@ async function mockAction(name, body) {
   if (name === 'pack-agent') {
     // The sample answers for the agent asked about; a refusal is the real one's shape (lock from mock/install.json).
     const command = `cairn pack agent ${body.pack} ${body.agent} ${body.enabled ? 'on' : 'off'}`;
-    const plan = { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false, enabledPack: false };
+    const install = await loadMockFile('install');
+    const row = (((install.data.packs.available.find((p) => p.name === body.pack) || {}).contents || {}).agents || []).find((a) => a.name === body.agent);
+    const plan = { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false, enabledPack: false, ...(!body.enabled && row && row.named ? { named: row.named } : {}) };
     return envelope('actions/pack-agent', body.preview ? { action: name, preview: true, command, plan }
       : { action: name, preview: false, result: { pack: body.pack, agent: body.agent, enabled: !!body.enabled, unchanged: false } }, ['Sample data.']);
   }
@@ -325,6 +333,13 @@ async function mockAuthorAction(name, body) {
   if (name === 'author-load') {
     const items = [...(catalog.creations.personal || []), ...(catalog.creations.packs || []).flatMap((p) => p.items)];
     const item = items.find((i) => i.kind === body.kind && i.name === body.name) || {};
+    if (body.kind === 'pack' || body.kind === 'brain-template') {
+      const pack = (catalog.creations.packs || []).find((p) => p.id === body.name) || item;
+      const draft = { id: body.name, title: pack.title || body.name, description: pack.description || '',
+        ...(body.kind === 'pack' ? { audience: 'My own work, and whoever I share it with.', data: 'internal', network: ['none'], technologies: ['Node.js [program]: runs the checks (https://nodejs.org)'] }
+          : { scope: 'Questions about bank accounts, taxes and bills.', extends: 'base', zones: ['Accounts [sensitive]: bank accounts and statements (bank, account)', 'Taxes: returns and deadlines (tax, return)'] }) };
+      return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
+    }
     const draft = body.kind === 'rule' ? { text: body.name } : { name: body.name, ...(item.description ? { description: item.description } : {}) };
     return envelope('actions/author-load', { action: name, preview: true, kind: body.kind, draft, editing: body.name, target: body.target }, notes);
   }
