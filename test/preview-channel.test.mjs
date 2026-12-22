@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareVersions, isPreviewBuild, previewNotes, previewVersion, shouldReplace, testBuildTag } from '../scripts/preview-channel.mjs';
+import { compareVersions, isPreviewBuild, isReleaseTitle, previewNotes, previewVersion, shouldReplace, testBuildTag } from '../scripts/preview-channel.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (...parts) => readFileSync(join(root, ...parts), 'utf8');
@@ -84,4 +84,16 @@ test('the app: a Preview versions switch, a command the update window may call, 
   assert.match(read('desktop', 'src-tauri', 'build.rs'), /"set_update_channel"/);
   assert.match(read('desktop', 'src-tauri', 'capabilities', 'update.json'), /"allow-set-update-channel"/);
   assert.match(read('scripts', 'desktop-stage.mjs'), /overlay\.version = version/);
+});
+
+test('a release PR build ranks below the release it prepares, above the one before', () => {
+  const rc2 = previewVersion('1.1.0-rc.2', 232, 153, { release: true });
+  assert.equal(rc2, '1.1.0-rc.1.preview.232.pr153');
+  assert.ok(compareVersions(rc2, '1.1.0-rc.2') < 0);
+  assert.ok(compareVersions(rc2, '1.1.0-rc.1') > 0);
+  const rc1 = previewVersion('1.1.0-rc.1', 5, 145, { release: true });
+  assert.ok(compareVersions(rc1, '1.1.0-rc.1') < 0 && compareVersions(rc1, '1.0.0') > 0);
+  assert.equal(previewVersion('1.1.0-rc.2', 9, 155), '1.1.0-rc.2.preview.9.pr155');
+  assert.ok(isReleaseTitle('chore: release v1.1.0-rc.2 (pre-release)', '1.1.0-rc.2'));
+  assert.ok(!isReleaseTitle('feat: something', '1.1.0-rc.2'));
 });

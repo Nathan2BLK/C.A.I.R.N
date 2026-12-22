@@ -63,14 +63,24 @@ export function compareVersions(a, b) {
  * run on main (pr "main") ends in .main instead. The workflow run
  * number only grows, so a newer build is always a higher version.
  */
-export function previewVersion(base, run, pr) {
+export function previewVersion(base, run, pr, { release = false } = {}) {
   const v = parseVersion(base);
   if (!v) throw new Error(`not a version: ${base}`);
   if (!/^\d+$/.test(String(run))) throw new Error('the run must be a number');
   if (String(pr) !== 'main' && !/^\d+$/.test(String(pr))) throw new Error('the pull request must be a number, or main');
   const tail = `preview.${Number(run)}.${String(pr) === 'main' ? 'main' : `pr${Number(pr)}`}`;
+  if (release && v.pre.length) {
+    // The build of a release PR already carries the version it will release, and a test build must rank
+    // below it (the real release is offered after it): 1.1.0-rc.2 -> 1.1.0-rc.1.preview..., 1.1.0-rc.1 -> 1.1.0-preview...
+    const last = v.pre[v.pre.length - 1];
+    if (v.pre.length === 2 && /^\d+$/.test(last) && Number(last) > 1) return `${v.major}.${v.minor}.${v.patch}-${v.pre[0]}.${Number(last) - 1}.${tail}`;
+    return `${v.major}.${v.minor}.${v.patch}-${tail}`;
+  }
   return v.pre.length ? `${v.major}.${v.minor}.${v.patch}-${v.pre.join('.')}.${tail}` : `${v.major}.${v.minor}.${v.patch + 1}-${tail}`;
 }
+
+/** A release PR: titled `chore: release v<version>` for the version the build starts from. */
+export const isReleaseTitle = (title, base) => typeof title === 'string' && title.startsWith(`chore: release v${base}`);
 
 export const isPreviewBuild = (version) => (parseVersion(version)?.pre ?? []).includes('preview');
 
@@ -152,7 +162,7 @@ function main(argv) {
   const [command, ...rest] = argv;
   const option = (name) => { const at = rest.indexOf(name); return at === -1 ? null : rest[at + 1]; };
   switch (command) {
-    case 'version': return previewVersion(option('--base'), option('--run'), option('--pr'));
+    case 'version': return previewVersion(option('--base'), option('--run'), option('--pr'), { release: isReleaseTitle(option('--title') ?? process.env.PR_TITLE ?? '', option('--base')) });
     case 'notes': {
       const path = option('--changelog') ? resolve(option('--changelog')) : fileURLToPath(new URL('../CHANGELOG.md', import.meta.url));
       let changelog = null;
