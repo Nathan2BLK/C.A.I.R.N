@@ -227,26 +227,31 @@
 .wl-text { color: var(--text-2); overflow-wrap: anywhere; }
 .wl-text strong { color: var(--text); font-weight: 600; }
 
-/* A busy trace: trails stay faint until a run or a step is picked, so the slabs read first. */
+/* A busy trace: hand-off trails stay faint and answers hide until a run or a request is picked, so the slabs read first. */
 .wt.is-busy .wt-link:not(.is-hot):not(.is-failed) { opacity: .16; }
 .wt.is-busy.has-focus .wt-link:not(.is-hot) { opacity: .08; }
+.wt.is-busy .wt-link.is-answer:not(.is-hot) { opacity: 0; }
 
-/* What happened, step by step: hand-offs that ran at the same time, grouped, per request. */
-.wk-phases { margin: var(--p-space-3) 0 var(--p-space-2); }
-.wk-phases .sub-head { margin: 0 0 var(--p-space-2); }
-.wk-phase-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 6px; }
-.wk-phase-request { grid-column: 1 / -1; padding: 6px 0 0; border-top: 1px dashed var(--line); }
-.wk-phase-item { min-width: 0; }
-.wk-phase { white-space: normal; display: flex; gap: 8px; align-items: flex-start; width: 100%; height: 100%; text-align: left; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-1); color: var(--text); cursor: pointer; transition: border-color var(--dur-shift) var(--ease-shift), background var(--dur-shift) var(--ease-shift); }
-.wk-phase:hover, .wk-phase.is-lit { border-color: var(--line-strong); background: var(--surface-2); }
-.wk-phase[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.wk-phase:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.wk-phase.is-failed { border-left: 3px solid var(--error); }
-.wk-phase-n { flex: none; min-width: 20px; height: 20px; border-radius: 4px; background: var(--surface-3); color: var(--text-2); font-size: 11px; font-weight: 600; display: grid; place-items: center; }
-.wk-phase-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.wk-phase-title { font-size: 13px; font-weight: 550; line-height: 1.3; }
-.wk-phase-sub { line-height: 1.3; }
-.wk-phase-fail { color: var(--error); line-height: 1.3; }
+/* Zoom (Team › Work): the drawing is one pixel per unit, the agents' names stay put while time scrolls. */
+.wt-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--p-space-2) var(--p-space-4); margin-bottom: var(--p-space-2); }
+.wt-tools-buttons { display: inline-flex; gap: 6px; margin-left: auto; }
+.wt-frame { position: relative; }
+.wt.is-zoomable .wt-svg { width: auto; min-width: 0; max-width: none; cursor: crosshair; user-select: none; }
+.wt.is-zoomable .wt-svg.is-dragging { cursor: ew-resize; }
+.wt-names { position: absolute; left: 0; top: 0; pointer-events: none; }
+.wt-names-bg { fill: var(--surface-1); }
+.wt-brush { fill: var(--accent-soft); stroke: var(--accent-line); stroke-width: 1; pointer-events: none; }
+.wt-tick-label.is-end { text-anchor: end; }
+.wt-ask[role="button"], .wt-lead-bar.is-pickable, .wt-run { cursor: pointer; }
+.wt-ask:focus { outline: none; }
+.wt-ask[role="button"]:hover .wt-ask-mark, .wt-ask:focus-visible .wt-ask-mark { stroke: var(--accent); stroke-width: 2; }
+.wt-ask.is-selected .wt-ask-mark { fill: var(--accent); stroke: var(--accent); }
+.wt-ask.is-many .wt-ask-mark { fill: var(--surface-3); }
+.wt-ask.is-many.is-selected .wt-ask-mark { fill: var(--accent-soft); }
+.wt-ask-n { font-size: 11px; font-weight: 600; fill: var(--text); text-anchor: middle; font-variant-numeric: tabular-nums; pointer-events: none; }
+.wt-ask-link.is-hot { stroke: var(--accent); }
+.wt-lead-bar.is-selected { stroke: var(--accent); stroke-width: 2; }
+.wk-run > .btn { margin-top: var(--p-space-3); }
 
 @media (max-width: 1280px) {
   .wk-overview { grid-template-columns: minmax(0, 1fr); }
@@ -257,7 +262,7 @@
   .wk-sessions { max-height: 320px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wt-link, .wt-run, .wt-slab, .wk-session, .wk-phase { transition: none; }
+  .wt-link, .wt-run, .wt-slab, .wk-session { transition: none; }
   .wt-live-dot, .wt-run.is-running .wt-slab-face { animation: none; }
 }
 
