@@ -9,7 +9,7 @@ export const LAYOUTS = Object.freeze([
   { value: 'cockpit', label: 'Cockpit', hint: 'Sessions, conversation, and the agents, plan, files and usage.', list: true, side: true },
 ]);
 export const DETAILS = Object.freeze([
-  { value: 'essentials', label: 'Essentials', hint: 'Messages and answers. The work in between is one line you can open.' },
+  { value: 'essentials', label: 'Story', hint: 'What happened, in plain words: messages, answers, and one line for the work in between.' },
   { value: 'steps', label: 'Steps', hint: 'Every step as one line; open one to see what it returned.' },
   { value: 'everything', label: 'Everything', hint: 'Every step open, with commands, outputs and thinking.' },
 ]);
@@ -21,6 +21,8 @@ export const CHIPS = Object.freeze([
   { value: 'agent', label: 'Agent' },
 ]);
 export const SIDE_TABS = Object.freeze(['agents', 'plan', 'files', 'usage', 'details']);
+/** How agents are pictured (lib/agent-face.mjs draws them). */
+export const FACES = Object.freeze(['faces', 'initials', 'none']);
 export const LIST_WIDTH = Object.freeze({ min: 220, max: 440, default: 280 });
 export const SIDE_WIDTH = Object.freeze({ min: 280, max: 560, default: 340 });
 export const MAX_PINNED = 50;
@@ -33,6 +35,9 @@ export const WORKSPACE_PREFS_DEFAULT = Object.freeze({
   listWidth: LIST_WIDTH.default,
   sideWidth: SIDE_WIDTH.default,
   sideTab: 'agents',
+  sideTabs: SIDE_TABS,
+  faces: 'faces',
+  progress: true,
   detail: 'steps',
   thinking: true,
   density: 'comfortable',
@@ -58,6 +63,9 @@ export function normalizeWorkspacePrefs(raw) {
   const layout = oneOf(value.layout, [...LAYOUTS.map((l) => l.value), 'custom'], d.layout);
   const preset = LAYOUTS.find((l) => l.value === layout);
   const chips = Array.isArray(value.chips) ? [...new Set(value.chips.filter((chip) => CHIPS.some((c) => c.value === chip)))] : [...d.chips];
+  // Which side tabs show: at least one, in Cairn's order. Settings saved before this choice existed show them all.
+  const picked = Array.isArray(value.sideTabs) ? SIDE_TABS.filter((tab) => value.sideTabs.includes(tab)) : [];
+  const sideTabs = picked.length ? picked : [...SIDE_TABS];
   const last = value.last && typeof value.last === 'object' && !Array.isArray(value.last) ? value.last : {};
   const options = {};
   if (last.options && typeof last.options === 'object' && !Array.isArray(last.options)) {
@@ -73,7 +81,10 @@ export function normalizeWorkspacePrefs(raw) {
     side: typeof value.side === 'boolean' ? value.side : preset ? preset.side : d.side,
     listWidth: clamp(value.listWidth, LIST_WIDTH),
     sideWidth: clamp(value.sideWidth, SIDE_WIDTH),
-    sideTab: oneOf(value.sideTab, SIDE_TABS, d.sideTab),
+    sideTab: oneOf(value.sideTab, sideTabs, sideTabs[0]),
+    sideTabs,
+    faces: oneOf(value.faces, FACES, d.faces),
+    progress: typeof value.progress === 'boolean' ? value.progress : d.progress,
     detail: oneOf(value.detail, DETAILS.map((x) => x.value), d.detail),
     thinking: typeof value.thinking === 'boolean' ? value.thinking : d.thinking,
     density: oneOf(value.density, ['comfortable', 'compact'], d.density),
