@@ -69,18 +69,20 @@ export function previewVersion(base, run, pr, { release = false } = {}) {
   if (!/^\d+$/.test(String(run))) throw new Error('the run must be a number');
   if (String(pr) !== 'main' && !/^\d+$/.test(String(pr))) throw new Error('the pull request must be a number, or main');
   const tail = `preview.${Number(run)}.${String(pr) === 'main' ? 'main' : `pr${Number(pr)}`}`;
-  if (release && v.pre.length) {
-    // The build of a release PR already carries the version it will release, and a test build must rank
-    // below it (the real release is offered after it): 1.1.0-rc.2 -> 1.1.0-rc.1.preview..., 1.1.0-rc.1 -> 1.1.0-preview...
-    const last = v.pre[v.pre.length - 1];
-    if (v.pre.length === 2 && /^\d+$/.test(last) && Number(last) > 1) return `${v.major}.${v.minor}.${v.patch}-${v.pre[0]}.${Number(last) - 1}.${tail}`;
-    return `${v.major}.${v.minor}.${v.patch}-${tail}`;
+  if (release) {
+    // A release PR already carries the version it will release. Its test build must rank below that version,
+    // or the apps that installed it are never offered the release itself:
+    // 1.1.0-rc.3 -> 1.1.0-rc.2.preview..., 1.1.0-rc.1 -> 1.1.0-preview..., 1.1.0 -> 1.1.0-rc.preview... (above every rc.N).
+    const core = `${v.major}.${v.minor}.${v.patch}`;
+    if (!v.pre.length) return `${core}-rc.${tail}`;
+    const [name, n] = v.pre;
+    return v.pre.length === 2 && /^\d+$/.test(n) && Number(n) > 1 ? `${core}-${name}.${Number(n) - 1}.${tail}` : `${core}-${tail}`;
   }
   return v.pre.length ? `${v.major}.${v.minor}.${v.patch}-${v.pre.join('.')}.${tail}` : `${v.major}.${v.minor}.${v.patch + 1}-${tail}`;
 }
 
-/** A release PR: titled `chore: release v<version>` for the version the build starts from. */
-export const isReleaseTitle = (title, base) => typeof title === 'string' && title.startsWith(`chore: release v${base}`);
+/** Whether a pull request title is the one of the release of `base`: `chore: release v<base>`, then nothing or a space. */
+export const isReleaseTitle = (title, base) => `${title ?? ''} `.startsWith(`chore: release v${base} `);
 
 export const isPreviewBuild = (version) => (parseVersion(version)?.pre ?? []).includes('preview');
 

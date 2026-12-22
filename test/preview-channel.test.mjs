@@ -93,7 +93,17 @@ test('a release PR build ranks below the release it prepares, above the one befo
   assert.ok(compareVersions(rc2, '1.1.0-rc.1') > 0);
   const rc1 = previewVersion('1.1.0-rc.1', 5, 145, { release: true });
   assert.ok(compareVersions(rc1, '1.1.0-rc.1') < 0 && compareVersions(rc1, '1.0.0') > 0);
+  const final = previewVersion('1.1.0', 300, 160, { release: true });
+  assert.equal(final, '1.1.0-rc.preview.300.pr160');
+  assert.ok(isPreviewBuild(final));
+  assert.ok(compareVersions(final, '1.1.0') < 0 && compareVersions(final, '1.1.0-rc.12') > 0);
+  // An app left on the build of the abandoned rc.2 is offered rc.3's test build, then rc.3.
+  const rc3 = previewVersion('1.1.0-rc.3', 260, 170, { release: true });
+  assert.ok(compareVersions(rc3, '1.1.0-rc.2.preview.232.pr153') > 0 && compareVersions('1.1.0-rc.3', rc3) > 0);
   assert.equal(previewVersion('1.1.0-rc.2', 9, 155), '1.1.0-rc.2.preview.9.pr155');
   assert.ok(isReleaseTitle('chore: release v1.1.0-rc.2 (pre-release)', '1.1.0-rc.2'));
+  assert.ok(isReleaseTitle('chore: release v1.1.0', '1.1.0'));
+  assert.ok(!isReleaseTitle('chore: release v1.1.0-rc.2 (pre-release)', '1.1.0'));
   assert.ok(!isReleaseTitle('feat: something', '1.1.0-rc.2'));
+  assert.ok(!isReleaseTitle(undefined, '1.1.0-rc.2'));
 });
