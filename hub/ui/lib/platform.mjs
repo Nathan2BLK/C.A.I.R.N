@@ -14,8 +14,10 @@ export const PLATFORM = platformOf();
 /** The OS name in words ("Windows", "macOS", "Linux"). */
 export const osName = (platform = PLATFORM) => ({ windows: 'Windows', mac: 'macOS', linux: 'Linux' })[platform] || 'your system';
 
-/** An example brain folder, in the shape this OS uses. */
-export const examplePath = (platform = PLATFORM) => (platform === 'windows' ? 'C:\\Users\\you\\Documents\\brain' : platform === 'mac' ? '/Users/you/Documents/brain' : '/home/you/Documents/brain');
+/** An example folder (a brain's, or `name` inside the person's own folder), in the shape this OS uses. */
+export const examplePath = (platform = PLATFORM, name = 'Documents/brain') => (platform === 'windows'
+  ? `C:\\Users\\you\\${name.replaceAll('/', '\\')}`
+  : `${platform === 'mac' ? '/Users' : '/home'}/you/${name}`);
 
 /** How to copy a folder's full path in this OS's file manager. */
 export const copyPathHint = (platform = PLATFORM) => (platform === 'windows'

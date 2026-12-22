@@ -7,7 +7,7 @@
 // - nano_aiu is shown as AIU (divided by 1e9, see lib/format.mjs); Kiro "credit" is exact too (read from Kiro's own usage records);
 // - every server note is either turned into an alert or listed as-is in `notes` (nothing dropped silently).
 // Unit and tool names live in format.mjs (shared with the audit findings); re-exported for this screen's callers.
-import { harnessLabel, unitMeta, toolUnitLabel, plural } from './format.mjs';
+import { fmtUnit, harnessLabel, unitMeta, toolUnitLabel, plural } from './format.mjs';
 import { roleLabel } from './model-team.mjs';
 import { toolSeries, USAGE_SOURCE, SOURCE_UNIT } from './model-tools.mjs';
 import { agentCostRows } from './agent-cost.mjs';
@@ -228,6 +228,18 @@ export function coverageFromAudit(audit) {
   };
 }
 
+// Kiro records that name no model (core/usage/model-gaps.mjs): how much was placed on the agent's own model,
+// and why some of it still has none.
+export function modelGapsText(gaps) {
+  if (!gaps) return null;
+  const amount = (side) => Object.entries((side && side.cost) || {}).filter(([, v]) => v > 0).map(([unit, v]) => `${fmtUnit(unit, v)} ${unitMeta(unit).label}`).join(', ');
+  const [deduced, unknown] = [amount(gaps.deduced), amount(gaps.unknown)];
+  const parts = [];
+  if (deduced) parts.push(`${deduced} came without a model name: Kiro removes the session of a sub-agent when it ends. They are counted on the model that agent runs on.`);
+  if (unknown) parts.push(`${unknown} stay without a model: neither the record nor the agent’s settings name one. The amounts are exact.`);
+  return parts.join(' ') || null;
+}
+
 /**
  * usageModel(data, { requestedDays, now, audit, notes, mock }) -> everything the Usage screen draws.
  * `audit` is the data of GET /api/audit (or null); `notes` the envelope notes of /api/usage.
@@ -273,7 +285,7 @@ export function usageModel(d, { requestedDays = 7, now = new Date(), audit = nul
   const dispatches = { total: known.reduce((s, x) => s + x.dispatches, 0), known: known.length, unknown: sessions.length - known.length };
   const series = dailySeries(data.byDay || [], days, now);
 
-  const modelRows = breakdown(data.byModel || []);
+  const modelRows = breakdown(data.byModel || [], (key) => (key === 'unknown' ? 'Model not recorded' : key));
   const toolRows = (data.byTool || []).map((r) => ({
     key: r.key, label: harnessLabel(r.key), rows: r.rows || 0,
     sessions: sessions.filter((s) => s.harness === r.key).length,
@@ -313,6 +325,7 @@ export function usageModel(d, { requestedDays = 7, now = new Date(), audit = nul
     dispatches,
     series,
     byModel: byUnit(modelRows, unitNames),
+    modelGaps: modelGapsText(data.modelGaps),
     byTool: toolRows,
     byAgent: byUnit(agents, unitNames),
     agentCount: agents.length,
@@ -388,6 +401,8 @@ export function toolGauges(m, { tiles = [], quota = null, now = new Date() } = {
   }).sort((a, b) => b.sessions - a.sessions || a.label.localeCompare(b.label));
 }
 
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
 /** Session filters read from the address (#/usage?view=sessions&tool=kiro&agent=qa): unknown values dropped. */
 export function sessionFilters(query = {}, sessions = []) {
   const tools = new Set(sessions.map((s) => sourceOf(s.harness)));
@@ -396,6 +411,7 @@ export function sessionFilters(query = {}, sessions = []) {
     tool: tools.has(query.tool) ? query.tool : 'all',
     agent: agents.has(query.agent) ? query.agent : 'all',
     zero: query.zero === 'hide' ? 'hide' : 'show',
+    ...(YMD.test(query.from) && YMD.test(query.to) && query.from <= query.to ? { from: query.from, to: query.to } : {}),
   };
 }
 
@@ -403,5 +419,7 @@ export function sessionFilters(query = {}, sessions = []) {
 export function filterSessions(sessions = [], f = {}) {
   return sessions.filter((s) => (f.tool && f.tool !== 'all' ? sourceOf(s.harness) === f.tool : true)
     && (f.agent && f.agent !== 'all' ? (s.agent || '(unknown)') === f.agent : true)
-    && (f.zero === 'hide' ? !s.zero : true));
+    && (f.zero === 'hide' ? !s.zero : true)
+    // The day a session started, in UTC like the per-day charts.
+    && (f.from ? !!s.start && new Date(s.start).toISOString().slice(0, 10) >= f.from && new Date(s.start).toISOString().slice(0, 10) <= f.to : true));
 }

@@ -12,9 +12,11 @@ export const LOOK_OPTIONS = Object.freeze({
   text: Object.freeze(['small', 'default', 'large']),
   corners: Object.freeze(['sharp', 'stone', 'round']),
   rail: Object.freeze(['labels', 'icons']),
+  // hover: resting the pointer on an agent, a pack, a brain… shows its preview card; key: only Space does.
+  previews: Object.freeze(['hover', 'key']),
 });
 
-export const DEFAULT_LOOK = Object.freeze({ motion: 'full', text: 'default', corners: 'stone', rail: 'labels' });
+export const DEFAULT_LOOK = Object.freeze({ motion: 'full', text: 'default', corners: 'stone', rail: 'labels', previews: 'hover' });
 
 /** Any value -> a complete look. Unknown keys and values fall back to the defaults (a newer hub's choices). */
 export function normalizeLook(raw) {

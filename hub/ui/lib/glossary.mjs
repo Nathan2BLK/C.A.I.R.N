@@ -6,7 +6,7 @@ export const GLOSSARY = {
   credits: { term: 'Credits', text: 'What your AI work costs, in each tool’s own unit: AIU for Copilot, Kiro credits for Kiro, tokens for Claude Code, all read exactly from the tools’ own records. They are never added together.' },
   checks: { term: 'Behaviour checks', text: 'Twelve rules of good teamwork (for example “stop means stop”). Cairn replays your recorded sessions against them on this laptop; no model is called and it costs nothing.' },
   replay: { term: 'Replay', text: 'Reading your recorded sessions again to test the behaviour checks. Local, free, nothing is sent anywhere.' },
-  g1: { term: 'Cost goal (G1)', text: 'Credits per session should drop by at least 30% compared with the weeks before Cairn. Alert only: missing it never blocks anything.' },
+  g1: { term: 'Cost goal (G1)', text: 'Sessions of the same size should cost at least 30% less than in the weeks before Cairn, tool by tool. Alert only: missing it never blocks anything.' },
   g2: { term: 'Quality goal (G2)', text: 'The behaviour checks must pass at least as often as before Cairn.' },
   cron: { term: 'Cron', text: 'A short way to write when something repeats, in five parts: minute, hour, day of month, month, day of week. “30 8 * * 1-5” is 08:30 from Monday to Friday, in the time of this computer.' },
   ledger: { term: 'Usage records', text: 'The ledger: one line per model call (tool, model, tokens, credits), collected from your session files. Never message text.' },

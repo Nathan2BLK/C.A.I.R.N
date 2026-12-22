@@ -16,6 +16,8 @@ import { Button, Segmented, Switch } from './controls.mjs';
 import { EmptyState, ErrorState, Skeleton } from './states.mjs';
 import { Waymark } from './icons.mjs';
 import { WorkTrace } from './work-trace.mjs';
+import { thing } from '../lib/things.mjs';
+import { askThing, runThing, workSessionThing } from './thing-kinds.mjs';
 
 const DAYS = [7, 30, 90];
 const SHOW_MESSAGES = 'cairn.work.messages';
@@ -78,7 +80,7 @@ function Overview({ m }) {
   </div>`;
 }
 
-function SessionList({ sessions, current, onPick }) {
+function SessionList({ sessions, current, onPick, days }) {
   const ref = useRef(null);
   const move = (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -89,7 +91,7 @@ function SessionList({ sessions, current, onPick }) {
   };
   return html`<ul class="wk-sessions" ref=${ref} aria-label="Sessions with hand-offs" onKeyDown=${move}>
     ${sessions.map((s) => html`<li key=${s.key}>
-      <button type="button" class=${`wk-session ${s.key === current ? 'is-current' : ''}`} data-key=${s.key} aria-current=${s.key === current ? 'true' : undefined} onClick=${() => onPick(s.key)}>
+      <button type="button" class=${`wk-session ${s.key === current ? 'is-current' : ''}`} data-key=${s.key} aria-current=${s.key === current ? 'true' : undefined} onClick=${() => onPick(s.key)} ...${thing('trace', s.key, () => workSessionThing(s, { days, sessions }))}>
         <span class="wk-session-top">
           <span class="wk-session-when">${fmtDayTime(s.started)}</span>
           <span class="tag">${s.toolLabel}</span>
@@ -202,6 +204,8 @@ function SessionDetail({ sessionKey }) {
   const pickRun = (n) => { setTurn(null); setSelected(n === selected ? null : n); };
   const pickTurn = (i) => { setSelected(null); setTurn(i === turn ? null : i); };
   const zoomOn = (what) => setFocusOn(passageOf(detail, what));
+  const runMark = (r, runs) => thing('run', `${sessionKey}/${r.n}`, () => runThing(r, { session: sessionKey, runs, picked: r.n === selected, open: () => pickRun(r.n), zoom: () => { setTurn(null); setSelected(r.n); zoomOn({ run: r.n }); } }));
+  const askMark = (i) => thing('ask', `${sessionKey}/${i}`, () => { const q = requestModel(detail, i); return q && askThing(q, { session: sessionKey, picked: i === turn, open: () => pickTurn(i), zoom: () => { setSelected(null); setTurn(i); zoomOn({ turn: i }); } }); });
   const row = detail ? sessionRowModel(detail) : null;
   const run = useMemo(() => {
     if (!detail || selected === null) return null;
@@ -221,7 +225,7 @@ function SessionDetail({ sessionKey }) {
       <code class="wk-detail-id faint" title="Session id">${detail.id}</code>
     </header>
     ${notes.length ? html`<ul class="wk-notes small muted">${notes.map((n) => html`<li key=${n}>${plainNote(n)}</li>`)}</ul>` : null}
-    <${WorkTrace} key=${sessionKey} detail=${detail} zoomable=${true} selected=${selected} highlight=${highlight} onSelect=${pickRun} turn=${turn} onTurn=${pickTurn} focusOn=${focusOn} />
+    <${WorkTrace} key=${sessionKey} detail=${detail} zoomable=${true} selected=${selected} highlight=${highlight} onSelect=${pickRun} turn=${turn} onTurn=${pickTurn} focusOn=${focusOn} runMark=${runMark} askMark=${askMark} />
     <div class="wk-detail-grid">
       <section class="wk-run-panel" aria-label="What you picked">${request
         ? html`<${RequestDetail} request=${request} messages=${parsed.tool !== 'kiro'} onZoom=${() => zoomOn({ turn })} />`
@@ -261,7 +265,7 @@ export function WorkView({ query = {} }) {
       <${Overview} m=${m} />
       <${Card} id="wk-explorer" title="Sessions" count=${m.sessions.length} flush>
         <div class="wk-explorer">
-          <${SessionList} sessions=${m.sessions} current=${current} onPick=${(key) => set({ session: key })} />
+          <${SessionList} sessions=${m.sessions} current=${current} days=${days} onPick=${(key) => set({ session: key })} />
           ${current ? html`<${SessionDetail} key=${current} sessionKey=${current} />` : null}
         </div>
       </${Card}>`}

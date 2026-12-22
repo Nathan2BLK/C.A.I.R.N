@@ -36,7 +36,7 @@ export const WORKSPACE_TOOLS = Object.freeze([
     id: 'copilot', name: 'GitHub Copilot CLI', protocol: 'acp', commands: ['copilot'], presenceId: 'copilot', skip: VSCODE_SHIM,
     args: ['--acp', '--stdio'], versionArgs: ['--version'], versionPattern: /(\d+)\.(\d+)\.(\d+)/,
     supports: { resume: false, interrupt: true, cost: false, subAgents: false, models: false, approvals: true },
-    install: 'Install GitHub Copilot CLI (`npm install -g @github/copilot`, or winget), then run `copilot` once to sign in.',
+    install: 'Install GitHub Copilot CLI (`npm install -g @github/copilot`), then run `copilot` once to sign in.',
     unit: 'premium-requests',
     note: 'Agent Client Protocol support in Copilot CLI is a public preview.',
   },

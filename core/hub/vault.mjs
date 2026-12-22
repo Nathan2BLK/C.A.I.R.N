@@ -6,6 +6,7 @@ import { writeFileAtomic } from '../fs/atomic.mjs';
 import { HubError } from './util.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { git as safeGit } from '../security/git.mjs';
+import { exampleFolder } from './example-path.mjs';
 
 const MAX_PATH = 1024;
 const bad = (code, message) => { throw new HubError(400, code, message); };
@@ -22,7 +23,7 @@ export function inspectVaultFolder(raw, { home } = {}) {
   const given = raw.trim().replace(/^"(.*)"$/, '$1');
   if (given.length > MAX_PATH) bad('invalid_arguments', `path is limited to ${MAX_PATH} characters`);
   if (given.includes('\0')) bad('invalid_arguments', 'path contains a NUL character');
-  if (!isAbsolute(given)) bad('not_absolute', `Use the full path, for example ${process.platform === 'win32' ? 'C:\\Users\\you\\Documents\\brain' : process.platform === 'darwin' ? '/Users/you/Documents/brain' : '/home/you/Documents/brain'} (got "${given}")`);
+  if (!isAbsolute(given)) bad('not_absolute', `Use the full path, for example ${exampleFolder()} (got "${given}")`);
   const path = resolve(given);
   if (!existsSync(path)) bad('not_found', `No folder at ${path}. Create it first, or check the spelling.`);
   if (!statSync(path).isDirectory()) bad('not_a_folder', `${path} is a file, not a folder.`);
