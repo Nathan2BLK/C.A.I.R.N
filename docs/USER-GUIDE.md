@@ -615,7 +615,13 @@ Claude Code usage is in tokens, exact from its transcripts, and is never added t
 
 A pack is the smallest thing you turn on, but you do not have to take every agent in it. On the **Packs** screen (left rail), open a pack: each agent has its own switch, with a preview of what changes first. From a terminal, `cairn pack agent <pack> <agent> off` does the same (`on` brings it back, `--dry-run` only shows the plan). The choice is kept in `~/.cairn/config.json` under `packChoices`, survives pack updates, and the rest of the pack stays as it is.
 
-Some agents stay with their pack, and the screen says why: the agents of Cairn core (the coordinator and the coach rely on them), the agents of a pack your organisation's policy requires, and an agent a coordinator mode still sends work to (the development pack's planner, developer and qa, for example). Turn the whole pack off instead in those cases.
+This works in Cairn's own packs too: `brain-keeper` and `researcher` in Cairn core, `committer` and `docs-keeper` in the development pack, `presenter` and `designer` in the creative pack. When a mode or a skill mentions an agent you turned off, it keeps working: the coordinator does the step itself if it is small, or tells you the agent is off. The preview names the modes concerned.
+
+Some agents stay with their pack, and the screen says why: the coordinator and the coach (Cairn itself works through them), an agent that is a step of a mode's sequence (`planner`, `developer` and `qa`: the mode cannot run without them), and the agents of a pack your organisation's policy requires. In the last two cases, turn the whole pack off instead if you can do without it.
+
+### See what is inside a pack
+
+On a pack's page, every agent, skill, coordinator mode, MCP server, brand, model list, rule and preset is a row you can click. A panel opens on the side with what is inside: an agent's instructions and the tools it may use, the text of a skill and the files beside it, a mode's route and steps, how an MCP server starts, a brand's colours and fonts. It works before you turn the pack on, and it only reads.
 
 ### Leave weekends and holidays out of the forecast
 

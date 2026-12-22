@@ -59,20 +59,52 @@
 
 .pk-detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--grid-gap); margin-top: var(--grid-gap); align-items: start; }
 .pk-agent-list { margin: var(--p-space-4) 0 0; padding: 0; list-style: none; }
-.pk-agent { display: flex; align-items: flex-start; gap: var(--p-space-4); padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.pk-detail-grid .card { height: auto; }
+.pk-detail-grid.is-parts { grid-template-columns: 1fr; }
+.pk-detail-grid.is-parts .pk-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+/* A row that opens in the side panel: the whole text is the target, with a chevron that moves on hover. */
+.pk-open-row {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; margin: 0; padding: var(--p-space-2) var(--p-space-3);
+  border: 0; border-radius: var(--p-radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.pk-open-row:hover { background: var(--surface-2); }
+.pk-open-row:hover code { color: var(--accent-ink); }
+.pk-open-row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.pk-open-row svg { flex: none; }
+.pk-open-row > :first-child > svg:last-child { margin-left: auto; color: var(--text-3); transition: translate 160ms ease; }
+.pk-open-row:hover > :first-child > svg:last-child { translate: 3px 0; color: var(--accent-ink); }
+[data-motion="still"] .pk-open-row > :first-child > svg:last-child { transition: none; }
+.pk-agent { display: flex; align-items: flex-start; gap: var(--p-space-3); margin: 0 calc(-1 * var(--p-space-3)); padding: var(--p-space-2) var(--p-space-3) var(--p-space-2) 0; border-top: 1px solid var(--line); }
 .pk-agent-text { flex: 1; min-width: 0; }
 .pk-agent-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
-.pk-agent-line, .pk-agent-lock { margin: 4px 0 0; }
 .pk-agent-lock { display: flex; align-items: flex-start; gap: 6px; }
 .pk-agent-lock svg { flex: none; margin-top: 2px; }
 .pk-agent.is-off .pk-agent-name code, .pk-agent.is-off .pk-agent-line { color: var(--text-3); }
-.pk-agent-ctl { flex: none; padding-top: 2px; }
+.pk-agent-ctl { flex: none; padding-top: var(--p-space-2); }
 .pk-agent-kept { white-space: nowrap; }
 
-.pk-side { display: flex; flex-direction: column; gap: var(--p-space-5); }
-.pk-group .sub-head { display: flex; align-items: baseline; gap: 8px; }
-.pk-items { margin: var(--p-space-2) 0 0; padding: 0; list-style: none; }
-.pk-items li { display: flex; flex-direction: column; gap: 2px; padding: var(--p-space-2) 0; border-top: 1px solid var(--line); }
+.pk-side { display: flex; flex-direction: column; gap: var(--grid-gap); min-width: 0; }
+.pk-items { margin: 0; padding: 0 calc(var(--card-pad) - var(--p-space-3)) var(--p-space-3); list-style: none; }
+.pk-items li + li { border-top: 1px solid var(--line); }
+.pk-item { display: flex; flex-direction: column; gap: 4px; padding: var(--p-space-2) var(--p-space-3); }
+.pk-item-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.pk-item-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* What is inside a part, in the side panel (components/pack-part.mjs). */
+.pp { display: flex; flex-direction: column; gap: var(--p-space-5); }
+.pp p, .pp ul, .pp ol { margin: 0; }
+.pp-text { font-size: var(--p-text-sm); max-width: none; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; }
+.pp-chips code { display: block; padding: 2px 8px; border-radius: 4px; background: var(--neutral-soft); font-size: var(--p-text-xs); overflow-wrap: anywhere; }
+.pp-list { display: flex; flex-direction: column; gap: var(--p-space-2); padding: 0; list-style: none; font-size: var(--p-text-sm); overflow-wrap: anywhere; }
+.pp-steps { display: flex; flex-direction: column; gap: var(--p-space-3); padding-left: var(--p-space-5); }
+.pp-steps li > span { display: block; margin-top: 2px; }
+.pp-code { margin: 0; padding: var(--p-space-3); border-radius: 6px; background: var(--surface-2); font-size: var(--p-text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pp-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px var(--p-space-4); padding: 0; list-style: none; font-size: var(--p-text-xs); }
+.pp-colors li { display: flex; align-items: center; gap: 8px; }
+.pp-colors code { margin-left: auto; color: var(--text-3); }
+.pp-swatch { flex: none; width: 20px; height: 20px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--swatch, transparent); }
+.pp-tiers { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--p-text-sm); }
 .pk-cli { margin-top: var(--p-space-6); }
 
 @media (max-width: 1100px) {
