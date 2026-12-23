@@ -214,7 +214,7 @@ function PackContents({ p }) {
       ${c.groups.map((g) => html`<section key=${g.id} class=${`pack-group pack-group-${g.id}`} aria-label=${g.title}>
         <h4 class="pack-group-title">${g.title}</h4>
         <ul class="pack-items">${g.items.map((it) => html`<li key=${it.name}>
-          <span class="pack-item-name">${g.id === 'agents' || g.id === 'skills' || g.id === 'modes' || g.id === 'mcp' ? html`<code>${it.name}</code>` : it.name}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}</span>
+          <span class="pack-item-name">${g.id === 'agents' || g.id === 'skills' || g.id === 'modes' || g.id === 'mcp' || g.id === 'recipes' ? html`<code>${it.name}</code>` : it.name}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}</span>
           ${it.text ? html`<span class="pack-item-text muted">${it.text}</span>` : null}
         </li>`)}</ul>
       </section>`)}

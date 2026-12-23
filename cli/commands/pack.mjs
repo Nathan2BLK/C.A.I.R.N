@@ -195,8 +195,8 @@ export async function runPack(args) {
       if (declared?.summary) console.log(`  ${declared.summary}`);
       if (declared?.audience) console.log(`  For: ${declared.audience}`);
       const counts = measured.counts;
-      console.log(`  Holds ${counts.agents} agent(s), ${counts.skills} skill(s), ${counts.modes} mode(s), ${counts.mcp} MCP server(s) (${counts.managedMcp} written into your tools).`);
-      console.log(`  Loaded every turn once enabled: about ${measured.loadedWords.total} words (${measured.loadedWords.rosterWords} roster, ${measured.loadedWords.modeWords} modes).`);
+      console.log(`  Holds ${counts.agents} agent(s), ${counts.skills} skill(s), ${counts.modes} mode(s), ${counts.mcp} MCP server(s) (${counts.managedMcp} written into your tools)${counts.recipes ? `, ${counts.recipes} recipe(s) Cairn runs itself` : ''}.`);
+      console.log(`  Loaded every turn once enabled: about ${measured.loadedWords.total} words (${measured.loadedWords.rosterWords} roster, ${measured.loadedWords.modeWords} modes${measured.loadedWords.recipeWords ? `, ${measured.loadedWords.recipeWords} recipes` : ''}).`);
       console.log(`  Contacts: ${measured.hosts.length ? measured.hosts.join(', ') : 'no host in its MCP declarations'}.`);
       for (const line of formatNeeds(needs, { id: pack.id })) console.log(line);
       for (const finding of findings) console.log(`${finding.severity === 'info' ? 'info ' : 'warn '} ${finding.rule}: ${finding.message}`);

@@ -204,6 +204,8 @@ export function packContentsView(c) {
   if (modes.length) groups.push({ id: 'modes', title: 'Coordinator modes', items: modes.map((m) => ({ name: m.name, text: m.route || '', open: { kind: 'mode', name: m.name } })) });
   const mcp = list(c.mcp);
   if (mcp.length) groups.push({ id: 'mcp', title: 'MCP servers', items: mcp.map((m) => ({ name: m.name, text: m.purpose || '', open: { kind: 'mcp', name: m.name } })) });
+  const recipes = list(c.recipes);
+  if (recipes.length) groups.push({ id: 'recipes', title: 'Recipes', items: recipes.map((r) => ({ name: r.name, text: r.description || '', open: { kind: 'recipe', name: r.name } })) });
   const brand = [];
   if (c.branding) brand.push({ name: c.branding, text: 'Colours, fonts, logos and tone for decks and documents.', open: { kind: 'branding', name: '' } });
   if (c.templates) brand.push({ name: 'Templates', text: plural(c.templates, 'template'), open: { kind: 'templates', name: '' } });
@@ -240,6 +242,7 @@ export function packContentsView(c) {
     skills.length ? plural(skills.length, 'skill') : null,
     modes.length ? plural(modes.length, 'mode') : null,
     mcp.length ? plural(mcp.length, 'MCP server') : null,
+    recipes.length ? plural(recipes.length, 'recipe') : null,
     c.instructions ? 'base rules' : null,
     c.branding ? 'a branding' : null,
     presets.length ? plural(presets.length, 'preset') : null,
@@ -247,7 +250,7 @@ export function packContentsView(c) {
   ].filter(Boolean);
   // The agents one by one for the Packs screen: off (the person turned it off) and lock (why it cannot be).
   const agentRows = agents.map((a) => ({ name: a.name, tier: a.tier ? cap(a.tier) : null, text: a.description || '', off: a.off === true, lock: lockView(a.lock), named: list(a.named).map(String) }));
-  return { groups, agents: agentRows, counts: { agents: agents.length, agentsOn: agentRows.filter((a) => !a.off).length, skills: skills.length, modes: modes.length, mcp: mcp.length },
+  return { groups, agents: agentRows, counts: { agents: agents.length, agentsOn: agentRows.filter((a) => !a.off).length, skills: skills.length, modes: modes.length, mcp: mcp.length, recipes: recipes.length },
     summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs'),
     needsPacks: packs.map((p) => p.name) };
 }
@@ -815,7 +818,7 @@ export function mockAfterPack(env, name, enabled) {
 
 /* ---------- Packs you add from a repository (pack-add, pack-update, pack-remove) ---------- */
 
-const KINDS = { agents: 'agents', skills: 'skills', instructions: 'rules', mcp: 'MCP servers', branding: 'branding', modes: 'coordinator modes', hooks: 'hooks' };
+const KINDS = { agents: 'agents', skills: 'skills', instructions: 'rules', mcp: 'MCP servers', branding: 'branding', modes: 'coordinator modes', recipes: 'recipes', hooks: 'hooks' };
 
 /**
  * packSourcePreview(action, data) -> { summary, facts[], warnings[], pin, command, id }

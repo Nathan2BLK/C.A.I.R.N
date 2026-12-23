@@ -9,7 +9,7 @@ import { Markdown } from './brain-markdown.mjs';
 import { Badge } from './badge.mjs';
 import { ErrorState, Skeleton } from './states.mjs';
 
-const KIND_WORD = { agent: 'Agent', skill: 'Skill', mode: 'Coordinator mode', mcp: 'MCP server', rules: 'Rules', preset: 'Preset', branding: 'Brand', templates: 'Templates', models: 'Models' };
+const KIND_WORD = { agent: 'Agent', skill: 'Skill', mode: 'Coordinator mode', mcp: 'MCP server', rules: 'Rules', preset: 'Preset', branding: 'Brand', templates: 'Templates', models: 'Models', recipe: 'Recipe' };
 
 const Part = ({ title, children }) => html`<section class="pp-part"><h3 class="sub-head">${title}</h3>${children}</section>`;
 const Chips = ({ items }) => html`<ul class="pp-chips">${items.map((x) => html`<li key=${x}><code>${x}</code></li>`)}</ul>`;
@@ -40,6 +40,10 @@ const VIEWS = {
     ${d.harnesses.length ? html`<${Part} title="For"><p>${d.harnesses.map(harnessLabel).join(', ')}</p></${Part}>` : null}
     ${d.readOnlyTools.length ? html`<${Part} title="Tools that only read"><${Chips} items=${d.readOnlyTools} /></${Part}>` : null}
     ${d.configure ? html`<${Part} title="To set it up"><${Markdown} text=${d.configure} className="pp-text" /></${Part}>` : null}`,
+  recipe: ({ d }) => html`<p class="pp-lede">${d.description}</p>
+    ${d.inputs.length ? html`<${Part} title="You give"><ul class="pp-list">${d.inputs.map((x) => html`<li key=${x.name}><strong>${x.name}</strong> <span class="muted">${x.description}${x.optional ? ' (optional)' : ''}</span></li>`)}</ul></${Part}>` : null}
+    <${Part} title="Cairn then"><ol class="pp-steps">${d.steps.map((s, i) => html`<li key=${i}>${s}</li>`)}</ol></${Part}>
+    <p class="faint small">${d.examples ? `No model takes part. ${plural(d.examples, 'example')} checked each time the pack is added or updated.` : 'No model takes part. No example proves what it answers.'}</p>`,
   rules: ({ d }) => html`<p class="pp-lede">Every tool loads this text with each message.</p><${Text} d=${d} title="The rules" />`,
   preset: ({ d }) => html`${d.description ? html`<p class="pp-lede">${d.description}</p>` : null}
     ${d.packs.length ? html`<${Part} title="Turns on"><${Chips} items=${d.packs} /></${Part}>` : null}

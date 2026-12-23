@@ -464,8 +464,12 @@ export function remoteVisibility(url, { git = runGit, timeout = 20_000, platform
 }
 
 /** Files git-crypt encrypts on the remote (`filter=git-crypt` in .gitattributes), among `files`. */
+// The line in .gitattributes is only a request: without the filter in this repository's own config, git stores the
+// file as it is and says nothing. Whoever writes in the brain can add the line; only this computer has the filter.
 function gitCryptFiles(path, files, git) {
   if (!files.length) return new Set();
+  const filter = String(optional(() => git(path, ['config', '--local', '--get', 'filter.git-crypt.clean'])) ?? '').trim();
+  if (!filter) return new Set();
   const raw = optional(() => git(path, ['check-attr', '-z', 'filter', '--', ...files])) ?? '';
   const parts = String(raw).split('\0');
   const covered = new Set();
@@ -565,11 +569,14 @@ function message(raw, brain) {
  * to this push only (the person picked "Push without my private notes"). `visibility` is a test seam:
  * (url) => { visibility }, the anonymous remote check by default (only run when a red note is outgoing).
  *
+ * `trustEncryption: true`: the person says, for this push, that the encryption label Cairn cannot check (sops, age,
+ * other) is true. The label alone does not count: it is written in files that travel with the brain.
+ *
  * `unattended: true` is a push nobody looks at (collaboration.mjs): a red note never leaves, whatever the
  * brain, its card or its .gitattributes say about encryption, since anyone who writes in the brain can change
  * those. `leaveOut` names files this push leaves alone.
  */
-export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null, unattended = false, leaveOut = [] } = {}) {
+export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal = false, trustEncryption = false, visibility = null, unattended = false, leaveOut = [] } = {}) {
   const state = brainGitState(brain.path, { git });
   const id = brain.id;
   const commitMessage = message(asked, brain);
@@ -618,9 +625,10 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
     if (!found.red.includes(file)) found.red.push(file);
   }
   const red = found.red;
-  // A git-crypt label is checked against .gitattributes; sops, age and other labels cannot be checked per file and are trusted.
+  // git-crypt is checked per file. sops, age and other labels cannot be: they count once the person confirmed them.
   const cryptCovered = red.length && (label === 'git-crypt' || detected === 'git-crypt') ? gitCryptFiles(brain.path, red, git) : new Set();
-  const trustLabel = Boolean(label) && label !== 'git-crypt';
+  const uncheckedLabel = label && label !== 'git-crypt' ? label : null;
+  const trustLabel = Boolean(uncheckedLabel) && trustEncryption;
   const encryptedOnRemote = (file) => !unattended && (trustLabel || cryptCovered.has(file) || ENCRYPTED_FILE.test(file));
   let remote = null;
   const remoteCheck = () => {
@@ -651,6 +659,8 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
     } else if (rule !== 'block' && remote) {
       problem.message = `${problem.file} is a privacy-red note and Cairn could not check that the repository is private (${remote.reason ?? 'no answer'}): keep it on this computer, or try again online`;
     }
+    if (uncheckedLabel && !unattended) problem.message += `. Its settings say ${uncheckedLabel}, which Cairn cannot check`;
+    else if (detected === 'git-crypt') problem.message += '. git-crypt does not encrypt it on this computer (not unlocked here, or the file is not covered)';
   }
   const keptSet = new Set(kept);
   const files = allFiles.filter((change) => !keptSet.has(change.path));
@@ -670,6 +680,8 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
       remote: remote ? { visibility: remote.visibility, checked: remote.checked ?? null, reason: remote.reason ?? null } : null,
       // Whether "Push without my private notes" would unblock this push (every refused red note can still be left out).
       canKeepLocal: rule !== 'local' && problems.length > 0 && problems.every((p) => p.rule === 'privacy-red'),
+      // Whether the person's word on the label (`trustEncryption`) would unblock it.
+      canTrustEncryption: Boolean(uncheckedLabel) && !trustEncryption && !unattended && problems.length > 0 && problems.every((p) => p.rule.startsWith('privacy-red')),
       encryption: { label, detected },
     },
     command: [
@@ -692,8 +704,8 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
 }
 
 /** Commit everything the plan listed and push it. Re-checks first: anything new since the preview is checked too. */
-export function applyPush(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null, unattended = false, leaveOut = [] } = {}) {
-  const options = { message: asked, git, keepPrivateLocal, visibility, unattended, leaveOut };
+export function applyPush(brain, { message: asked, git = runGit, keepPrivateLocal = false, trustEncryption = false, visibility = null, unattended = false, leaveOut = [] } = {}) {
+  const options = { message: asked, git, keepPrivateLocal, trustEncryption, visibility, unattended, leaveOut };
   const plan = pushPlan(brain, options);
   if (plan.blocked) throw Object.assign(new Error(`Refused: ${plan.blocked}.`), { code: 'refused', plan });
   const run = trimmed(git);

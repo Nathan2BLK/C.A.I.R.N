@@ -367,10 +367,10 @@ export class HubData {
   // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
   // answering meanwhile (it used to freeze the whole hub). Unlike offThread, a failure is never run again
   // inline: a refused or failed push must not be tried twice.
-  async gitWork(op, brain, message, { keepPrivateLocal = false } = {}) {
-    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal }) : applyPull(brain));
+  async gitWork(op, brain, message, { keepPrivateLocal = false, trustEncryption = false } = {}) {
+    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal, trustEncryption }) : applyPull(brain));
     if (!this.workers) return inline();
-    return workerRunner({ kind: 'brain-sync', args: { op, brain, message, keepPrivateLocal }, context: { home: this.home }, log: () => {} });
+    return workerRunner({ kind: 'brain-sync', args: { op, brain, message, keepPrivateLocal, trustEncryption }, context: { home: this.home }, log: () => {} });
   }
 
   async offThread(kind, args, inline) {
