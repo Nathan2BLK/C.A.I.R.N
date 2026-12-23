@@ -105,8 +105,11 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   };
 }
 
-/** Browse the computer's folders (names only, from the hub) and pick one; or type or paste a path. */
-export function FolderPicker({ draft, close, browseOnly = false }) {
+/**
+ * Browse the computer's folders (names only, from the hub) and pick one; or type or paste a path. With `startAt`
+ * (a path, or '' for the home folder) it opens browsing, without the list of choices. `verb`: what the button does with the folder ("Work in", "Add").
+ */
+export function FolderPicker({ draft, close, startAt = null, verb = 'Work in' }) {
   const [at, setAt] = useState(null); // null: the list of choices; a path: browsing
   const [list, setList] = useState({ status: 'idle', data: null, error: null });
   const [typed, setTyped] = useState(draft.cwd);
@@ -122,8 +125,7 @@ export function FolderPicker({ draft, close, browseOnly = false }) {
     }
   };
   const use = (path) => { draft.setCwd(path); close(); };
-  // `browseOnly`: a folder is the point (a new project), so the choice without one is left out.
-  useEffect(() => { if (browseOnly) browse(null); }, []);
+  useEffect(() => { if (startAt !== null) browse(startAt || null); }, []);
   if (at === null) {
     return html`<div class="ws-folder">
       <${Choices} value=${draft.cwd || ''} onPick=${use}
@@ -156,8 +158,8 @@ export function FolderPicker({ draft, close, browseOnly = false }) {
       ${d.more ? html`<li class="ws-chip-note">And ${d.more} more: type the path above.</li>` : null}
     </ul>` : html`<p class="ws-chip-note">Reading…</p>`}
     <div class="ws-folder-actions">
-      ${browseOnly ? null : html`<${Button} type="button" size="sm" variant="ghost" onClick=${() => setAt(null)}>Back</${Button}>`}
-      <${Button} type="button" size="sm" variant="primary" disabled=${!d || !d.usable} onClick=${() => use(d.path)}>${browseOnly ? (d && d.usable ? `Add ${d.name}` : 'Add this folder') : d && d.usable ? `Work in ${d.name}` : 'Work here'}</${Button}>
+      <${Button} type="button" size="sm" variant="ghost" onClick=${() => (startAt === null ? setAt(null) : close())}>${startAt === null ? 'Back' : 'Close'}</${Button}>
+      <${Button} type="button" size="sm" variant="primary" disabled=${!d || !d.usable} onClick=${() => use(d.path)}>${d && d.usable ? `${verb} ${d.name}` : verb === 'Work in' ? 'Work here' : `${verb} this folder`}</${Button}>
     </div>
     ${d && !d.usable ? html`<p class="ws-chip-note">${d.why}</p>` : html`<p class="ws-chip-note">${copyPathHint()}</p>`}
   </div>`;

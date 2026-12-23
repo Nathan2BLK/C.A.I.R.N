@@ -1,0 +1,42 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "schedules",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "paused": false,
+    "aiRunsPerDay": 12,
+    "aiRunsToday": 0,
+    "notes": [],
+    "limits": {
+      "tasks": 50,
+      "nameLength": 80,
+      "textLength": 20000,
+      "args": 20,
+      "argLength": 500,
+      "runsKept": 20,
+      "failuresBeforeOff": 3,
+      "minGapMinutes": {
+        "ai": 60,
+        "script": 5
+      },
+      "maxMinutes": {
+        "min": 1,
+        "max": 60,
+        "default": 15
+      },
+      "maxBudgetUsd": {
+        "min": 0.1,
+        "max": 50,
+        "default": 1
+      },
+      "aiRunsPerDay": {
+        "min": 1,
+        "max": 48,
+        "default": 12
+      }
+    },
+    "running": null,
+    "tasks": []
+  }
+}

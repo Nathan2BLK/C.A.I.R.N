@@ -26,7 +26,7 @@ export function AddProject({ onClose, onAdded, recent = [] }) {
     if (data) onAdded(data.project);
   };
   return html`<${Dialog} open title="Add a project" description=${`${PROJECT_MEANING} Pick the folder.`} onClose=${onClose}>
-    <${FolderPicker} draft=${{ cwd: '', folders: recent, setCwd: add }} close=${() => {}} browseOnly />
+    <${FolderPicker} draft=${{ cwd: '', folders: recent, setCwd: add }} close=${onClose} startAt="" verb="Add" />
   </${Dialog}>`;
 }
 

@@ -32,6 +32,7 @@ export const PAGES = [
   { src: 'docs/howto/claude-code.md', slug: 'use/tools/claude-code' },
   { src: 'docs/howto/hub.md', slug: 'use/tools/hub' },
   { src: 'docs/howto/workspace.md', slug: 'use/tools/workspace' },
+  { src: 'docs/howto/schedule.md', slug: 'use/tools/schedule' },
   { src: 'docs/howto/desktop.md', slug: 'use/tools/desktop' },
   { src: 'hub/ui/CONTRIBUTING-UI.md', slug: 'reference/hub-ui-guide' },
   { src: 'CONTRIBUTING.md', slug: 'reference/contributing' },
