@@ -30,6 +30,9 @@ import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
 import { AgentFace, DetailDial, PlanCairn } from '../components/agent-face.mjs';
 import { dialStops } from '../lib/agent-face.mjs';
+import { workspaceView } from '../lib/model-ws-projects.mjs';
+import { Overview, ProjectMark } from '../components/ws-overview.mjs';
+import { AddProject, CreationsView, ProjectView } from '../components/ws-project.mjs';
 
 function goSession(id) {
   const next = `#/workspace${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -101,11 +104,16 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   const [seed, setSeed] = useState(() => (askedText ? { text: askedText, key: 1 } : { key: 0 }));
   useEffect(() => { if (askedText && askedText !== seed.text) setSeed({ text: askedText, key: Date.now() }); }, [askedText]);
   const param = route?.params?.id || null;
-  const current = param && param !== 'new' ? param : null;
+  // A session, or one of the wide views: all sessions, all creations, one project.
+  const at = workspaceView(param);
+  const current = at.session ?? null;
+  const wide = ['all', 'creations', 'project'].includes(at.view);
+  const [adding, setAdding] = useState(false);
   useEffect(() => { document.title = standalone ? 'Cairn Workspace' : 'Workspace · Cairn Hub'; }, [standalone]);
   const tools = ws.data?.tools ?? [];
   const found = tools.filter((t) => t.found);
   const sessions = ws.data?.sessions ?? [];
+  const projects = ws.data?.projects ?? [];
   // Every "new chat" (button, list, "New chat here", a starter) opens the first screen, seeded.
   const openNew = (values = {}) => { setSeed({ ...values, key: Date.now() }); goSession('new'); };
   const setPrefs = (change) => updateWorkspacePrefs(change);
@@ -121,7 +129,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
       // Alt ↓ opens a drop-down list; on a Mac, Option + arrow moves the caret in a text.
       if (e.target?.closest?.(IS_MAC ? 'select, input, textarea' : 'select')) return;
-      const ids = groupSessionsBy(sessions, prefs.groupBy, prefs.pinned).flatMap((group) => group.rows.map((x) => x.id));
+      const ids = groupSessionsBy(sessions, prefs.groupBy, prefs.pinned, projects).flatMap((group) => group.rows.map((x) => x.id));
       if (!ids.length) return;
       const at = ids.indexOf(current);
       const next = e.key === 'ArrowDown' ? ids[Math.min(ids.length - 1, at + 1)] : ids[at <= 0 ? 0 : at - 1];
@@ -129,7 +137,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sessions, current, prefs.groupBy, prefs.pinned]);
+  }, [sessions, current, prefs.groupBy, prefs.pinned, projects]);
 
   // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel. Ctrl N (window): new chat.
   useEffect(() => {
@@ -170,17 +178,29 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
     ${ws.status === 'error' ? html`<${ErrorState} error=${ws.error} onRetry=${ws.reload} what="the workspace" />` : null}
     ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}
-    ${ws.status === 'ready' && found.length ? html`<div ref=${grid} class=${`ws-shell ${showList ? 'has-list' : ''} ${showSide ? 'has-side' : ''} ${current ? 'has-current' : ''}`}>
-      ${showList ? html`<${SessionList} sessions=${sessions} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} />
+    ${ws.status === 'ready' && found.length ? html`<div ref=${grid} class=${`ws-shell ${showList ? 'has-list' : ''} ${showSide ? 'has-side' : ''} ${current || wide ? 'has-current' : ''}`}>
+      ${showList ? html`<${SessionList} sessions=${sessions} projects=${projects} at=${at} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} />
         <${Resizer} panel="list" value=${prefs.listWidth} limits=${LIST_WIDTH} label="Width of the sessions list"
           onLive=${(px) => applyWidth('--ws-list-w', px)} onDone=${(px) => setPrefs({ listWidth: px })} />` : null}
       ${current
         ? html`<${SessionView} key=${current} id=${current} tools=${tools} sessions=${sessions} prefs=${prefs} onPrefs=${setPrefs}
             showSide=${showSide} applyWidth=${applyWidth} onChanged=${ws.reload} onNew=${openNew} />`
+        : wide ? html`<${WideView} at=${at} tab=${route?.query?.tab} sessions=${sessions} projects=${projects} prefs=${prefs} onPrefs=${setPrefs} onNew=${openNew} onAddProject=${() => setAdding(true)} onChanged=${ws.reload} />`
         : html`<${Home} key=${seed.key} seed=${seed} tools=${found} prefs=${prefs} onPrefs=${setPrefs} sessions=${sessions}
             onStarted=${(session) => { ws.reload(); goSession(session.id); }} />`}
     </div>` : null}
+    ${adding ? html`<${AddProject} recent=${prefs.last.folders} onClose=${() => setAdding(false)} onAdded=${(project) => { setAdding(false); ws.reload(); goSession(project.id); }} />` : null}
   </div>`;
+}
+
+/** All sessions, all creations, or one project, in the place of the conversation. */
+function WideView({ at, tab, sessions, projects, prefs, onPrefs, onNew, onAddProject, onChanged }) {
+  const listButton = html`<${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} />`;
+  if (at.view === 'creations') return html`<${CreationsView} sessions=${sessions} listButton=${listButton} />`;
+  const project = at.view === 'project' ? projects.find((p) => p.id === at.project) : null;
+  if (at.view === 'project' && !project) return html`<section class="ws-main"><div class="ws-pad"><${EmptyState} icon="route" title="This project is not on the list" body="Its sessions were deleted, or it was taken off the list. The folder is untouched." action=${html`<a class="btn btn-secondary btn-md" href="#/workspace/all">All sessions</a>`} /></div></section>`;
+  if (project) return html`<${ProjectView} key=${project.id} project=${project} tab=${tab === 'creations' ? 'creations' : 'sessions'} sessions=${sessions} projects=${projects} prefs=${prefs} onNew=${onNew} onChanged=${onChanged} listButton=${listButton} />`;
+  return html`<${Overview} sessions=${sessions} projects=${projects} prefs=${prefs} onNew=${onNew} onAddProject=${onAddProject} onChanged=${onChanged} listButton=${listButton} />`;
 }
 
 /** A sentence whose `commands` are shown as code. */
@@ -203,17 +223,22 @@ function PanelButton({ panel, shown, onPrefs }) {
     label=${`${shown ? 'Hide' : 'Show'} ${what} (Ctrl ${panel === 'list' ? 'B' : '.'})`} onClick=${() => onPrefs((p) => withPanel(p, panel, !shown))} />`;
 }
 
-function SessionList({ sessions, current, prefs, onNew, onPrefs }) {
+function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, onPrefs }) {
   const [query, setQuery] = useState('');
   const shown = filterSessions(sessions, query);
-  const groups = groupSessionsBy(shown, prefs.groupBy, prefs.pinned);
+  const groups = groupSessionsBy(shown, prefs.groupBy, prefs.pinned, projects);
+  const needs = sessions.filter((s) => s.status === 'needs-you' && s.live !== false).length;
   const now = useNow(30000);
   const pin = (id) => onPrefs((p) => ({ ...p, pinned: p.pinned.includes(id) ? p.pinned.filter((x) => x !== id) : [id, ...p.pinned] }));
   return html`<nav class="ws-list" aria-label="Sessions">
     <div class="ws-list-top">
-      <button type="button" class=${`ws-new ${current ? '' : 'is-current'}`} aria-current=${current ? undefined : 'page'} onClick=${() => onNew()}>
+      <button type="button" class=${`ws-new ${at.view === 'home' ? 'is-current' : ''}`} aria-current=${at.view === 'home' ? 'page' : undefined} onClick=${() => onNew()}>
         <${Icon} name="plus" size=${14} /><span>New chat</span>
       </button>
+      ${sessions.length || projects.length ? html`<div class="ws-wide-nav">
+        <a href="#/workspace/all" aria-current=${at.view === 'all' ? 'page' : undefined}><${Icon} name="layout" size=${14} /><span>All sessions</span>${needs ? html`<span class="ws-wide-needs">${needs === 1 ? '1 needs you' : `${needs} need you`}</span>` : null}</a>
+        <a href="#/workspace/creations" aria-current=${at.view === 'creations' ? 'page' : undefined}><${Icon} name="note" size=${14} /><span>Creations</span></a>
+      </div>` : null}
       ${sessions.length > 4 ? html`<label class="ws-search"><${Icon} name="search" size=${14} /><span class="sr-only">Search your sessions</span>
         <input class="input" type="search" value=${query} placeholder="Search" onInput=${(e) => setQuery(e.currentTarget.value)} /></label>` : null}
     </div>
@@ -221,7 +246,7 @@ function SessionList({ sessions, current, prefs, onNew, onPrefs }) {
       ${!sessions.length ? html`<p class="ws-list-empty">Your chats and sessions appear here.</p>` : null}
       ${sessions.length && !shown.length ? html`<p class="ws-list-empty">No session matches “${query}”.</p>` : null}
       ${groups.map((group) => html`<section key=${group.id} class=${`ws-group ws-group-${group.id}`}>
-        <h2 class="ws-group-head">${group.label}<span class="ws-count">${group.rows.length}</span></h2>
+        <h2 class="ws-group-head">${group.project ? html`<a href=${`#/workspace/${group.project.id}`} title=${group.project.folder} aria-current=${at.project === group.project.id ? 'page' : undefined}><${ProjectMark} project=${group.project} />${group.label}</a>` : group.label}<span class="ws-count">${group.rows.length}</span></h2>
         <ul>
           ${group.rows.map((s) => {
             const meta = stateMeta(s.status);

@@ -12,13 +12,17 @@ const LIST_REFRESH_MS = 2500;
 export function useWorkspace() {
   const [res, setRes] = useState({ status: 'loading', data: null, error: null });
   const [tick, setTick] = useState(0);
+  const lastText = useRef(null);
   useEffect(() => {
     let alive = true;
     let timer = null;
     const load = async () => {
       try {
         const env = await workspaceRequest('/api/workspace');
-        if (alive) setRes({ status: 'ready', data: env.data, error: null, at: env.generatedAt });
+        // The same answer as last time changes nothing on screen: with many sessions that is most of them.
+        const text = JSON.stringify(env.data);
+        if (alive && text !== lastText.current) { lastText.current = text; setRes({ status: 'ready', data: env.data, error: null, at: env.generatedAt }); }
+        else if (alive) setRes((r) => (r.error || r.status !== 'ready' ? { ...r, status: 'ready', error: null } : r));
       } catch (error) {
         if (alive) setRes((r) => ({ status: r.data ? 'ready' : 'error', data: r.data, error }));
       }

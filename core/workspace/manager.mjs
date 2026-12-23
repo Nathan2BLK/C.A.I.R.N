@@ -18,6 +18,8 @@ import { validAgent, validModel, validOptionValue, validToolSessionId } from './
 import { rememberToolOptions } from './options.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { ProjectStore, PROJECT_COLORS, PROJECT_ID, cleanName, projectFolder, projectId } from './projects.mjs';
+import { CreationIndex } from './creations.mjs';
 
 export const MAX_LIVE = 8;
 export const MAX_MEMORY = 5000;
@@ -88,6 +90,28 @@ export function listFolders(path, { home = homedir(), cairnHome = join(home, '.c
     folders: names.slice(0, MAX_FOLDER_ROWS), more: Math.max(0, names.length - MAX_FOLDER_ROWS), usable, why, roots };
 }
 
+/** A question longer than this is not sent with the list: it is read, and answered, in its session. */
+export const MAX_ASK_IN_LIST = 8000;
+
+/** The open questions of a session, as the conversation shows them, so the page of all sessions can answer each one. */
+export function openAsks(state) {
+  return state.pending.map((id) => state.items[state.index[`perm-${id}`]]).filter(Boolean).map((item) => {
+    const ask = { ...item, agentName: item.agent ? state.agents.find((agent) => agent.id === item.agent)?.name ?? null : null };
+    // Nobody should allow what they were not shown whole: a long one goes without its text and without its answers.
+    return JSON.stringify(ask).length <= MAX_ASK_IN_LIST ? ask : { ...ask, detail: null, command: null, agentNote: null, options: [], long: true };
+  });
+}
+
+/** What the main agent, or the last helper still at work, is doing now: the title of its running step. */
+function doingNow(state) {
+  if (!state.turnOpen) return null;
+  for (let i = state.items.length - 1; i >= 0 && i > state.items.length - 60; i -= 1) {
+    const item = state.items[i];
+    if (item.kind === 'tool' && (item.status === 'pending' || item.status === 'in_progress')) return String(item.title ?? '').slice(0, 160) || null;
+  }
+  return null;
+}
+
 const OPTION_ID = /^[A-Za-z0-9][\w.:-]{0,79}$/;
 
 /** The choices made before a session starts ({ <option id>: <value> }), checked like model names. */
@@ -121,6 +145,8 @@ export class WorkspaceManager {
     this.sessions = new Map(); // id -> record
     this.index = this.#readIndex();
     this.#closeLost();
+    this.projects = new ProjectStore({ cairnHome: this.cairnHome, platform, now });
+    this.creations = new CreationIndex({ cairnHome: this.cairnHome, sessions: () => this.list(), logPath: (id) => this.#logPath(id), projectOf: (row) => row.project });
   }
 
   // ---- storage ----
@@ -174,10 +200,53 @@ export class WorkspaceManager {
   folders(path) { return listFolders(path, { home: this.home, cairnHome: this.cairnHome, platform: this.platform }); }
 
   list() {
-    const live = new Map([...this.sessions.values()].map((rec) => [rec.state.id, this.#summary(rec)]));
+    const live = new Map([...this.sessions.values()].map((rec) => [rec.state.id, this.#row(rec)]));
     const rows = this.index.map((row) => live.get(row.id) ?? { ...row, meta: undefined, live: false });
     for (const [id, summary] of live) if (!rows.some((row) => row.id === id)) rows.unshift(summary);
-    return rows.map(({ meta, ...row }) => row);
+    return rows.map(({ meta, ...row }) => { const folder = projectFolder(row); return { ...row, project: folder ? projectId(folder, this.platform) : null }; });
+  }
+
+  /** A row of the list: the summary and, while the session runs, its open questions, its step and its plan. Never stored. */
+  #row(rec) {
+    const summary = this.#summary(rec);
+    if (!summary.live) return summary;
+    return { ...summary, asks: openAsks(rec.state), doing: doingNow(rec.state), plan: rec.state.plan.map((part) => part.status) };
+  }
+
+  // ---- projects (projects.mjs) ----
+  listProjects(rows = this.list()) { return this.projects.list(rows); }
+
+  #projectChange({ name, color } = {}) {
+    if (name !== undefined && name !== null && !cleanName(name)) throw new WorkspaceError(400, 'invalid_name', 'Write a name for the project.');
+    if (color !== undefined && color !== null && !PROJECT_COLORS.includes(color)) throw new WorkspaceError(400, 'invalid_color', `color must be one of ${PROJECT_COLORS.join(', ')}.`);
+    return { ...(name !== undefined ? { name } : {}), ...(color !== undefined ? { color } : {}) };
+  }
+
+  #project(id) {
+    const project = PROJECT_ID.test(String(id)) ? this.listProjects().find((row) => row.id === id) : null;
+    if (!project) throw new WorkspaceError(404, 'unknown_project', 'No such project.');
+    return project;
+  }
+
+  /** Add a folder as a project before any session works in it. Same rules as a session's folder. */
+  addProject({ folder, name, color } = {}) {
+    const change = this.#projectChange({ name, color });
+    const id = this.projects.save(checkFolder(folder, { home: this.home, cairnHome: this.cairnHome }), change);
+    return this.#project(id);
+  }
+
+  editProject(id, body = {}) {
+    const change = this.#projectChange(body);
+    if (!Object.keys(change).length) throw new WorkspaceError(400, 'nothing_to_change', 'Send name or color.');
+    this.projects.save(this.#project(id).folder, change);
+    return this.#project(id);
+  }
+
+  /** Take a project without sessions off the list, or forget the name and colour of one that has some. */
+  removeProject(id) {
+    const project = this.#project(id);
+    this.projects.forget(id);
+    return { id, removed: project.sessions === 0 };
   }
 
   #summary(rec) {
@@ -500,6 +569,7 @@ export class WorkspaceManager {
     this.sessions.delete(id);
     this.index = this.index.filter((row) => row.id !== id);
     rmSync(this.#logPath(id), { force: true });
+    this.creations.forget(id);
     // A chat's own folder goes too when the agent left nothing in it; files it wrote stay where they are.
     let kept = null;
     if (rec.state.scratch && /^ws-[a-z0-9-]+$/.test(id)) { try { rmdirSync(join(this.chatsDir, id)); } catch (error) { if (error.code !== 'ENOENT') kept = join(this.chatsDir, id); } }

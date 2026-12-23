@@ -146,6 +146,9 @@ Services (`lib/ui.mjs`):
   before its first message; `<SessionChips>` for one that runs.
 - `components/ws-controls.mjs`: `<Chip label value>` (a setting that opens a small panel), `<Choices>`, `<ModelChip>`.
 - `components/ws-conversation.mjs`: `<Conversation state live prefs onAnswer>`, `<MessageBox>`, `<PlanLine>`.
+- `components/ws-overview.mjs`: `Questions` (open approvals of many sessions, safe to answer in a row),
+  `SessionGroup`, `ProjectMark`; `components/ws-creations.mjs`: `Creations` for a project, a session or everything.
+  Their models are in `lib/model-ws-projects.mjs`.
 - `lib/workspace-prefs.mjs`: the person's layout and choices (`normalizeWorkspacePrefs`), read with
   `useStore(settings, workspacePrefs)` and changed with `updateWorkspacePrefs(patch | fn)`.
 - Panel widths are CSS variables set through `element.style.setProperty` (the page allows no style attribute).

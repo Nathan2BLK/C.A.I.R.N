@@ -525,6 +525,17 @@ function mockFolders(path) {
     roots: ['C:\\', 'E:\\'] };
 }
 
+async function mockCreations(clean, query) {
+  const { data } = await mockGet('/api/workspace/creations');
+  const id = clean.split('/')[4];
+  if (id) return envelope('workspace/creations', { creation: data.creations.find((c) => c.id === id), content: data.contents[id] });
+  const scope = data.creations.filter((c) => (!query.get('project') || (c.project ?? 'none') === query.get('project')) && (!query.get('session') || c.sessions.some((s) => s.id === query.get('session'))));
+  const counts = {};
+  for (const c of scope) counts[c.kind] = (counts[c.kind] || 0) + 1;
+  const creations = scope.filter((c) => !query.get('kind') || c.kind === query.get('kind'));
+  return envelope('workspace/creations', { creations, total: creations.length, counts, outside: data.outside });
+}
+
 // Sample sign-ins: Kiro is signed out; signing in "finishes" after a few seconds. No tool is started.
 const mockSignIns = [
   { id: 'claude-code', name: 'Claude Code', state: 'in', at: null, asks: true, canSignIn: true, canUseCode: false, command: 'claude auth login', job: null },
@@ -549,6 +560,7 @@ async function mockWorkspace(path, body) {
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
+    if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
     return mockGet(clean);
   }
   await new Promise((r) => setTimeout(r, 300));
