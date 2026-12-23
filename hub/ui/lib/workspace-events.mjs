@@ -31,7 +31,7 @@
 //                    numbers: it replaces, never adds, so live counters per agent stay exact.
 //   turn.ended       { turn, stop, durationMs, error, signedOut? } (signedOut: the tool refused for want of a sign-in)
 //   notice           { level: info | warn | error, text }
-//   session.ended    { code, signal, reason: done | stopped | failed | lost, signedOut? }
+//   session.ended    { code, signal, reason: done | stopped | failed | lost, signedOut?, asleep? }   asleep: stopped to free memory
 // Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
 
 export const EVENT_TYPES = Object.freeze([
@@ -44,7 +44,7 @@ export const EVENT_TYPES = Object.freeze([
 export const TOOL_KINDS = Object.freeze(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'agent', 'plan', 'mcp', 'other']);
 
 /** Session states, in the order the list shows them. */
-export const SESSION_STATES = Object.freeze(['needs-you', 'working', 'starting', 'ready', 'ended', 'failed', 'stopped']);
+export const SESSION_STATES = Object.freeze(['needs-you', 'working', 'starting', 'ready', 'asleep', 'ended', 'failed', 'stopped']);
 
 const MAX_TEXT = 200_000; // per timeline entry, so one runaway stream cannot eat the page
 
@@ -77,6 +77,7 @@ export function emptySession(meta = {}) {
     updatedAt: meta.startedAt ?? null,
     endedAt: null,
     endReason: null,
+    asleep: false,
     turn: 0,
     turnOpen: false,
     turnStartedAt: null,
@@ -149,6 +150,7 @@ function foldStep(state, event) {
 }
 
 function deriveStatus(state) {
+  if (state.asleep && state.endReason === 'stopped') return 'asleep';
   if (state.endReason) return state.endReason === 'done' ? 'ended' : state.endReason === 'lost' ? 'ended' : state.endReason;
   if (state.pending.length) return 'needs-you';
   if (state.turnOpen) return 'working';
@@ -175,7 +177,7 @@ export function applyEvent(state, event) {
       if (!state.startedAt) state.startedAt = event.at ?? null;
       state.agents[0].start = state.agents[0].start ?? event.at ?? null;
       if (event.agentName) state.agents[0].name = event.agentName;
-      state.endReason = null; state.endedAt = null;
+      state.endReason = null; state.endedAt = null; state.asleep = false;
       if (event.resumed) push(state, { id: `resume-${event.seq}`, kind: 'notice', level: 'info', text: 'Session continued.', at: event.at });
       break;
     case 'session.info':
@@ -330,6 +332,7 @@ export function applyEvent(state, event) {
     case 'session.ended':
       if (event.signedOut) state.signedOut = true;
       state.endReason = ['done', 'stopped', 'failed', 'lost'].includes(event.reason) ? event.reason : (event.code === 0 ? 'done' : 'failed');
+      state.asleep = Boolean(event.asleep);
       state.endedAt = event.at ?? null;
       state.turnOpen = false;
       for (const id of state.pending) {

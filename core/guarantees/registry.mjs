@@ -256,7 +256,7 @@ export const JOBS_ONLINE = Object.freeze({
  *   probe     asks a program for its version, its sign-in state or its path; calls no model
  *   git, gh   the one git runner; the GitHub CLI
  *   cairn     Cairn's own commands, the hub or Node's test runner
- *   system    the system's own programs (browser, file opener, sign-in start-up entries)
+ *   system    the system's own programs (browser, file opener, sign-in start-up entries, the list of processes)
  */
 export const PROGRAM_MAP = Object.freeze({
   'core/workspace/launch.mjs': 'ai-tool',
@@ -279,4 +279,5 @@ export const PROGRAM_MAP = Object.freeze({
   'core/service/app-window.mjs': 'system',
   'core/service/autostart.mjs': 'system',
   'core/support/open.mjs': 'system',
+  'core/workspace/machine.mjs': 'system',
 });
