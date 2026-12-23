@@ -1,6 +1,6 @@
 [package]
 name = "cairn-desktop"
-version = "1.1.0-rc.3"
+version = "1.1.0-rc.4"
 description = "Cairn as a desktop app: ships Cairn and its Node runtime, runs it in the background, lives in the tray"
 license = "Apache-2.0"
 edition = "2021"

@@ -62,6 +62,11 @@ test('desktop workflow: test builds get a preview version, the preview key, and 
   const sign = workflow.slice(workflow.indexOf('\n  sign:'), workflow.indexOf('\n  publish:'));
   assert.match(sign, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
   const testBuild = workflow.slice(workflow.indexOf('\n  test-build:'));
+  // Label "no preview": built and published on its page, never signed for the channel, so never offered.
+  assert.match(signPreview, /!contains\(github\.event\.pull_request\.labels\.\*\.name, 'no preview'\)/);
+  assert.match(testBuild, /needs\.windows\.result == 'success'/);
+  assert.doesNotMatch(testBuild.slice(0, testBuild.indexOf('steps:')), /needs\.sign-preview\.result/);
+  assert.match(testBuild, /if \(Test-Path preview\/latest\.json\)/);
   assert.match(testBuild, /preview-channel\.mjs publish --repo \$env:REPOSITORY --manifest preview\/latest\.json --asset latest\.json/);
   const publish = workflow.slice(workflow.indexOf('\n  publish:'), workflow.indexOf('\n  sign-preview:'));
   assert.ok(publish.indexOf('--draft=false --prerelease=false --latest') < publish.indexOf('preview-channel.mjs publish'), 'the channel is updated once the release is out');
