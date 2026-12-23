@@ -28,7 +28,7 @@ const asHub = (error) => (error instanceof WorkspaceError || error instanceof Si
 export function createWorkspaceRoutes({ home, userHome, env = process.env, manager: given, toolsSeam, signin: givenSignin } = {}) {
   let manager = given ?? null;
   const ensure = () => (manager ??= new WorkspaceManager({ cairnHome: home, ...(userHome ? { userHome } : {}), env }));
-  const tools = toolsSeam ?? (() => workspaceTools({ cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
+  const tools = toolsSeam ?? (() => workspaceTools({ versionWaitMs: 300, cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
 
   let signin = givenSignin ?? null;
   const signins = () => (signin ??= new SignInService({ cairnHome: home, ...(userHome ? { userHome } : {}), env, sessions: () => ensure().list() }));
