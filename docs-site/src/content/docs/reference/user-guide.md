@@ -595,6 +595,7 @@ cairn brain sync --all                       # the state of every brain, no netw
 cairn brain sync --push -m "Notes of the day"  # preview only
 cairn brain sync --push -m "Notes of the day" --yes
 cairn brain sync --brain life --pull
+cairn brain sync --brain team --mode shared  # several people write in it (solo: back to one)
 ```
 
 Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated) or is a key or `.env` file. Commits not pushed yet are checked too, and a first push checks every tracked file.
@@ -608,13 +609,20 @@ Before anything is committed, every file the push would send is checked, and the
 
 Your brain folder changes only at the very end, in one step that git refuses if a file was edited meanwhile, and nothing is ever force-pushed. The version before a merge stays in the brain's history; the result of the command gives its commit. Merged notes pass the same checks as any other before they leave.
 
+**Shared mode: a team brain that stays in step by itself.** A brain is *solo* unless you say otherwise. Set it to *Shared with a team* in its Settings tab (**Who writes in it**), or with `--mode shared`. Two things change:
+
+- **The journal is one note per day and per person**, `Journal/2026-12-23 Ana.md`, with an `author` property. The name is your git name (`git config user.name`). Handoffs and `log.md` do not change, and journals already written stay as they are.
+- **Cairn saves and shares by itself, on the computers that chose it.** Setting the mode turns on the job **Share team brains** (Scheduled) on your computer. Every hour, while the hub runs, it commits your notes under your name, merges the notes of the others and pushes. The setting is written in the brain (`_brain/config.json`) and travels with it, but the job never starts on a computer because a brain it received says so: each person turns it on once, in the same Settings tab (**On this computer**) or with the same command.
+
+The job applies every check of a push you start: a secret, a key file or a private note that may not leave stops it, and Home says so. It says so too when the same passage was changed twice. It never force-pushes, never makes the first push of a brain, and leaves read-only and foreign brains alone. Offline, your notes are committed on your computer and leave at a later run. Privacy-red notes keep following the rule below.
+
 **Private (privacy-red) notes** follow the brain's **Private notes on push** rule (Settings tab, `--private-notes` on `brain brains add`, `privateNotes` in `_brain/card.json` for the main vault):
 
 - **Private repository only** (`auto`, the default): red notes go to a remote a stranger cannot read. Cairn checks it at each push that carries one, anonymously (`git ls-remote` with no credential helper, no prompt, no token): if the repository answers without a login it is public; a folder or share remote counts as private. If it is public, or cannot be checked (offline), the push stops and offers **Push the rest, keep the private notes here** (`--keep-private-local`).
 - **Keep on this computer** (`local`): red notes are never committed; a push sends the rest. New ones are added to `.git/info/exclude` (a block Cairn owns), so git stops listing them.
 - **Encrypted only** (`block`): the strict rule; a red note leaves only encrypted.
 
-A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet.
+A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own unless you chose the shared mode, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet.
 
 **A brain inside a repository** (the brain that comes with a pack lives in the pack's repository) is versioned by that repository, not by a repository of its own. Its Backup tab and `cairn brain sync` say so (“Versioned by the repository …”) and show that repository's branch and remote, limited to the brain folder: the files not saved, the commits that touch the folder to push or pull, and its last commit. Nothing is committed, pushed, pulled or fetched from there, and no repository is started inside it: part of a repository is saved with that repository's own commit and push (for a pack's brain, with the pack's repository). Git signs in with your credential manager; Cairn never asks for a password.
 
@@ -994,7 +1002,7 @@ cairn brain add --git you/finance-brain --access write   # another brain you edi
 - **Setup step 3** and the empty Brain screen take the same: choose **A git repository** (or paste `owner/name` in the folder field and it switches). **Preview…** checks access first (`git ls-remote`, nothing downloaded) and shows the clone folder, the config line and the background job; **Clone and connect** does it.
 - **Brains › Add › From a git repository** asks how you use it: **My brain: I edit it** (the clone above, read and write, `own`) or **Read only** (Cairn's pinned copy, below). The short name defaults to the repository name.
 - **Kept pulled**: "Pull connected brains" is turned on (every 6 hours, `--no-pull` to skip). It only fast-forwards, and never when you have changes or commits not pushed yet.
-- **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`.
+- **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`. A brain set to *Shared with a team* is pushed every hour instead (see [shared mode](#cairn-brain-sync-save-a-brain-to-its-remote)).
 - **Making the repository for you**: when the GitHub CLI is installed and signed in, the guided setup's backup step (`brain-remote` with `create`) can make the private, empty repository in your account, then tie the brain to it. Only the CLI holds the sign-in: Cairn runs `gh api` with fixed arguments and never sees the token; without `gh` the step opens GitHub's new-repository page with the name and Private filled in.
 - **Sign-in**: git uses the account already set up on this computer (Git Credential Manager on Windows signs you in to GitHub once, in the browser). Cairn never asks for, reads or stores a password or token, and refuses an address that holds one. When git cannot sign in, the preview says so and how to fix it (run `git ls-remote <address>` once in a terminal and complete the sign-in).
 - An existing clone of the same repository in the target folder is reused (and fast-forwarded); anything else there is refused. A repository without notes (no Markdown page, no `_brain` or `.obsidian`) is refused and its clone removed.

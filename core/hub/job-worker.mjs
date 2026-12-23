@@ -20,7 +20,7 @@ import { collectUsage } from '../usage/collect.mjs';
 import { crewSessions, kiroCrewHome, readKiroCrew } from '../usage/kiro-crew.mjs';
 import { summarizeSessions, writeSessionsSummary } from './usage.mjs';
 import { scanBrain } from './brain.mjs';
-import { backUpBrain, digestBrainWeekly, indexBrains, pullBrains, watchBackup } from './maintenance-work.mjs';
+import { backUpBrain, digestBrainWeekly, indexBrains, pullBrains, shareBrains, watchBackup } from './maintenance-work.mjs';
 import { runInstall } from '../install/install.mjs';
 import { applyUpdate, checkUpdate, installInFreshProcess } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
@@ -106,6 +106,7 @@ async function run({ kind, args, context }) {
     return { notes: result.notes, added: result.added, updated: result.updated, removed: result.removed, unchanged: result.unchanged, backend: result.backend, skipped: result.skipped.length };
   }
   if (kind === 'brains-pull') return pullBrains({ vault: context.vault, log });
+  if (kind === 'brains-share') return shareBrains({ vault: context.vault, log });
   if (kind === 'brains-index') return indexBrains({ vault: context.vault, log });
   if (kind === 'brain-digest-weekly') return digestBrainWeekly({ vault: context.vault, now, log });
   if (kind === 'backup-watch') return watchBackup({ home, now, maxAgeDays: args?.settings?.maxAgeDays, log });

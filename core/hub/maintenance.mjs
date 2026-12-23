@@ -34,6 +34,8 @@ const HOUR = 3_600_000;
 export const MAINTENANCE_JOBS = Object.freeze({
   'brains-pull': { kind: 'brains-pull', everyHours: 6, title: 'Pull connected brains',
     detail: 'Brings each git brain to its newest version: Cairn clones are updated, your own brain folders only fast-forward, and never when they have local changes.' },
+  'brains-share': { kind: 'brains-share', everyHours: 1, title: 'Share team brains',
+    detail: 'For brains set to Shared only: saves your notes in a commit under your name, brings in the notes of the others, merges them note by note and pushes. Every check of a push you start yourself applies, and nothing is ever force-pushed.' },
   'brains-index': { kind: 'brains-index', everyHours: 6, title: 'Reindex brains',
     detail: 'Refreshes the search index of your brain and of the brains you can write to (only changed notes are read again).' },
   'usage-collect': { kind: 'collect', everyHours: 6, title: 'Collect usage stats',
@@ -172,6 +174,7 @@ export function readMaintenanceState(home) {
 function summarize(id, result) {
   if (!result || typeof result !== 'object') return null;
   if (id === 'brains-pull') return `${result.updated ?? 0} updated, ${result.unchanged ?? 0} up to date, ${result.skipped?.length ?? 0} skipped`;
+  if (id === 'brains-share') return result.brains?.length ? `${plural(result.shared ?? 0, 'brain')} shared, ${result.unchanged ?? 0} up to date, ${result.skipped?.length ?? 0} skipped` : 'no brain is set to Shared';
   if (id === 'brains-index') return `${plural(result.brains ?? 0, 'brain')}, ${plural(result.changed ?? 0, 'note')} changed`;
   if (id === 'usage-collect') return `${plural(result.added ?? 0, 'new usage row')}`;
   if (id === 'architecture-check') return `doctor: ${result.doctor ?? 'unknown'}; checks: ${plural(result.warnings ?? 0, 'warning')}`;

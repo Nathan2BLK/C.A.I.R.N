@@ -6,7 +6,8 @@
 // Reads GET /api/brain/brains (+ /context and /health for the brain whose notes are shown); every change
 // goes through a preview (brain-use, brain-settings, brain-sync, brain-remove).
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
-import { useResource } from '../lib/hooks.mjs';
+import { action } from '../lib/api.mjs';
+import { invalidate, useResource } from '../lib/hooks.mjs';
 import {
   BRAIN_KIND, BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, cardIssue, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, strataSummary, timelineModel,
 } from '../lib/model-brain.mjs';
@@ -21,6 +22,7 @@ import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
 import { Icon, Waymark } from './icons.mjs';
 import { EmptyState, ErrorState, Skeleton } from './states.mjs';
 import { Term } from './term.mjs';
+import { toast } from './toast.mjs';
 
 const enc = encodeURIComponent;
 const tabHref = (id, tab, extra = '') => `#/brain/${enc(id)}${tab && tab !== 'overview' ? `?tab=${tab}${extra}` : ''}`;
@@ -97,6 +99,28 @@ function Overview({ b, ctx }) {
   </div>`;
 }
 
+// A brain set to Shared by someone else says so here, and this computer still sends nothing until it is asked to.
+function ShareHere() {
+  const res = useResource('/api/maintenance');
+  const job = res.data?.jobs?.find((entry) => entry.id === 'brains-share');
+  const [busy, setBusy] = useState(false);
+  if (!job) return null;
+  const change = async (enabled) => {
+    setBusy(true);
+    try {
+      await action('maintenance-set', { job: job.id, enabled });
+      invalidate('/api/maintenance');
+    } catch (error) {
+      toast({ tone: 'error', title: 'Not changed', body: error.message, timeout: 9000 });
+    }
+    setBusy(false);
+  };
+  return html`<div class="bs-field"><span class="bs-label">On this computer</span><div class="bs-control">
+    <${Switch} checked=${Boolean(job.enabled)} disabled=${busy} label="Share team brains from this computer" word=${['Shares by itself', 'Only when I ask']} onChange=${change} />
+    <p class="bs-hint">${job.enabled ? html`For every brain shared with a team. How often: <a href="#/scheduled">Scheduled</a>.` : 'This brain is shared, but this computer sends and receives nothing by itself yet.'}</p>
+  </div></div>`;
+}
+
 function Settings({ b }) {
   const form = settingsForm(b);
   const [v, setV] = useState(form.values);
@@ -147,6 +171,13 @@ function Settings({ b }) {
           : v.privateNotes === 'block' ? 'Strict: red notes leave only encrypted (git-crypt, sops). A push stops on any other.'
             : 'Red notes go only to a repository a stranger cannot read; Cairn checks it anonymously at each push. If it is public or cannot be checked, you choose to keep them here.'}</p>
       </div></div>
+      ${form.canShare ? html`<div class="bs-field"><span class="bs-label">Who writes in it</span><div class="bs-control">
+        <${Segmented} label="Who writes in this brain" value=${v.collaboration} onChange=${set('collaboration')} size="sm"
+          options=${[{ value: 'solo', label: 'Only me' }, { value: 'shared', label: 'Shared with a team' }]} />
+        <p class="bs-hint">${v.collaboration === 'shared' ? 'One journal per day and per person. Every hour, Cairn saves your notes under your name, merges those of the others and pushes; the same checks as a push you start can stop it.'
+          : 'One journal per day; a push happens only when you ask.'}</p>
+      </div></div>` : null}
+      ${form.canShare && b.collaboration === 'shared' && v.collaboration === 'shared' ? html`<${ShareHere} />` : null}
       ${form.registry ? html`<div class="bs-field"><span class="bs-label">Agents may write</span><div class="bs-control">
         <${Switch} checked=${v.access === 'write'} disabled=${form.accessLocked} label="Agents may write notes here" word=${['Read and write', 'Read only']} onChange=${(on) => set('access')(on ? 'write' : 'read')} />
         <p class="bs-hint">${form.accessLocked ? 'This brain is read-only in Cairn (a clone or another format).' : 'On: the brain keeper may add notes here.'}</p>
@@ -207,7 +238,7 @@ function Backup({ b, reload }) {
       ${s.canCheck ? html`<span class="faint small">Checked ${s.checked}</span>` : null}
     </div>
     ${s.repository ? html`<p class="small muted bk-repository">${s.repository.text}</p>` : s.pushRefusal ? html`<p class="small faint">${s.pushRefusal}.</p>` : null}
-    ${!s.versioned ? html`<p class="small muted">To back it up: <code class="code">git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
+    ${!s.versioned ? html`<p class="small muted">To back it up: <code class="code">git init</code> in its folder, then add a private remote. Cairn pushes only when you ask, or every hour for a brain shared with a team.</p>` : null}
     ${s.changes.length ? html`<section class="bk-files">
       <button type="button" class="brain-card-more small" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
         <${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /> ${open ? 'Hide the files' : `Show the ${out} ${out === 1 ? 'file' : 'files'} not saved`}

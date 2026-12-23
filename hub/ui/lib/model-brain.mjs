@@ -627,6 +627,8 @@ export function brainsModel(env) {
       privacyTone: PRIVACY_TONE[ceiling] || 'neutral',
       encryption: b.encryption || 'none',
       privateNotes: b.privateNotes || 'auto',
+      collaboration: b.collaboration || 'solo',
+      canShare: Boolean(b.canShare),
       location: b.location || 'local',
       managed: !!b.managed,
       foreign: !!b.foreign,
@@ -764,8 +766,9 @@ export function settingsForm(b) {
   return {
     values: {
       scope: card.scope, topics: words(card.topics), vocabulary: words(card.vocabulary), languages: words(card.languages),
-      policy: b.policy, privacyCeiling: b.privacyCeiling, encryption: b.encryption, privateNotes: b.privateNotes || 'auto', access: b.access, kind: b.kind,
+      policy: b.policy, privacyCeiling: b.privacyCeiling, encryption: b.encryption, privateNotes: b.privateNotes || 'auto', access: b.access, kind: b.kind, collaboration: b.collaboration || 'solo',
     },
+    canShare: Boolean(b.canShare),
     cardWhere: b.editable.card ? 'Written into the brain (_brain/card.json), so it travels with it.' : 'Kept in Cairn’s list of brains: Cairn never writes into this brain.',
     registry: b.editable.registry,
     accessLocked: b.managed || b.foreign,
@@ -785,7 +788,7 @@ export function settingsChanges(form, values) {
   for (const key of ['topics', 'vocabulary', 'languages']) {
     if (words(splitWords(values[key])) !== words(splitWords(start[key]))) out[key] = splitWords(values[key]);
   }
-  for (const key of ['privacyCeiling', 'encryption', 'privateNotes']) if (values[key] !== start[key]) out[key] = values[key];
+  for (const key of ['privacyCeiling', 'encryption', 'privateNotes', 'collaboration']) if (values[key] !== start[key]) out[key] = values[key];
   if (form.registry) for (const key of ['policy', 'access', 'kind']) if (values[key] !== undefined && values[key] !== start[key]) out[key] = values[key];
   return out;
 }

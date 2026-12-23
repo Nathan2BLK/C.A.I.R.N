@@ -4,12 +4,16 @@
 //                                                           preview, then commit and push with --yes
 //   cairn brain sync --pull | --fetch                        bring the remote's commits | refresh only
 // When both sides have new commits, a pull and a push merge them note by note (core/brain/merge-brain.mjs).
+//   cairn brain sync --mode shared|solo                      several people write in this brain, or one
 // Without --yes a push only prints what it would send; the checks (secrets, key files, privacy-red
 // notes that would leave in clear for anyone to read) run in both cases and a finding refuses it.
 // --keep-private-local pushes the rest and keeps privacy-red notes on this computer (never committed).
-import { findVault } from '../../core/brain/config.mjs';
+import { setCollaboration, sharedRefusal } from '../../core/brain/collaboration.mjs';
+import { COLLABORATIONS, findVault } from '../../core/brain/config.mjs';
 import { knownBrains, OWN_BRAIN } from '../../core/brain/route.mjs';
 import { applyPull, applyPush, brainGitState, describeMerge, fetchBrain, pullPlan, pushPlan, syncSummary } from '../../core/brain/sync.mjs';
+import { cairnHome } from '../../core/install/state.mjs';
+import { writeMaintenanceJob } from '../../core/hub/maintenance.mjs';
 
 const WORD = {
   clean: 'saved', changes: 'changes not saved', ahead: 'commits not pushed', behind: 'remote is ahead', diverged: 'diverged',
@@ -17,7 +21,7 @@ const WORD = {
 };
 
 function parse(options) {
-  const parsed = { brain: null, all: false, op: null, message: undefined, yes: false, json: false, keepPrivateLocal: false };
+  const parsed = { brain: null, all: false, op: null, message: undefined, yes: false, json: false, keepPrivateLocal: false, mode: null };
   for (let index = 0; index < options.length; index += 1) {
     const option = options[index];
     if (option === '--json') parsed.json = true;
@@ -27,6 +31,9 @@ function parse(options) {
     else if (option === '--push' || option === '--pull' || option === '--fetch') {
       if (parsed.op) throw new Error('Use one of --push, --pull or --fetch');
       parsed.op = option.slice(2);
+    } else if (option === '--mode') {
+      parsed.mode = options[++index];
+      if (!COLLABORATIONS.includes(parsed.mode)) throw new Error(`--mode must be ${COLLABORATIONS.join(' or ')}`);
     } else if (option === '--brain') {
       parsed.brain = options[++index];
       if (!parsed.brain || parsed.brain.startsWith('--')) throw new Error('--brain requires a brain id');
@@ -36,6 +43,7 @@ function parse(options) {
     } else throw new Error(`Unknown brain sync option: ${option}`);
   }
   if (parsed.all && (parsed.op || parsed.brain)) throw new Error('--all only lists the state of every brain');
+  if (parsed.mode && (parsed.op || parsed.all)) throw new Error('--mode only changes the setting: use it alone, with --brain when needed');
   return parsed;
 }
 
@@ -82,6 +90,18 @@ function syncCommand(options) {
   const vault = findVault();
   if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
   const out = (value) => { process.stdout.write(parsed.json ? `${JSON.stringify(value, null, 2)}\n` : `${value.join('\n')}\n`); return 0; };
+
+  if (parsed.mode) {
+    const brain = brainFor(vault, parsed.brain);
+    const refused = sharedRefusal(brain);
+    if (refused) throw new Error(`Refused: ${refused}.`);
+    const changed = setCollaboration(brain.path, parsed.mode);
+    if (parsed.mode === 'shared') writeMaintenanceJob(cairnHome(), 'brains-share', { enabled: true });
+    if (parsed.json) return out({ id: brain.id, collaboration: parsed.mode, changed });
+    return out([`${brain.id}: ${changed ? 'now' : 'already'} ${parsed.mode}.`, ...(parsed.mode === 'shared' ? [
+      'Each person gets a journal of their own per day. While the hub runs, Cairn saves your notes under your name every hour, merges those of the others and pushes (cairn hub > Scheduled > Share team brains to turn it off on this computer).',
+      'Everyone else runs the same command once on their computer, after a pull.'] : ['One journal per day, and nothing is sent by itself.'])]);
+  }
 
   if (!parsed.op) {
     const brains = parsed.all ? knownBrains(vault).filter((brain) => brain.state?.reachable && brain.path && !brain.url) : [brainFor(vault, parsed.brain)];

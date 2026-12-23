@@ -461,7 +461,7 @@ export function previewModel(name, data = {}, context = {}) {
   }
   if (name === 'brain-settings' && data.plan) {
     const p = data.plan;
-    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', access: 'Access', kind: 'Kind' };
+    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', collaboration: 'Who writes in it', access: 'Access', kind: 'Kind' };
     const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : String(v));
     const lines = (p.diff || []).flatMap((d) => [{ type: 'del', text: `${NAME[d.field] || d.field}: ${show(d.before)}` }, { type: 'add', text: `${NAME[d.field] || d.field}: ${show(d.after)}` }]);
     return {

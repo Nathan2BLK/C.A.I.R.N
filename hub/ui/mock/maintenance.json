@@ -20,6 +20,20 @@
         "words": null
       },
       {
+        "id": "brains-share",
+        "title": "Share team brains",
+        "detail": "For brains set to Shared only: saves your notes in a commit under your name, brings in the notes of the others, merges them note by note and pushes. Every check of a push you start yourself applies, and nothing is ever force-pushed.",
+        "enabled": false,
+        "everyHours": 1,
+        "lastRun": null,
+        "lastStatus": null,
+        "summary": null,
+        "error": null,
+        "nextRun": null,
+        "cron": null,
+        "words": null
+      },
+      {
         "id": "brains-index",
         "title": "Reindex brains",
         "detail": "Refreshes the search index of your brain and of the brains you can write to (only changed notes are read again).",

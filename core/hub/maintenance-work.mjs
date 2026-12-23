@@ -4,7 +4,9 @@ import { join, resolve } from 'node:path';
 import { loadBrains, upsertBrain } from '../brain/brains.mjs';
 import { readCard } from '../brain/cards.mjs';
 import { updateBrainClone } from '../brain/git-import.mjs';
+import { collaborationOf, shareBrain } from '../brain/collaboration.mjs';
 import { buildBrainIndex } from '../brain/retrieval.mjs';
+import { knownBrains } from '../brain/route.mjs';
 import { plural } from '../plural.mjs';
 import { writeWeeklyDigest } from '../brain/weekly-digest.mjs';
 import { lastBackup, runBackup } from '../install/backup.mjs';
@@ -79,6 +81,30 @@ export function pullBrains({ vault, log = () => {}, git = runGit, updateClone = 
     log(`${brain.id}: ${outcome.status}${outcome.reason ? ` (${outcome.reason})` : ''}`);
   }
   if (!result.brains.length) log('No brain to pull: connect a brain first.');
+  return result;
+}
+
+/**
+ * `brains-share`: save, merge and push every brain set to Shared (core/brain/collaboration.mjs). `attention`
+ * says what waits for the person: a check that stopped a push, or a passage changed on both sides.
+ */
+export function shareBrains({ vault, log = () => {}, share = shareBrain, brains = vault ? knownBrains(vault) : [] }) {
+  const result = { shared: 0, unchanged: 0, skipped: [], brains: [], attention: null };
+  const attention = [];
+  for (const brain of brains) {
+    if (!brain.state?.reachable || !brain.path || brain.format === 'foreign' || collaborationOf(brain.path) !== 'shared') continue;
+    const name = brain.own ? 'main vault' : brain.id;
+    const outcome = share({ ...brain, encryption: brain.encryption ?? brain.card?.encryption ?? 'none' });
+    if (outcome.status === 'shared') result.shared += 1;
+    else if (outcome.status === 'unchanged') result.unchanged += 1;
+    else result.skipped.push({ id: brain.id, reason: outcome.reason });
+    if (outcome.status === 'needs-you') attention.push(`${name}: ${outcome.reason}`);
+    if (outcome.conflicts?.length) attention.push(`${name}: the same passage was changed twice in ${outcome.conflicts.map((item) => item.path).join(', ')}; keep the right version under "## Conflict"`);
+    result.brains.push({ id: brain.id, ...outcome });
+    log(`${name}: ${outcome.status}${outcome.reason ? ` (${outcome.reason})` : ''}${outcome.sent ? `, ${plural(outcome.sent, 'commit')} sent` : ''}`);
+  }
+  if (attention.length) result.attention = attention.join('. ');
+  if (!result.brains.length) log('No brain is set to Shared: nothing to do.');
   return result;
 }
 

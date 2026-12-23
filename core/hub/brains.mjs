@@ -15,7 +15,9 @@ import {
 } from '../brain/foreign.mjs';
 import { cloneBrain, managedBrainPath, parseBrainRepo } from '../brain/git-import.mjs';
 import { cloneWorkingCopy, defaultCloneParent, parseRepoInput } from '../brain/github-brain.mjs';
-import { loadVaultConfig } from '../brain/config.mjs';
+import { collaborationOf, setCollaboration, sharedRefusal } from '../brain/collaboration.mjs';
+import { COLLABORATIONS, loadVaultConfig } from '../brain/config.mjs';
+import { writeMaintenanceJob } from './maintenance.mjs';
 import { knownBrains, OWN_BRAIN, routeQuestion } from '../brain/route.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
 import { buildCard } from '../brain/templates/card.mjs';
@@ -185,6 +187,8 @@ function brainRow(brain, activeId, counts, git) {
     location: brain.location,
     encryption: brain.encryption ?? brain.card?.encryption ?? 'none',
     privateNotes: brain.privateNotes ?? brain.card?.privateNotes ?? 'auto',
+    collaboration: reachable && brain.path && brain.format !== 'foreign' ? collaborationOf(brain.path) : 'solo',
+    canShare: reachable && Boolean(brain.path) && sharedRefusal(brain) === null,
     privacyCeiling: ceiling,
     policy: brain.policy,
     repo: brain.repo ?? null,
@@ -669,8 +673,8 @@ export function brainSettingsPlan(body, { vault }) {
   const id = typeof body.id === 'string' ? body.id.trim() : '';
   const brain = knownBrains(vault).find((entry) => entry.id === id);
   if (!brain) throw new HubError(404, 'not_found', `No brain named ${id || '(none)'}.`);
-  const given = Object.keys(body).filter((key) => [...CARD_FIELDS, ...REGISTRY_FIELDS].includes(key) && body[key] !== undefined && body[key] !== null);
-  if (!given.length) bad('invalid_arguments', `nothing to change: give one of ${[...CARD_FIELDS, ...REGISTRY_FIELDS].join(', ')}`);
+  const given = Object.keys(body).filter((key) => [...CARD_FIELDS, ...REGISTRY_FIELDS, 'collaboration'].includes(key) && body[key] !== undefined && body[key] !== null);
+  if (!given.length) bad('invalid_arguments', `nothing to change: give one of ${[...CARD_FIELDS, ...REGISTRY_FIELDS, 'collaboration'].join(', ')}`);
 
   const registryChange = {};
   for (const key of REGISTRY_FIELDS.filter((k) => given.includes(k))) {
@@ -718,6 +722,21 @@ export function brainSettingsPlan(body, { vault }) {
         : 'Privacy-red notes are pushed only to a repository nobody else can read (checked at each push); otherwise you choose to keep them here.');
   }
   const diff = [];
+  // How its people work on it lives in the brain (_brain/config.json); sending by itself is this computer's choice.
+  let collaboration = null;
+  if (given.includes('collaboration')) {
+    const was = brain.path ? collaborationOf(brain.path) : 'solo';
+    const wanted = choice(body, 'collaboration', COLLABORATIONS, was);
+    const refused = brain.state?.reachable ? sharedRefusal(brain) : 'it is not on this computer';
+    if (wanted !== was) {
+      if (refused) bad('refused', `This brain cannot be changed here: ${refused}.`);
+      collaboration = wanted;
+      diff.push({ field: 'collaboration', before: was, after: wanted });
+      notes.push(wanted === 'shared'
+        ? 'Each person gets a journal of their own per day. On this computer, "Share team brains" is turned on: every hour Cairn commits your notes under your name, merges the notes of the others and pushes, after the same checks as a push you start. The others turn it on themselves on their computer, in this same tab. Turn it off here or in Scheduled.'
+        : 'New entries go back to one journal per day, and nothing is sent by itself any more. The journals already written stay.');
+    }
+  }
   for (const key of Object.keys(registryChange)) {
     const was = brain[key] ?? before?.[key] ?? null;
     if (registryChange[key] !== was) diff.push({ field: key, before: was, after: registryChange[key] });
@@ -728,18 +747,24 @@ export function brainSettingsPlan(body, { vault }) {
   }
   const cardFile = cardTarget === 'brain' ? join(brain.path, '_brain', 'card.json') : null;
   const writes = [
+    ...(collaboration ? [join(brain.path, '_brain', 'config.json')] : []),
     ...(cardFile && nextCard ? [cardFile] : []),
+    ...(collaboration === 'shared' ? ['~/.cairn/hub/maintenance.json (Share team brains: on)'] : []),
     ...(!brain.own && (Object.keys(registryChange).length || nextCard) ? [`${brainsRegistryPath(vault)} (the line for ${id})`] : []),
   ];
   return {
     id, own: Boolean(brain.own), path: brain.path ?? null, diff, unchanged: diff.length === 0,
-    registry: registryChange, card: nextCard, cardTarget, cardFile, writes, notes,
-    command: brain.own ? `cairn brain card --write (edit _brain/card.json)` : `cairn brain card --brain ${id} --write`,
+    registry: registryChange, card: nextCard, cardTarget, cardFile, collaboration, writes, notes,
+    command: collaboration && diff.length === 1 ? `cairn brain sync${brain.own ? '' : ` --brain ${id}`} --mode ${collaboration}` : brain.own ? `cairn brain card --write (edit _brain/card.json)` : `cairn brain card --brain ${id} --write`,
   };
 }
 
 /** Do what brainSettingsPlan said. */
-export function applyBrainSettings(plan, { vault }) {
+export function applyBrainSettings(plan, { vault, home = null }) {
+  if (plan.collaboration) {
+    setCollaboration(plan.path, plan.collaboration);
+    if (plan.collaboration === 'shared' && home) writeMaintenanceJob(home, 'brains-share', { enabled: true });
+  }
   let card = plan.card;
   if (card && plan.cardTarget === 'brain') {
     try {
