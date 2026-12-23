@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { versionSection } from '../core/release/notes.mjs';
 import { parseJson } from '../core/fs/json.mjs';
+import { mergeFragments, readFragments } from './changelog-fragments.mjs';
 
 export const PREVIEW_TAG = 'preview';
 export const PREVIEW_ASSET = 'latest.json';
@@ -200,6 +201,9 @@ async function main(argv) {
       const path = option('--changelog') ? resolve(option('--changelog')) : fileURLToPath(new URL('../CHANGELOG.md', import.meta.url));
       let changelog = null;
       try { changelog = readFileSync(path, 'utf8'); } catch { /* notes without the changelog */ }
+      if (changelog && !option('--changelog')) {
+        try { changelog = mergeFragments(changelog, readFragments(fileURLToPath(new URL('..', import.meta.url)))); } catch { /* the notes of the changelog alone */ }
+      }
       return previewNotes({ pr: option('--pr'), title: option('--title') ?? process.env.PR_TITLE ?? '', changelog });
     }
     case 'publish': return publish(option('--repo'), option('--manifest'), option('--asset') ?? PREVIEW_ASSET);
