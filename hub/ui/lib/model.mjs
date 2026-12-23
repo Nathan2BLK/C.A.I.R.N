@@ -660,6 +660,9 @@ export function resultToast(name, data = {}) {
   if (name === 'update-check' && r && (r.current || r.message)) {
     const u = updateModel({ status: 'done', result: r }); return { tone: u.tone === 'info' ? 'info' : u.tone, title: u.title, body: u.body };
   }
+  if (name === 'collect' && r && typeof r.sessionsSummarized === 'number') {
+    return { tone: 'ok', title: r.sessionsSummarized ? `Usage collected: ${plural(r.sessionsSummarized, 'recent session')} read` : 'Usage collected. No recent session was found.' };
+  }
   if (name === 'brain-index' && r && typeof r.notes === 'number') {
     return { tone: 'ok', title: `Search index rebuilt: ${r.notes} note${r.notes === 1 ? '' : 's'} (${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed)` };
   }
