@@ -2,7 +2,7 @@
 # CI only: the packages on another distribution, in its own container (root there). Installs what a desktop of
 # that distribution has, then opens the app and goes through its windows (scripts/desktop-ui-smoke-webdriver.mjs)
 # as an ordinary user. Debian and Ubuntu get the .deb, with the dependencies their own archive gives it; the
-# others get the AppImage.
+# others get the AppImage, which carries its own WebKit: driver/WebKitWebDriver is the driver of that one.
 #   docker run --rm -v "$PWD:/cairn" -v <tauri-driver>:/usr/local/bin/tauri-driver:ro debian:12 \
 #     sh /cairn/scripts/desktop-distro-smoke.sh /cairn/packages /cairn/smoke/debian-12.png
 set -eu
@@ -22,12 +22,17 @@ if command -v apt-get > /dev/null; then
   app=/usr/bin/Cairn
   node=/usr/lib/Cairn/node/node
 else
-  dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 webkit2gtk4.1 /usr/bin/WebKitWebDriver mesa-dri-drivers fuse findutils util-linux > /dev/null
+  dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 webkit2gtk4.1 mesa-dri-drivers fuse findutils util-linux > /dev/null
   rpm -q webkit2gtk4.1
   mkdir -p /opt/app
   cp "$packages"/*.AppImage /opt/app/Cairn.AppImage
   chmod 755 /opt/app/Cairn.AppImage
-  (cd /opt/app && ./Cairn.AppImage --appimage-extract usr/lib/Cairn/node/node > /dev/null)
+  (cd /opt/app && ./Cairn.AppImage --appimage-extract > /dev/null)
+  # The driver runs on the libraries of the AppImage, without passing them on to what it starts.
+  libraries=/opt/app/squashfs-root/usr/lib
+  cp /cairn/driver/WebKitWebDriver /opt/app/WebKitWebDriver
+  printf '#!/bin/sh\nexec /lib64/ld-linux-x86-64.so.2 --library-path %s:%s/x86_64-linux-gnu /opt/app/WebKitWebDriver "$@"\n' "$libraries" "$libraries" > /usr/local/bin/WebKitWebDriver
+  chmod 755 /opt/app/WebKitWebDriver /usr/local/bin/WebKitWebDriver
   chmod -R a+rX /opt/app
   app=/opt/app/Cairn.AppImage
   node=/opt/app/squashfs-root/usr/lib/Cairn/node/node

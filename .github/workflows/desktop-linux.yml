@@ -193,12 +193,15 @@ jobs:
           retention-days: 14
 
       # For the jobs that open the app elsewhere.
-      - name: Hand over tauri-driver
-        run: cp "$(command -v tauri-driver)" "$RUNNER_TEMP/tauri-driver"
+      # WebKit's own driver too: it only talks to the WebKit it was built with, and the AppImage carries this one.
+      - name: Hand over the window drivers
+        run: |
+          mkdir "$RUNNER_TEMP/drivers"
+          cp "$(command -v tauri-driver)" "$(command -v WebKitWebDriver)" "$RUNNER_TEMP/drivers/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cairn-desktop-linux-driver
-          path: ${{ runner.temp }}/tauri-driver
+          path: ${{ runner.temp }}/drivers
           if-no-files-found: error
           retention-days: 1
 
