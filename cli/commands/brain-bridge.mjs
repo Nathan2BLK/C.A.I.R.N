@@ -20,7 +20,6 @@ import { vaultPlan, writeVaultConfig } from '../../core/hub/vault.mjs';
 import { brainState, readCard } from '../../core/brain/cards.mjs';
 import { checkAdaptationMap, keepAdaptation, readAdaptation } from '../../core/brain/adapt.mjs';
 import { adaptationSentence, describeForeignBrain, formatAdaptation, measureAdaptation } from '../../core/brain/adaptation.mjs';
-import { featureOffMessage, featureOn } from '../../core/features.mjs';
 import { ADAPTED_ROLES, detectBrainFormat, FOREIGN_NOTICE, foreignIsClosed, foreignProfile } from '../../core/brain/foreign.mjs';
 import { cloneBrain, parseBrainRepo, updateBrainClone } from '../../core/brain/git-import.mjs';
 import {
@@ -547,7 +546,6 @@ function runBrainsAdopt(rest, vault) {
 // the folder, without a model. A folder is only previewed; a registered brain can keep the result (--write) and
 // the owner's own choices (--map title=titre, or --map title= to go back to the measure). Never writes in the brain.
 function runBrainsAdaptation(rest, vault) {
-  if (!featureOn('brain-adaptation')) throw new Error(featureOffMessage('brain-adaptation'));
   const usage = `Usage: cairn brain adaptation <id | folder> [--map <${ADAPTED_ROLES.join('|')}>=<field>]... [--write] [--json]`;
   const map = {};
   let target = null;
@@ -665,7 +663,7 @@ function runBrains(options) {
       let adaptation = null;
       if (entry.path && existsSync(entry.path)) {
         if (entry.format === 'foreign') {
-          adaptation = describeForeignBrain(entry, { adapt: featureOn('brain-adaptation'), keepCard: true });
+          adaptation = describeForeignBrain(entry, { keepCard: true });
         } else {
           const { card } = readCard(entry.path);
           if (card) entry.card = card;
@@ -697,7 +695,7 @@ function runBrains(options) {
       const brain = findBrain(id, vault);
       const { commit, previous, changed, ref } = updateBrainClone({ brain, ref: parsed.values.get('--ref') });
       const updated = { ...brain, commit, ...(ref ? { ref } : {}) };
-      if (updated.format === 'foreign') describeForeignBrain(updated, { adapt: featureOn('brain-adaptation') });
+      if (updated.format === 'foreign') describeForeignBrain(updated);
       else {
         const { card } = readCard(updated.path);
         if (card) updated.card = card;

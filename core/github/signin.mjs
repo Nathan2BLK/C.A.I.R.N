@@ -12,6 +12,8 @@ export const DEVICE_PAGE = `https://${GITHUB_HOST}/login/device`;
 export const LOGIN_ARGS = Object.freeze(['auth', 'login', '--hostname', GITHUB_HOST, '--git-protocol', 'https', '--web']);
 const TIMEOUT_MS = 10 * 60_000; // GitHub's code lasts 15 minutes
 const OUTPUT_CAP = 16_000;
+const CODE = /\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/gi; // a one-time code, wherever gh repeats it
+const failure = (output) => lastWords(output).replace(CODE, '(code)') || 'The GitHub CLI ended without signing in.';
 
 /** One sign-in at a time per hub. `view()`: null, or { state: waiting|done|failed|cancelled, url, code, message }. */
 export class GithubSignIn {
@@ -53,7 +55,7 @@ export class GithubSignIn {
     job.child.stdin.on('error', () => {});
     job.child.stdin.end();
     job.child.on('error', (error) => this.#end(job, 'failed', `The GitHub CLI could not start (${error.code ?? 'error'}).`));
-    job.child.on('close', (code) => this.#end(job, code === 0 ? 'done' : 'failed', code === 0 ? null : lastWords(job.output) || 'The GitHub CLI ended without signing in.'));
+    job.child.on('close', (code) => this.#end(job, code === 0 ? 'done' : 'failed', code === 0 ? null : failure(job.output)));
     return this.view();
   }
 

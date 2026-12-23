@@ -105,6 +105,14 @@ test('GitHub sign-in: a failure is said without any token, a cancel stops the pr
   assert.match(slow.view().message, /not finished/);
 });
 
+test('GitHub sign-in: the last words of a failed sign-in never carry the one-time code', async (t) => {
+  const { login } = service(t, "process.stderr.write('error: code ABCD-1234 has expired'); process.exitCode = 1");
+  login.start();
+  await until(() => login.view().state === 'failed', 'the failure');
+  assert.match(login.view().message, /has expired/);
+  assert.doesNotMatch(login.view().message, /ABCD|1234/);
+});
+
 test('GitHub sign-in: refused when gh is missing, or when a token of the environment decides', async (t) => {
   assert.equal((await refusedWith(() => new GithubSignIn({ locate: () => null }).start())).code, 'gh-missing');
   const { login, calls } = service(t, '', { env: { GH_TOKEN: 'x' } });
