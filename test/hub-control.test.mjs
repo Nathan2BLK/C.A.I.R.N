@@ -11,6 +11,8 @@ const ui = fileURLToPath(new URL('../hub/ui/', import.meta.url));
 const read = (path) => readFileSync(join(ui, path), 'utf8');
 const mock = (name) => JSON.parse(read(`mock/${name}.json`).replace(/"@now\(([^)]*)\)"/g, '"2026-01-01T00:00:00Z"')).data;
 // panels/index.mjs imports no browser code, but a filled panel does: the registry is read as text, its helpers imported alone.
+globalThis.location ??= { search: '', hash: '' };
+globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 const { PANEL_SLOTS, panelProblem, cleanSignal } = await import('../hub/ui/panels/index.mjs');
 
 const session = (over) => ({ id: 's', tool: 'claude-code', status: 'working', live: true, mode: 'ask', title: 'Fix the export', updatedAt: '2026-01-01T10:00:00Z', ...over });

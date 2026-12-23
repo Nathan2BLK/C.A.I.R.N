@@ -8,6 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
 import { contextAdvice, contextFromClaude, contextSummary, contextView, kiroContextPercent, neighbourModel } from '../hub/ui/lib/context-model.mjs';
+import { costModel, costSignal } from '../hub/ui/lib/model-cost.mjs';
 import { applyEvent, emptySession, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
 
 const FIXTURES = resolve(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'workspace');
@@ -225,4 +226,21 @@ test('fresh start: Full trust never carries over', async (t) => {
   await until(() => m.get(s.id), (g) => g.summary.status === 'ready', 'the first answer');
   const next = m.switchTool(s.id, { fresh: true, text: 'hello' });
   assert.equal(m.get(next.id).state.mode, 'ask');
+});
+
+test('cost panel: the fullest open conversation first, amounts only from the tool that gives them, and one line when a decision is due', () => {
+  const parts = [{ id: 'tool', tokens: 15_000 }, { id: 'skills', tokens: 5000, items: [{ name: 'big', tokens: 5000 }] }, { id: 'messages', tokens: 120_000 }];
+  const near = { ...sessionSummary(session({ limit: 167_000, turns: [{ used: 100_000, cost: 0.4 }, { used: 120_000, cost: 0.7 }, { used: 140_000, cost: 1 }], parts })), id: 'near', live: true, title: 'Search' };
+  const small = { ...sessionSummary(session({ limit: 167_000, turns: [{ used: 20_000, cost: 0.5 }] })), id: 'small', live: true, title: 'Small' };
+  const kiro = { id: 'k', tool: 'kiro', status: 'working', live: true, title: 'Chart', usage: {}, context: { ...emptySession({ id: 'k', tool: 'kiro' }).context, percent: 41 } };
+  const ended = { ...near, id: 'old', status: 'ended', live: false };
+  const moved = { ...near, id: 'moved', to: { id: 'near' } };
+  const m = costModel({ sessions: [small, ended, kiro, moved, near] }, { now: NOW });
+  assert.deepEqual(m.rows.map((r) => [r.id, Math.round(r.percent)]), [['near', 84], ['k', 41], ['small', 12]]);
+  assert.equal(m.costUsd, 1.5);
+  assert.equal(m.rows[0].lastUsd.toFixed(2), '0.30');
+  assert.deepEqual([m.load.tokens, m.load.parts.map((part) => part.id)], [20_000, ['tool', 'skills']]);
+  assert.deepEqual(costSignal({ sessions: [small, near] }, { now: NOW }), { tone: 'attention', text: '"Search" is 84% full: start fresh before Claude Code cuts it short', href: '#/workspace/near' });
+  assert.equal(costSignal({ sessions: [small, kiro] }, { now: NOW + 9 * 3600_000 }), null, 'an expired cache is said in the conversation, not here');
+  assert.deepEqual([costModel(null).open, costModel(null).fullest, costSignal(null)], [0, null, null]);
 });

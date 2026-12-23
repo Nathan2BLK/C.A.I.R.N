@@ -8,3 +8,5 @@
 - **Advice when there is something to do.** The conversation is nearly full, the provider's low-price copy has expired, steps keep failing on a lighter model, a lighter model is enough, or skills and agents take a lot of room. Fixed rules: no model is asked and nothing changes by itself.
 - **Start fresh with a summary.** A new session in the same tool, folder, agent and model (or another model), told what was said by a text you can read first. It is made by rules and costs nothing. API: `fresh` and `option` on `POST /api/workspace/sessions/<id>/switch`, `context` on a session.
 - **A line in the conversation when the tool summarised it**, with the size before and after.
+- **Conversations and cost, in Control.** Every open conversation with how full it is and what it costs, what is sent with every message before you write a word, and a line under *Needs you* when a conversation is about to be cut short.
+- **The Claude Code status line says more** (`cairn statusline`): how full the context is, what the session cost, and, only when it matters, an expired cache or a plan limit from 80%.

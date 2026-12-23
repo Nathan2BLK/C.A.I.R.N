@@ -302,7 +302,7 @@ function smallWork(state) {
  */
 export function contextAdvice(state, { now = Date.now(), toolName = 'The tool' } = {}) {
   const view = contextView(state, { now });
-  const working = state.turnOpen || state.status === 'needs-you';
+  const working = state.turnOpen || state.status === 'needs-you' || state.status === 'working';
   const over = Boolean(state.to);
   const out = [];
   const fresh = { id: 'fresh', label: 'Start fresh with a summary' };

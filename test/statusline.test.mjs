@@ -104,7 +104,7 @@ test('statusline: reads the session from stdin, never fails, and --print-config 
   const out = [];
   const run = (args, text) => runStatusline(args, { stdin: Readable.from([text]), env: env(root), now: NOW, write: (value) => out.push(value) });
   assert.equal(await run([], JSON.stringify(SESSION)), 0);
-  assert.equal(out.pop(), 'cairn | brain work | coordinator | Opus | 12.3k tok today | 2 proposals\n');
+  assert.equal(out.pop(), 'cairn | brain work | coordinator | Opus | context 62% | $0.10 | 12.3k tok today | 2 proposals\n');
   assert.equal(await run(['--json'], '{ not json'), 0);
   assert.equal(JSON.parse(out.pop()).omitted[0].segment, 'input');
   assert.equal(await run(['--bogus'], ''), 0, 'even a usage error prints the fallback line');
