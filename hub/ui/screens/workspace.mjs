@@ -445,7 +445,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       <span class="ws-bar-list"><${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} /></span>
       <div class="ws-bar-text">
         <h2 id="ws-session-title" class="ws-title" title=${state.toolTitle && state.title && state.toolTitle !== state.title ? `Named by ${toolName(state.tool)}. Started with: ${state.title}` : null}>${sessionName(state)}</h2>
-        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span>${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
+        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span class="ws-bar-tool">${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span class="ws-bar-folder" title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
       </div>
       <div class="ws-bar-actions">
         ${prefs.progress ? html`<${PlanCairn} plan=${state.plan} />` : null}

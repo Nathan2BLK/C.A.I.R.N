@@ -1,0 +1,115 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "1.1.0-rc.4",
+  "headline": "Your agents work while you are away, and you see what they do",
+  "summary": "The Workspace gets its own window and lets you change AI tool mid-conversation. Tasks run on a schedule. Packs and Create get their own screens, the hub answers to hover and right-click, and Quality tells you whether a change helps.",
+  "highlights": [
+    {
+      "id": "create",
+      "title": "Make your own agents, skills and packs",
+      "pitch": "Say what you need in one sentence and the coach builds it with you, on the Create screen itself. Prefer a form? Fill it step by step, or run cairn new in a terminal. Packs can bring brain templates too. Every way checks as you go and saves only when you say yes.",
+      "image": {
+        "name": "create",
+        "alt": "Team › Create: a box to say what you need, the coach's answer beside it, and the form to fill step by step.",
+        "shot": {
+          "route": "#/create",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Create",
+        "href": "#/create"
+      },
+      "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
+    },
+    {
+      "id": "packs",
+      "title": "Packs on the rail, and you see what each one does",
+      "pitch": "Every pack is a card with what it holds, needs and risks. Open it to see each agent, skill and server, and turn single agents off without leaving the pack. cairn pack review reads its files for blatant risks. Scripts stay allowed: it informs, it never blocks.",
+      "image": {
+        "name": "packs",
+        "alt": "The Packs screen: each pack as a card with its agents as stones, some dashed when switched off.",
+        "shot": {
+          "route": "#/packs",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Packs",
+        "href": "#/packs"
+      },
+      "docs": "docs/USER-GUIDE.md#packs-and-usage"
+    },
+    {
+      "id": "workspace",
+      "title": "A Workspace of its own, and any AI tool in the same conversation",
+      "pitch": "The Workspace opens in its own window. Each agent has a face that shows whether it is working, waiting or done. Start in Copilot, carry on in Kiro or Claude Code from your next message. A signed-out tool signs in again from there, and each session says if the Cairn team is on it.",
+      "image": {
+        "name": "workspace",
+        "alt": "The Workspace: a session with the agents' stone faces, the detail dial and the plan as a cairn in the title bar.",
+        "shot": {
+          "route": "#/workspace/ws-mock-claude",
+          "wait": 1600
+        }
+      },
+      "try": {
+        "label": "Open the Workspace",
+        "href": "#/workspace"
+      },
+      "docs": "docs/howto/workspace.md#make-it-yours"
+    },
+    {
+      "id": "scheduled",
+      "title": "Work that runs while you are away",
+      "pitch": "Give an AI tool or one of your scripts a time: every morning, on weekdays, or a real cron expression, always said in plain words. An AI task only reads, or edits one folder, and never runs a command. Limits on time and runs per day are set from the start, and a task that keeps failing turns itself off.",
+      "image": {
+        "name": "scheduled",
+        "alt": "The Scheduled screen: your own tasks and Cairn's jobs, each with its next run in plain words.",
+        "shot": {
+          "route": "#/scheduled",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Scheduled",
+        "href": "#/scheduled"
+      },
+      "docs": "docs/howto/schedule.md"
+    },
+    {
+      "id": "gestures",
+      "title": "Rest the pointer to see, right-click to act",
+      "pitch": "Packs, agents, brains and sessions show a card when you point at them and a menu when you right-click. Keep cards aside to compare them, drag across days in Usage to add them up, and drag across a busy session on Team › Work to see it up close.",
+      "image": {
+        "name": "gestures",
+        "alt": "Team › Work: the trace of a session, with each agent's passages and your requests to pick.",
+        "shot": {
+          "route": "#/team?view=work",
+          "wait": 1600,
+          "scroll": ".wt-lane-label"
+        }
+      },
+      "try": {
+        "label": "Open Team › Work",
+        "href": "#/team?view=work"
+      },
+      "docs": "docs/USER-GUIDE.md"
+    },
+    {
+      "id": "experiments",
+      "title": "Know whether a change really helps",
+      "pitch": "Quality now compares sessions of the same size, tool by tool, and says No clear change when it cannot tell. Improve lists what to fix and drafts it when you ask. To be sure, cairn eval run plays the same small tasks with and without your change, within the spend cap you set.",
+      "figures": [
+        {
+          "value": "36",
+          "label": "tasks in the built-in suite"
+        },
+        {
+          "value": "9",
+          "label": "kinds of task, each with a checked answer"
+        }
+      ],
+      "docs": "docs/EVAL.md#controlled-experiments-cairn-eval-run"
+    }
+  ]
+}
