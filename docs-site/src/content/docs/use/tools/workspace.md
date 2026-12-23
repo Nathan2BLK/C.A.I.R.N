@@ -27,7 +27,7 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 1. Open **Sessions** in the sidebar (or press `g` then `w`). In the Cairn app this page offers **Open the Workspace**:
    it opens a window with only the Workspace in it (**Control board** in its top bar goes back; **Use it here instead**
-   keeps the old in-board screen). The message box is ready: write and press Enter.
+   keeps the old in-board screen; in a browser, **Own window** opens it alone in a tab). The message box is ready: write and press Enter.
    Nothing else is required. One sentence above the box says what will happen.
 2. **No folder is needed.** Without one the chat runs in an empty folder Cairn makes for it
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
@@ -88,6 +88,39 @@ a code on any device. With Kiro, a company account usually needs the browser way
   is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
 
+## All your sessions on one page
+
+**All sessions**, at the top of the list, shows every session whichever tool runs it.
+
+- **Questions for you** come first: each one shows who asks, in which session and project, and the whole command or
+  change, with the tool's own answers. Answer there; you do not have to open the session. There is no "allow all": each
+  question is read. An answered one keeps its place until your pointer leaves, so the next one never slides under a
+  click. A very long request is read and answered in its session.
+- Under them, sessions **by project** or **by state**. Open ones are cards: what the agent does now, how far its plan
+  is, how long ago. Earlier ones are short lines, three at a time.
+
+## Projects
+
+**A project is a folder, and everything your sessions did in it.** There is nothing to create: a folder you worked in
+is a project. A chat without a folder belongs to none and is listed under *Chats*.
+
+- Open a project (its name in the list, or on *All sessions*) to see its questions, its sessions and its creations,
+  and to start a **New session here**.
+- **Name and colour** changes how Cairn shows it. The folder keeps its name and Cairn writes nothing in it.
+- **Add a project** lists a folder before any session works in it. **Take off the list** undoes that; it never
+  deletes a folder, a file or a session.
+
+## Creations
+
+**Creations** shows what your sessions made or changed: documents, pages, tables, pictures, diagrams, slides, and the
+code changes of each session. Find it in the list (everything), in a project, and in the side panel of a session.
+
+- A card shows the real thing: the first lines, the first cells, the picture. Click it to read it in Cairn, then **Open
+  in its app** or **Show in its folder**. Passwords and keys are hidden in what Cairn shows.
+- They are your own files, where they are; Cairn keeps no copy. A file you move or delete says so.
+- Not listed: a file made by a command in a project folder (the tools do not report it), and files outside the folder
+  of the session (counted under the list).
+
 ## See whether the Cairn team is used
 
 Beside the tool's name, each session says **Cairn team** or **Without the Cairn team**; the **Agents** tab says it in
@@ -111,12 +144,13 @@ team*.
   or plain names, hide the cairn, and choose which tabs the side panel shows.
 - When the agent asks, its own options are shown: allow once, allow for the session, deny. Nothing is approved
   without a click; an unanswered question is withdrawn when the turn ends. This card is never folded.
-- The list on the left has a search, pins, and groups: by state (**Needs you**, **Working**, **Your turn**,
-  **Ended**), by folder or by tool. Each session shows the name its tool gave it.
+- The list on the left has a search, pins, and groups: by project (**Needs you** stays first),
+  by state or by tool. Each session shows the name its tool gave it.
 - The side panel (button at the right of the title, or `Ctrl .`) has tabs: **Agents** (each agent as a lane,
-  with its tool calls, tokens counted live and its model), **Plan**, **Files** changed, **Usage** in the tool's own
+  with its tool calls, tokens counted live and its model), **Plan**, **Creations** (and every file changed), **Usage** in the tool's own
   unit, and **Details** (the command, how to open the same session in the tool).
 - **Trace** (when several agents worked) draws who handed what to whom, live.
+- In the Workspace window, `Ctrl N` starts a new chat. `Alt ↑` / `Alt ↓` move to the previous or next session.
 - Write a follow-up at any time: it is sent when the agent finishes the turn. **Stop** ends the current turn.
   **More** has: new chat here, continue in another tool, stop the session, delete its history.
 
@@ -128,7 +162,7 @@ team*.
   conversation and the side panel). Drag the edge of a panel to resize it; double-click the edge to reset it.
 - **Detail** and **Thinking**, as above.
 - **Look**: messages as a chat or as a trail, centred or full width, comfortable or compact.
-- **Sessions grouped by** state, folder or tool.
+- **Sessions grouped by** project, state or tool.
 - **Message box**: Enter or Ctrl Enter sends (Shift Enter is always a new line), and which settings show under
   the text. A hidden setting keeps its value.
 - **Reset** puts everything back.
@@ -183,7 +217,7 @@ after the first turn and keeps the history for the app. `--json` prints the raw 
 ## When something goes wrong
 
 - *Not found*: install the CLI or put it on PATH, then **New session** again.
-- *Sign in first*: open the tool once in a terminal and sign in (`claude`, `copilot`, `kiro-cli login`).
+- *Sign in first*: choose **Sign in** in Cairn, or run `cairn workspace signin <tool>` ([how](#sign-in-to-a-tool-again)).
 - *Installed through a launcher Cairn cannot read*: a Windows `.cmd` launcher that is not npm's; start the tool's own
   executable instead and tell us which tool it was.
 - A session that was running when the app closed is shown as ended; continue it if the tool supports it.

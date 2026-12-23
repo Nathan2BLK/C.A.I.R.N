@@ -43,7 +43,7 @@ export const WORKSPACE_PREFS_DEFAULT = Object.freeze({
   density: 'comfortable',
   width: 'centred',
   look: 'chat',
-  groupBy: 'state',
+  groupBy: 'folder',
   sendKey: 'enter',
   chips: Object.freeze(CHIPS.map((chip) => chip.value)),
   pinned: Object.freeze([]),

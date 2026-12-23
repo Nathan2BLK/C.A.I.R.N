@@ -17,7 +17,7 @@ const BASE = '/api/workspace/signin';
 /** The sign-in state of the tools: { status, rows, act(id, verb, body), busy, reload }. */
 export function useSignIns({ skip = false } = {}) {
   const [st, setSt] = useState({ status: 'loading', rows: [], error: null });
-  const [busy, setBusy] = useState(null); // '<tool>:<verb>'
+  const [busy, setBusy] = useState([]); // '<tool>:<verb>' of each request under way (Check all runs several)
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const put = (row) => { if (alive.current) setSt((s) => ({ ...s, rows: s.rows.map((r) => (r.id === row.id ? row : r)) })); };
@@ -44,19 +44,20 @@ export function useSignIns({ skip = false } = {}) {
   }, [waiting]);
 
   const act = async (id, verb, body = {}) => {
-    setBusy(`${id}:${verb}`);
+    const key = `${id}:${verb}`;
+    setBusy((b) => [...b, key]);
     try {
       put((await workspaceRequest(`${BASE}/${id}/${verb}`, body)).data.tool);
       if (verb === 'cancel') await reload();
     } catch (error) { toast({ tone: 'error', title: 'That did not work', body: error.message }); }
-    if (alive.current) setBusy(null);
+    if (alive.current) setBusy((b) => b.filter((k) => k !== key));
   };
   return { ...st, act, busy, reload };
 }
 
 function Row({ row, act, busy, renew = false }) {
   const m = signInRow(row);
-  const is = (verb) => busy === `${m.id}:${verb}`;
+  const is = (verb) => busy.includes(`${m.id}:${verb}`);
   return html`<li class="sgn-row" data-phase=${m.phase}>
     <${Waymark} kind=${m.kind} size=${16} />
     <div class="sgn-text">
@@ -82,7 +83,7 @@ export function SignInCard({ title = 'Are they signed in?' }) {
   if (s.status === 'ready' && !s.rows.length) return null;
   return html`<section class="sgn-card" aria-labelledby="sgn-title">
     <header class="sgn-head"><h3 id="sgn-title">${title}</h3>
-      ${s.status === 'ready' ? html`<${Button} size="sm" variant="ghost" icon="refresh" onClick=${() => s.rows.forEach((row) => s.act(row.id, 'check'))}>Check all</${Button}>` : null}</header>
+      ${s.status === 'ready' ? html`<${Button} size="sm" variant="ghost" icon="refresh" onClick=${() => Promise.all(s.rows.map((row) => s.act(row.id, 'check')))}>Check all</${Button}>` : null}</header>
     <p class="small muted">Cairn runs your sessions through each tool’s command line, with the tool’s own sign-in. A tool that is signed out can sign in from here: its page opens in your browser. Cairn never sees your password or token.</p>
     ${s.status === 'loading' ? html`<${Skeleton} lines=${2} label="Asking your tools" />` : null}
     ${s.status === 'error' ? html`<p class="small muted">Your tools could not be asked: ${s.error.message} <button type="button" class="link-btn" onClick=${s.reload}>Try again</button></p>` : null}

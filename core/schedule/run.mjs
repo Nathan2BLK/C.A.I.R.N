@@ -45,7 +45,7 @@ async function follow({ manager, id, web, deadline, signal, clock }) {
       if (event.type === 'permission.resolved' && event.by === 'cairn' && event.outcome === 'denied') refused += 1;
       if (event.type === 'permission.request' && !answered.has(event.id)) {
         const offered = Array.isArray(event.options) ? event.options : [];
-        const allow = web && event.kind === 'fetch' ? offered.find((option) => option.kind === 'allow_once') : null;
+        const allow = web && event.pagesOnly === true ? offered.find((option) => option.kind === 'allow_once') : null;
         const choice = allow ?? offered.find((option) => option.kind === 'reject_once') ?? offered.find((option) => String(option.kind).startsWith('reject'));
         // No way to say no: the session stops rather than wait or be allowed.
         if (!choice) { end = { why: 'ended', error: 'The tool asked a question it gave no way to refuse, so Cairn stopped the run.' }; break; }

@@ -385,9 +385,11 @@ const newestFirst = (a, b) => String(b.updatedAt || b.startedAt || '').localeCom
 /**
  * Sessions in the groups the list shows. Pinned ones come first in their own group; a session that needs the
  * person is never hidden in a later group: with `folder` or `tool` grouping, "Needs you" still leads.
+ * `folder` groups by project: with `projects` (the hub's list) two folders of the same name stay apart, and the group
+ * carries its `project`.
  * @param {'state'|'folder'|'tool'} groupBy
  */
-export function groupSessionsBy(sessions = [], groupBy = 'state', pinned = []) {
+export function groupSessionsBy(sessions = [], groupBy = 'state', pinned = [], projects = []) {
   const pins = new Set(pinned);
   const out = [];
   const pinnedRows = sessions.filter((s) => pins.has(s.id)).sort(newestFirst);
@@ -399,14 +401,15 @@ export function groupSessionsBy(sessions = [], groupBy = 'state', pinned = []) {
   const others = rest.filter((s) => s.status !== 'needs-you');
   const keyOf = (s) => (groupBy === 'tool' ? toolName(s.tool) : s.scratch ? 'Chats' : folderName(s.source || s.cwd) || 'Chats');
   const groups = new Map();
+  const known = new Map(groupBy === 'folder' ? projects.map((p) => [p.id, p]) : []);
   for (const s of [...others].sort(newestFirst)) {
-    const key = keyOf(s);
+    const key = known.get(s.project) ?? keyOf(s);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   }
   // Chats (no folder) first, then by the most recent session of each group.
   const entries = [...groups.entries()].sort((a, b) => Number(b[0] === 'Chats') - Number(a[0] === 'Chats'));
-  for (const [label, rows] of entries) out.push({ id: `g-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, rows });
+  for (const [label, rows] of entries) out.push(typeof label === 'object' ? { id: label.id, label: label.name, project: label, rows } : { id: `g-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, rows });
   return out;
 }
 

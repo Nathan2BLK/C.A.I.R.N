@@ -55,6 +55,8 @@ export default defineConfig({
                 { label: 'Claude Code', slug: 'use/tools/claude-code' },
                 { label: 'Cairn in a browser (hub)', slug: 'use/tools/hub' },
                 { label: 'Desktop app (Windows)', slug: 'use/tools/desktop' },
+                { label: 'Workspace', slug: 'use/tools/workspace' },
+                { label: 'Run Cairn on a schedule', slug: 'use/tools/schedule' },
               ],
             },
             { label: 'FAQ', slug: 'use/faq' },

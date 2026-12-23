@@ -15,6 +15,7 @@ import { fmtInt, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { BrainMap } from './brain-map.mjs';
+import { BrainReading } from './brain-reading.mjs';
 import { useFeature } from '../lib/features.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
@@ -329,7 +330,9 @@ export function BrainDetail({ id, tab, notes }) {
   const b = raw ? { ...raw, character: characterModel(raw, new Date(), ctx ? ctx.counts : null) } : null;
   // The Map tab waits for its release unless it was turned on early (lib/features.mjs).
   const canMap = useFeature('brain-map');
-  const tabs = BRAIN_TABS.filter((t) => t.id !== 'map' || canMap);
+  // How it is read: only for a brain in another format, and behind its own switch.
+  const canRead = useFeature('brain-adaptation');
+  const tabs = BRAIN_TABS.filter((t) => (t.id !== 'map' || canMap) && (t.id !== 'reading' || (canRead && b && b.foreign)));
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
   useEffect(() => { document.title = `${b ? b.displayName : 'Brain'} · Cairn`; }, [b && b.displayName]);
 
@@ -377,6 +380,7 @@ export function BrainDetail({ id, tab, notes }) {
       </div>`) : null}
       ${current === 'map' ? (b.active || b.canRead || b.own ? html`<${BrainMap} key=${b.id} b=${b} />` : html`<div class="brain-ov-empty sunk"><p class="muted">${b.reachable ? 'This brain cannot be read here, so it cannot be mapped.' : 'This brain is not on this computer, so it cannot be mapped here.'}</p></div>`) : null}
       ${current === 'settings' ? html`<${Settings} b=${b} />` : null}
+      ${current === 'reading' ? html`<${BrainReading} key=${b.id} b=${b} />` : null}
       ${current === 'backup' ? html`<${Backup} b=${b} reload=${res.reload} />` : null}
       ${current === 'decisions' ? html`<${Decisions} b=${b} />` : null}
       ${current === 'health' ? html`<${Health} b=${b} />` : null}

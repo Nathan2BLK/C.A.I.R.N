@@ -6,10 +6,11 @@ description: Where Cairn reads usage and quota for each tool, which numbers are 
 Cairn reads what the tools already write on the laptop. It never calls a billing API and never converts one tool's unit into another's.
 
 ```mermaid
-%% alt: Copilot and Kiro session files are collected into the local usage ledger, which feeds usage reports, the audit cost check, the baseline cost goal and the hub Usage screen.
+%% alt: Copilot, Kiro and Claude Code session files are collected into the local usage ledger, which feeds usage reports, the audit cost check, the baseline cost goal and the hub Usage screen.
 flowchart TB
   CopilotFiles[Copilot session files] --> Collect[cairn usage collect]
   KiroFiles[Kiro session files] --> Collect
+  ClaudeFiles[Claude Code transcripts] --> Collect
   Collect --> Ledger[(~/.cairn/usage/ledger.jsonl)]
   Ledger --> Report[cairn usage report]
   Ledger --> Audit[audit: cost]
@@ -26,15 +27,18 @@ flowchart TB
 | Tool | Unit | Precision |
 |---|---|---|
 | GitHub Copilot (app, CLI, VS Code agent host) | `nano_aiu`, shown as AIU credits (1 AIU = `nano_aiu / 1e9`) | exact |
-| Kiro | Kiro credits | estimated |
+| Kiro (and Kiro Crew specialist runs) | Kiro credits | exact, read from Kiro's own records |
+| Claude Code | tokens (cache reads kept apart) | exact, read from its transcripts |
 
-Totals of different units are never added. Every number in the hub says its unit and whether it is exact or estimated.
+Totals of different units are never added. Every number in the hub says its unit.
 
 ## Commands
 
 ```powershell
 cairn usage collect --since 30d   # read session files into the ledger
 cairn usage report --by day       # or --by model, --by tool
+cairn usage agents                # which agent each session ran as
+cairn usage whatif                # Claude Code tokens priced with another model
 cairn usage probe snapshot        # record what each surface exposes, for the source map
 ```
 
@@ -42,11 +46,11 @@ The ledger holds one line per model call: tool, model, tokens, credits, session 
 
 ## Sources per surface
 
-Which file each surface writes, whether a quota is available locally and how fresh it is, is mapped in a draft that is being confirmed by test:
+Which file each surface writes, whether a quota is available locally and how fresh it is:
 
 - [Usage sources: capability map](/docs/reference/usage-sources/) (`docs/usage/SOURCES.md`)
 - [Usage test protocol](/docs/reference/usage-test-protocol/)
 
-:::caution[Draft]
-The source map comes from read-only discovery on one machine. Every row is to be confirmed by the test protocol before the hub relies on it.
+:::caution
+The map was confirmed by test on one machine, and tools change their files. Kiro Crew's log in particular is not a documented format.
 :::

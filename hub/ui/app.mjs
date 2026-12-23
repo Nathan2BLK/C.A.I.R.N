@@ -156,6 +156,7 @@ function useHubLink() {
       isLive: () => apiMode().mode === 'live',
       onAway: () => { away = toast({ tone: 'info', title: 'Cairn is not answering', body: 'It may be restarting after an update. This page reconnects by itself.', timeout: 0 }); },
       onBack: () => { if (away) dismiss(away); away = null; },
+      onLocked: () => { toast({ tone: 'warn', title: 'Cairn restarted', body: 'Open Cairn again from its app, or run cairn hub, to go on. What you see here stays until then.', timeout: 0 }); },
     });
   }, []);
 }

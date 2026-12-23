@@ -493,7 +493,7 @@ const SYNC = {
   changes: { label: 'Changes not saved', tone: 'warn', text: 'Notes changed on this computer are not on the remote yet.' },
   ahead: { label: 'Commits not pushed', tone: 'warn', text: 'Commits made here are not on the remote yet.' },
   behind: { label: 'Remote is ahead', tone: 'info', text: 'The remote has commits this computer does not have yet: pull them.' },
-  diverged: { label: 'Diverged', tone: 'error', text: 'This computer and the remote both have new commits: merge them in a terminal.' },
+  diverged: { label: 'Diverged', tone: 'warn', text: 'This computer and the remote both have new commits: pull or push, and Cairn merges them note by note.' },
   'no-upstream': { label: 'Never pushed', tone: 'warn', text: 'This branch was never pushed: the first push sends its whole history.' },
   'no-remote': { label: 'No backup', tone: 'neutral', text: 'This brain is a git repository without a remote: it lives on this computer only.' },
   'not-repo': { label: 'Not versioned', tone: 'neutral', text: 'This brain is a plain folder: no history and no backup.' },
@@ -549,7 +549,7 @@ export function syncModel(git, now = new Date()) {
     changes,
     more: state.truncated ? state.changeCount - changes.length : 0,
     unpushed: state.unpushed || [],
-    canPush: !!git.canPush && (git.changeCount > 0 || git.ahead > 0 || !git.upstream) && !git.behind,
+    canPush: !!git.canPush && (git.changeCount > 0 || git.ahead > 0 || !git.upstream),
     pushRefusal: git.pushRefusal || null,
     canPull: !!git.canPull && git.behind > 0 && !git.changeCount,
     canCheck: !!git.isRepo && !!git.remoteName,
@@ -709,10 +709,52 @@ export const BRAIN_TABS = [
   { id: 'notes', label: 'Notes', icon: 'note' },
   { id: 'map', label: 'Map', icon: 'route' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
+  { id: 'reading', label: 'How it is read', icon: 'eye' },
   { id: 'backup', label: 'Backup', icon: 'route' },
   { id: 'decisions', label: 'Decisions', icon: 'route' },
   { id: 'health', label: 'Health', icon: 'shield' },
 ];
+
+/** What Cairn looks for on each page of a brain in another format, in the words the screen uses. */
+export const READ_ROLES = { title: 'Title', summary: 'Summary', type: 'Type', tags: 'Tags', updated: 'Date' };
+const READ_LEVEL = {
+  good: { kind: 'ok', text: 'Cairn reads this brain well' },
+  partial: { kind: 'check', text: 'Cairn reads this brain in part' },
+  poor: { kind: 'problem', text: 'Cairn can read little of this brain' },
+};
+
+/** adaptationModel(env) -> the adaptation card of a brain in another format (GET /api/brain/adaptation). */
+export function adaptationModel(env) {
+  const d = (env && env.data) || {};
+  const pages = d.pages || { total: 0, measured: 0 };
+  const level = READ_LEVEL[d.level] || READ_LEVEL.partial;
+  const available = d.available || [];
+  const roles = Object.keys(READ_ROLES).map((role) => {
+    const from = (d.fields || {})[role] || null;
+    const yours = Boolean(from && from.by === 'you');
+    const names = available.map((f) => ({ value: f.name, label: `${f.name} (${plainCount(f.pages, 'page', 'pages')})` }));
+    // A field somebody chose stays in the list even when no page has it any more.
+    if (yours && !available.some((f) => f.name === from.field)) names.unshift({ value: from.field, label: `${from.field} (0 pages)` });
+    return {
+      role, label: READ_ROLES[role],
+      percent: pages.measured ? Math.round((((d.read || {})[role] || 0) / pages.measured) * 100) : 0,
+      value: yours ? from.field : '',
+      auto: from && !yours ? `Let Cairn choose: ${from.field}` : 'Let Cairn choose',
+      options: names,
+    };
+  });
+  return {
+    id: d.brain || null, level, inUse: d.inUse !== false,
+    format: d.formatName || 'plain Markdown', evidence: d.evidence || '',
+    pages: `${plainCount(pages.total, 'page', 'pages')}${pages.measured < pages.total ? `, ${pages.measured} measured` : ''}`,
+    empty: !pages.total, roles, limits: (d.limits || []).map((l) => l.text),
+  };
+}
+
+/** The choices that differ from what is kept: { role: field | null }, null giving the choice back to Cairn. */
+export function adaptationChanges(model, values) {
+  return Object.fromEntries(model.roles.filter((r) => (values[r.role] ?? r.value) !== r.value).map((r) => [r.role, values[r.role] || null]));
+}
 
 /** tileModel(b) -> one line of plain words per tile: role, size, and the one thing to look at. */
 export function tileModel(b) {
