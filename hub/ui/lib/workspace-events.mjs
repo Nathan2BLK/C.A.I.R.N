@@ -16,8 +16,10 @@
 //   message.delta    { id, agent, text }                assistant text being written (appended)
 //   message          { id, agent, text }                assistant text, final (replaces)
 //   thought.delta    { id, agent, text } / thought { id, agent, text }
-//   tool.call        { id, agent, name, kind, title, detail, locations, status }
-//   tool.update      { id, status, title, output, locations }
+//   tool.call        { id, agent, name, kind, title, detail, locations, status, command?, background? }
+//                    command: the whole command of a shell call (the title is cut); background: left running
+//   tool.update      { id, status, title, output, locations, exit? }
+//                    exit: the command's exit status, only when the tool says it; output keeps its start and its end
 //   agent.started    { id, parent, name, description }  a sub-agent (id = the tool call that started it)
 //   agent.ended      { id, ok }
 //   plan             { entries: [{ text, status }] }
@@ -29,22 +31,31 @@
 //   usage + step     { step, agent, model, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }
 //                    one model call while it streams (Claude Code). The same step id may come again with larger
 //                    numbers: it replaces, never adds, so live counters per agent stay exact.
+//                    contextPercent: the share of the context used, for a tool that gives only that (Kiro CLI)
+//                    cacheTtl (with step): seconds the provider keeps the conversation at a low price (Claude Code)
+//   context          { used, size, limit, exact, model, parts: [{ id, tokens, items: [{ name, tokens }], more }] }
+//                    what fills the context (context-model.mjs); limit: where the tool summarises by itself
+//   context.summary  { before, after, trigger }        the tool summarised the conversation to make room
 //   turn.ended       { turn, stop, durationMs, error, signedOut? } (signedOut: the tool refused for want of a sign-in)
 //   notice           { level: info | warn | error, text }
-//   session.ended    { code, signal, reason: done | stopped | failed | lost, signedOut? }
+//   session.ended    { code, signal, reason: done | stopped | failed | lost, signedOut?, asleep? }   asleep: stopped to free memory
 // Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
+
+import { contextSummary, emptyContext, foldSummary, foldTotal, foldTurn } from './context-model.mjs';
+
+import { proofSummary } from './proof.mjs';
 
 export const EVENT_TYPES = Object.freeze([
   'session.started', 'session.info', 'session.settings', 'session.options', 'session.linked', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
   'tool.call', 'tool.update', 'agent.started', 'agent.ended', 'plan', 'permission.request', 'permission.resolved',
-  'usage', 'turn.ended', 'notice', 'session.ended',
+  'usage', 'context', 'context.summary', 'turn.ended', 'notice', 'session.ended',
 ]);
 
 /** Tool call kinds (the ACP kinds plus agent, plan and mcp). */
 export const TOOL_KINDS = Object.freeze(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'agent', 'plan', 'mcp', 'other']);
 
 /** Session states, in the order the list shows them. */
-export const SESSION_STATES = Object.freeze(['needs-you', 'working', 'starting', 'ready', 'ended', 'failed', 'stopped']);
+export const SESSION_STATES = Object.freeze(['needs-you', 'working', 'starting', 'ready', 'asleep', 'ended', 'failed', 'stopped']);
 
 const MAX_TEXT = 200_000; // per timeline entry, so one runaway stream cannot eat the page
 
@@ -77,17 +88,19 @@ export function emptySession(meta = {}) {
     updatedAt: meta.startedAt ?? null,
     endedAt: null,
     endReason: null,
+    asleep: false,
     turn: 0,
     turnOpen: false,
     turnStartedAt: null,
     items: [],
     index: {},
-    agents: [{ id: 'main', parent: null, name: meta.agentName || 'Main agent', description: null, status: 'idle', start: meta.startedAt ?? null, end: null, calls: 0, kinds: {}, last: null, ok: null, tokens: null, steps: 0, model: null }],
+    agents: [{ id: 'main', parent: null, name: meta.agentName || 'Main agent', description: null, status: 'idle', start: meta.startedAt ?? null, end: null, calls: 0, kinds: {}, last: null, ok: null, tokens: null, steps: 0, model: null, context: null }],
     plan: [],
     pending: [],
     usage: { costUsd: null, inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, contextUsed: null, contextSize: null },
     live: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, steps: 0 },
     stepUsage: {},
+    context: emptyContext(),
     files: [],
     lastSeq: 0,
     unknown: 0,
@@ -146,9 +159,29 @@ function foldStep(state, event) {
   }
   if (!before) { agent.steps += 1; state.live.steps += 1; }
   if (event.model) agent.model = event.model;
+  // What one call sent and got back is what its context holds.
+  const sent = now.inputTokens + now.cacheReadTokens + now.cacheWriteTokens;
+  if (!sent) return;
+  const used = sent + now.outputTokens;
+  agent.context = used;
+  if (agent.id !== 'main') return;
+  state.context ??= emptyContext();
+  foldTotal(state.context, { used, model: event.model });
+  state.usage.contextUsed = used;
+  state.context.calledAt = event.at ?? state.context.calledAt;
+  if (Number.isFinite(event.cacheTtl)) state.context.cacheTtl = event.cacheTtl;
+}
+
+/** The conversation was summarised: say it where it happened, with what it freed. */
+function summarised(state, event, { before, after, trigger = 'auto' }) {
+  foldSummary(state.context, { after, items: state.items.length });
+  const k = (n) => (n < 1000 ? String(n) : `${Math.round(n / 1000)}k`);
+  const sizes = Number.isFinite(before) && Number.isFinite(after) ? `: ${k(before)} tokens became ${k(after)}` : '';
+  push(state, { id: `sum-${event.seq ?? state.items.length}`, kind: 'notice', level: 'info', at: event.at ?? null, turn: state.turn, text: `The tool summarised this conversation ${trigger === 'manual' ? 'when asked' : 'by itself to make room'}${sizes}. Details may be missing from its memory.` });
 }
 
 function deriveStatus(state) {
+  if (state.asleep && state.endReason === 'stopped') return 'asleep';
   if (state.endReason) return state.endReason === 'done' ? 'ended' : state.endReason === 'lost' ? 'ended' : state.endReason;
   if (state.pending.length) return 'needs-you';
   if (state.turnOpen) return 'working';
@@ -165,7 +198,8 @@ export function applyEvent(state, event) {
     if (event.seq <= state.lastSeq) return state;
     state.lastSeq = event.seq;
   }
-  if (event.at) state.updatedAt = event.at;
+  // Reading the context is Cairn's own question, not activity: it must not keep a session awake.
+  if (event.at && event.type !== 'context') state.updatedAt = event.at;
   switch (event.type) {
     case 'session.started':
       for (const key of ['tool', 'cwd', 'command', 'agentName', 'mode', 'model', 'toolSessionId']) if (event[key] != null) state[key] = event[key];
@@ -175,7 +209,7 @@ export function applyEvent(state, event) {
       if (!state.startedAt) state.startedAt = event.at ?? null;
       state.agents[0].start = state.agents[0].start ?? event.at ?? null;
       if (event.agentName) state.agents[0].name = event.agentName;
-      state.endReason = null; state.endedAt = null;
+      state.endReason = null; state.endedAt = null; state.asleep = false;
       if (event.resumed) push(state, { id: `resume-${event.seq}`, kind: 'notice', level: 'info', text: 'Session continued.', at: event.at });
       break;
     case 'session.info':
@@ -212,6 +246,7 @@ export function applyEvent(state, event) {
       if (event.from) {
         state.from = { id: event.from, tool: event.tool ?? null };
         state.brief = typeof event.brief === 'string' ? clip(event.brief) : null;
+        state.from.fresh = event.fresh === true;
         if (event.title && !state.title) state.title = String(event.title).split(/\r?\n/)[0].slice(0, 90);
       }
       break;
@@ -255,6 +290,8 @@ export function applyEvent(state, event) {
         detail: event.detail ?? item.detail ?? null,
         locations: Array.isArray(event.locations) ? event.locations : item.locations || [],
         status: event.status || item.status || 'pending',
+        command: typeof event.command === 'string' ? event.command : item.command ?? null,
+        background: event.background === true || item.background === true,
       });
       addFiles(state, item.toolKind === 'edit' || item.toolKind === 'delete' || item.toolKind === 'move' ? item.locations : []);
       if (!existing) {
@@ -270,6 +307,8 @@ export function applyEvent(state, event) {
       if (event.status) item.status = event.status;
       if (event.title) item.title = event.title;
       if (event.output != null) item.output = clip(event.output);
+      if (Number.isFinite(event.outputChars)) item.outputChars = event.outputChars;
+      if (Number.isInteger(event.exit)) item.exit = event.exit;
       if (Array.isArray(event.locations) && event.locations.length) item.locations = event.locations;
       if (['edit', 'delete', 'move'].includes(item.toolKind) && item.status === 'completed') addFiles(state, item.locations);
       item.endedAt = ['completed', 'failed'].includes(item.status) ? event.at : item.endedAt;
@@ -277,7 +316,7 @@ export function applyEvent(state, event) {
     }
     case 'agent.started': {
       if (!state.agents.some((agent) => agent.id === event.id)) {
-        state.agents.push({ id: event.id, parent: event.parent || 'main', name: event.name || 'Sub-agent', description: event.description || null, status: 'working', start: event.at ?? null, end: null, calls: 0, kinds: {}, last: event.description || null, ok: null, tokens: null, steps: 0, model: null });
+        state.agents.push({ id: event.id, parent: event.parent || 'main', name: event.name || 'Sub-agent', description: event.description || null, status: 'working', start: event.at ?? null, end: null, calls: 0, kinds: {}, last: event.description || null, ok: null, tokens: null, steps: 0, model: null, context: null });
       }
       const call = itemById(state, event.id);
       if (call) call.spawns = event.name || 'Sub-agent';
@@ -304,6 +343,25 @@ export function applyEvent(state, event) {
     case 'usage':
       if (event.step) { foldStep(state, event); break; }
       for (const key of Object.keys(state.usage)) if (Number.isFinite(event[key])) state.usage[key] = event[key];
+      if (Number.isFinite(event.contextUsed) || Number.isFinite(event.contextPercent)) {
+        state.context ??= emptyContext();
+        const fell = foldTotal(state.context, { used: event.contextUsed, size: event.contextSize, percent: event.contextPercent });
+        if (fell) summarised(state, event, fell);
+      }
+      break;
+    case 'context': {
+      state.context ??= emptyContext();
+      foldTotal(state.context, { ...event, exact: event.exact === true });
+      state.context.parts = Array.isArray(event.parts) ? event.parts : [];
+      state.context.partsAt = event.at ?? null;
+      if (Number.isFinite(event.used)) state.usage.contextUsed = event.used;
+      if (Number.isFinite(event.size)) state.usage.contextSize = event.size;
+      break;
+    }
+    case 'context.summary':
+      state.context ??= emptyContext();
+      summarised(state, event, event);
+      if (Number.isFinite(event.after)) state.usage.contextUsed = event.after;
       break;
     case 'turn.ended': {
       state.signedOut = Boolean(event.signedOut);
@@ -320,6 +378,7 @@ export function applyEvent(state, event) {
       if (stop !== 'end_turn' || event.error) {
         push(state, { id: `turn-end-${event.seq ?? state.items.length}`, kind: 'notice', level: event.error ? 'error' : 'info', text: event.error ? String(event.error) : stopLabel(stop), at: event.at, turn: state.turn });
       }
+      foldTurn(state.context ??= emptyContext(), { turn: state.turn, costUsd: state.usage.costUsd, items: state.items });
       state.lastTurnMs = Number.isFinite(event.durationMs) ? event.durationMs : state.lastTurnMs ?? null;
       break;
     }
@@ -330,6 +389,7 @@ export function applyEvent(state, event) {
     case 'session.ended':
       if (event.signedOut) state.signedOut = true;
       state.endReason = ['done', 'stopped', 'failed', 'lost'].includes(event.reason) ? event.reason : (event.code === 0 ? 'done' : 'failed');
+      state.asleep = Boolean(event.asleep);
       state.endedAt = event.at ?? null;
       state.turnOpen = false;
       for (const id of state.pending) {
@@ -417,9 +477,11 @@ export function sessionSummary(state) {
     id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, agentActive: state.agentActive ?? null, mode: state.mode, from: state.from ?? null, to: state.to ?? null,
     model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, scratch: Boolean(state.scratch), signedOut: Boolean(state.signedOut), place: state.place ?? null, source: state.source ?? null, trustUntil: state.trustUntil ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
     turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
-    files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
+    files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, context: contextSummary(state), pending: state.pending.length,
     question: pendingItem ? pendingItem.title : null,
     last: lastText ? lastText.replace(/\s+/g, ' ').trim().slice(-160) : null,
+    // What the last finished turn claims, set against the session: { turn, verdict, text } (lib/proof.mjs), or null.
+    proof: proofSummary(state),
     lastSeq: state.lastSeq,
   };
 }

@@ -26,8 +26,8 @@
     "outputTokens": null,
     "cacheReadTokens": null,
     "cacheWriteTokens": null,
-    "contextUsed": null,
-    "contextSize": null
+    "contextUsed": 24800,
+    "contextSize": 200000
    },
    "live": false,
    "pending": 0,
@@ -36,7 +36,53 @@
    "lastSeq": 10,
    "queued": 0,
    "canContinue": true,
-   "scratch": false
+   "scratch": false,
+   "context": {
+    "used": 24800,
+    "size": 200000,
+    "limit": null,
+    "percent": null,
+    "exact": true,
+    "model": null,
+    "turns": [
+     {
+      "turn": 1,
+      "used": 24800,
+      "percent": null,
+      "costUsd": null,
+      "summaries": 0
+     }
+    ],
+    "calledAt": null,
+    "cacheTtl": null,
+    "summaries": 0,
+    "since": 0,
+    "base": 23100,
+    "spent": null,
+    "parts": [
+     {
+      "id": "startup",
+      "tokens": 23100
+     },
+     {
+      "id": "yours",
+      "tokens": 15
+     },
+     {
+      "id": "answers",
+      "tokens": 39
+     },
+     {
+      "id": "outputs",
+      "tokens": 18
+     },
+     {
+      "id": "other",
+      "tokens": 1628
+     }
+    ],
+    "partsFrom": "cairn"
+   }
   },
   "state": {
    "id": "ws-mock-copilot",
@@ -153,8 +199,8 @@
     "outputTokens": null,
     "cacheReadTokens": null,
     "cacheWriteTokens": null,
-    "contextUsed": null,
-    "contextSize": null
+    "contextUsed": 24800,
+    "contextSize": 200000
    },
    "live": {
     "inputTokens": 0,
@@ -265,7 +311,32 @@
      ]
     }
    ],
-   "scratch": false
+   "scratch": false,
+   "context": {
+    "used": 24800,
+    "size": 200000,
+    "limit": null,
+    "percent": null,
+    "exact": true,
+    "model": null,
+    "parts": [],
+    "partsAt": null,
+    "turns": [
+     {
+      "turn": 1,
+      "used": 24800,
+      "percent": null,
+      "costUsd": null,
+      "summaries": 0
+     }
+    ],
+    "calledAt": null,
+    "cacheTtl": null,
+    "summaries": 0,
+    "since": 0,
+    "base": 23100,
+    "spent": null
+   }
   }
  },
  "notes": []

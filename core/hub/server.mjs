@@ -17,12 +17,16 @@ import { JobManager } from './jobs.mjs';
 import { MaintenanceScheduler } from './maintenance.mjs';
 import { TaskScheduler } from '../schedule/scheduler.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
+import { coordinatorAnswered } from '../workspace/tools.mjs';
 import { currentVersion } from '../version.mjs';
 import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
 import { readWhatsNew } from '../release/whats-new.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 import { featureStates } from '../features.mjs';
-import { githubView } from './github.mjs';
+import { guaranteesView } from '../guarantees/check.mjs';
+import { GithubSignIn } from '../github/signin.mjs';
+import { githubReposView, githubSignInView, githubView } from './github.mjs';
+import { portabilityReport } from '../portability/report.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchPage, launchUrl, sameLaunchKey } from './launch.mjs';
@@ -40,6 +44,8 @@ export const HUB_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 4777;
 export const PORT_ATTEMPTS = 6; // the port asked for and the next 5
 export const MAX_BODY = 64 * 1024;
+/** A Workspace message may be 100,000 characters (a pasted log), up to 6 bytes each once written as JSON. */
+export const MAX_WORKSPACE_BODY = 1024 * 1024;
 export const DEFAULT_UI_DIR = fileURLToPath(new URL('../../hub/ui/', import.meta.url));
 
 export const SECURITY_HEADERS = Object.freeze({
@@ -176,6 +182,7 @@ export function createHub({
   const workspace = createWorkspaceRoutes({ home, ...workspaceSeams });
   schedules = new TaskScheduler({ home, manager: () => workspace.manager, busy: () => jobs.list().some((job) => job.status === 'running'), ...(now ? { now } : {}), ...scheduleOptions });
   const context = { home, data, jobs, schedules, workspace, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen };
+  const githubSignIn = new GithubSignIn(brainRepos?.gh);
   const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
   let port = null;
 
@@ -203,7 +210,7 @@ export function createHub({
 
   // An oversized body is refused with 413; the rest is drained (up to 1 MB, then the socket is dropped)
   // so the client still reads the answer.
-  function readBody(req) {
+  function readBody(req, max = MAX_BODY) {
     return new Promise((resolvePromise, reject) => {
       const tooLarge = () => {
         let drained = 0;
@@ -213,10 +220,10 @@ export function createHub({
           if (drained > 1024 * 1024) req.destroy();
         });
         req.resume();
-        reject(new HubError(413, 'body_too_large', `JSON body is limited to ${MAX_BODY} bytes`, {}, { close: true }));
+        reject(new HubError(413, 'body_too_large', `JSON body is limited to ${max} bytes`, {}, { close: true }));
       };
       const declared = Number(req.headers['content-length']);
-      if (Number.isFinite(declared) && declared > MAX_BODY) {
+      if (Number.isFinite(declared) && declared > max) {
         tooLarge();
         return;
       }
@@ -226,7 +233,7 @@ export function createHub({
       req.on('data', (chunk) => {
         if (refused) return;
         size += chunk.length;
-        if (size > MAX_BODY) {
+        if (size > max) {
           refused = true;
           tooLarge();
           return;
@@ -252,7 +259,12 @@ export function createHub({
   const read = (resource, action) => async ({ params, match, res }) => envelope(res, resource, await action(params, match));
   const days = (params, fallback, max, min = 1) => intParam(params.get('days'), 'days', { min, max, fallback });
   const limit = (params, fallback) => intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback });
-  const workspaceRoute = ({ path, method, params, req, res }) => workspace.handle({ path, method, params, req, res, readBody, envelope });
+  // Cairn starts gh's sign-in with its own fixed command: the request says only start or cancel.
+  const signInVerb = (verb) => async ({ req, res }) => {
+    if (Object.keys(await readBody(req) ?? {}).length) throw new HubError(400, 'bad_request', 'The GitHub sign-in takes no argument.');
+    return envelope(res, 'github/signin', githubSignInView(githubSignIn, verb));
+  };
+  const workspaceRoute = ({ path, method, params, req, res }) => workspace.handle({ path, method, params, req, res, readBody: (from) => readBody(from, MAX_WORKSPACE_BODY), envelope });
 
   // Every API route and who may call it. A request that matches no row is 404 (405 when only the method
   // differs); the guard decision lives here, so a route cannot ship without one (test/hub-guard.test.mjs).
@@ -260,7 +272,10 @@ export function createHub({
   //   auth 'token': needs X-Cairn-Token. Every write is 'token'; so are reads that return what people wrote:
   //   session traces and messages, note text and search excerpts (workspace below too).
   const routes = [
-    { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', () => data.overview()) },
+    { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', async () => {
+      const overview = await data.overview();
+      return { ...overview, data: { ...overview.data, coordinatorAnswered: coordinatorAnswered(workspace.manager.list()) } };
+    }) },
     { method: 'GET', path: '/api/brief', auth: 'open', handle: read('brief', () => data.brief()) },
     { method: 'GET', path: '/api/usage', auth: 'open', handle: read('usage', (params) => data.usage(days(params, 7, 90, 7))) },
     { method: 'GET', path: '/api/usage/session-titles', auth: 'token', handle: read('usage/session-titles', (params) => data.usageSessionTitles(days(params, 7, 90, 7))) },
@@ -272,20 +287,29 @@ export function createHub({
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
     // A pack's part as written (an agent's contract, a skill's text): content, so it needs the token.
     { method: 'GET', path: '/api/packs/item', auth: 'token', handle: read('packs/item', (params) => data.packItem({ pack: params.get('pack') ?? '', kind: params.get('kind') ?? '', name: params.get('name') ?? '' })) },
+    // What the team keeps in each AI tool, from the saved checks. It names folders of this computer, so it needs
+    // the token. No route starts a check: it runs the real tools, so the person types it (cairn portability check).
+    { method: 'GET', path: '/api/portability', auth: 'token', handle: read('portability', () => ({ notes: [], data: portabilityReport({ home }) })) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
     { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
     // The feature switches (core/features.mjs): what this version shows, what waits for a later one.
+    { method: 'GET', path: '/api/guarantees', auth: 'token', handle: read('guarantees', () => guaranteesView({ home, vault })) },
     { method: 'GET', path: '/api/features', auth: 'open', handle: read('features', () => ({ notes: [], data: { features: featureStates({ home }) } })) },
     { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },
     { method: 'GET', path: '/api/agents/work/session', auth: 'token', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
     { method: 'GET', path: '/api/agents/work/messages', auth: 'token', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
     // The GitHub account the GitHub CLI is signed in to (read by `gh api user`; no token passes through Cairn).
     { method: 'GET', path: '/api/github', auth: 'token', handle: read('github', () => githubView({ seams: brainRepos?.gh })) },
+    { method: 'GET', path: '/api/github/repos', auth: 'token', handle: read('github/repos', () => githubReposView({ seams: brainRepos?.gh })) },
+    { method: 'GET', path: '/api/github/signin', auth: 'token', handle: read('github/signin', () => githubSignInView(githubSignIn)) },
+    { method: 'POST', path: '/api/github/signin', auth: 'token', handle: signInVerb('start') },
+    { method: 'POST', path: '/api/github/signin/cancel', auth: 'token', handle: signInVerb('cancel') },
     { method: 'GET', path: '/api/brain/context', auth: 'open', handle: read('brain/context', () => data.brainContext()) },
     { method: 'GET', path: '/api/brain/search', auth: 'token', handle: read('brain/search', (params) => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 10), brain: params.get('brain') ?? '' })) },
     { method: 'GET', path: '/api/brain/search/all', auth: 'token', handle: read('brain/search/all', (params) => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 20) })) },
     { method: 'GET', path: '/api/brain/note', auth: 'token', handle: read('brain/note', (params) => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' })) },
     { method: 'GET', path: '/api/brain/health', auth: 'open', handle: read('brain/health', () => data.brainHealth()) },
+    { method: 'GET', path: '/api/brain/tend', auth: 'token', handle: read('brain/tend', () => data.brainTend()) },
     { method: 'GET', path: '/api/brain/brains', auth: 'open', handle: read('brain/brains', () => data.brains()) },
     { method: 'GET', path: '/api/brain/templates', auth: 'open', handle: read('brain/templates', () => data.brainTemplates()) },
     { method: 'GET', path: '/api/brain/timeline', auth: 'open', handle: read('brain/timeline', () => data.brainTimeline()) },
@@ -296,6 +320,8 @@ export function createHub({
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
     // Scheduled tasks hold what the person wrote and what the runs answered: the read needs the token.
     { method: 'GET', path: '/api/schedules', auth: 'token', handle: read('schedules', () => { const { notes, ...view } = schedules.view(); return { notes, data: view }; }) },
+    // Words the person typed to their tools, waiting for a yes: the read needs the token.
+    { method: 'GET', path: '/api/learning', auth: 'token', handle: read('learning', () => data.learning()) },
     // The diagnostic journal: on or off, size, and the problems it recorded (codes and counts only).
     { method: 'GET', path: '/api/diagnostics', auth: 'open', handle: read('diagnostics', () => ({ notes: [], data: { path: logsDir(home), ...logStatus(home), summary: summarizeJournal(home) } })) },
     { method: 'GET', path: '/api/jobs', auth: 'open', handle: read('jobs', () => ({ notes: [], data: { jobs: jobs.list() } })) },
@@ -482,6 +508,7 @@ export function createHub({
   async function close() {
     schedules.stop();
     workspace.stopAll();
+    githubSignIn.stop();
     maintenance.stop();
     jobs.stop();
     await new Promise((resolvePromise) => {

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { pluginDirectory } from '../../adapters/claude-code/index.mjs';
 import { CLAUDE_CODE, claudeCodeModel, scopedAgent } from '../../adapters/claude-code/tools.mjs';
+import { COPILOT_HOOKS } from '../../adapters/copilot/index.mjs';
 import { CODEX_HOOKS, CODEX_PROFILE, codexAgentName, codexHome } from '../../adapters/codex/index.mjs';
 import { readOwnToml } from '../../adapters/codex/toml.mjs';
 import { KIRO_HOOK_LINES, kiroAgentName } from '../../adapters/kiro/index.mjs';
@@ -307,9 +308,9 @@ function hooksRow(tool, user, plugin) {
       expected = CODEX_HOOKS.length;
     } else if (tool === 'copilot') {
       file = join(user, '.copilot', 'hooks', 'cairn.json');
-      if (!existsSync(file)) return { check: 'hooks', status: 'warn', message: `${file} is missing: a Copilot session starts without the summary of the brain.`, fix: REINSTALL };
-      hooks = (readJsonFile(file)?.hooks?.sessionStart ?? []).map((hook) => ({ label: 'sessionStart', command: hook?.bash ?? String(hook?.powershell ?? '').replace(/^& /, '').replaceAll("'", '"') }));
-      expected = 1;
+      if (!existsSync(file)) return { check: 'hooks', status: 'warn', message: `${file} is missing: a Copilot session starts without the summary of the brain, and an edited note is not checked.`, fix: REINSTALL };
+      hooks = Object.entries(readJsonFile(file)?.hooks ?? {}).flatMap(([event, list]) => (Array.isArray(list) ? list : []).map((hook) => ({ label: event, command: hook?.bash ?? String(hook?.powershell ?? '').replace(/^& /, '').replaceAll("'", '"') })));
+      expected = COPILOT_HOOKS.length;
     } else {
       return null;
     }

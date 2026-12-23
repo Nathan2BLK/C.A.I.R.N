@@ -12,8 +12,10 @@ import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
 import { createCallNotes, onlyOpensPages } from '../pages.mjs';
+import { kiroContextPercent } from '../../../hub/ui/lib/context-model.mjs';
+import { clipOutput, exitOf, OUTPUT_CAP } from '../clip-output.mjs';
 
-const OUTPUT_CAP = 4000;
+const COMMAND_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
 const STATUS = { pending: 'pending', in_progress: 'in_progress', completed: 'completed', failed: 'failed' };
 
@@ -144,6 +146,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   let child = null;
   let ended = false;
   let stopping = false;
+  let sleeping = false;
   let nextId = 1;
   const waiting = new Map(); // request id -> { resolve, reject, timer, method }
   const permissions = new Map(); // our request id -> { rpcId, options }
@@ -232,8 +235,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       if (agent) callAgents.set(id, agent);
       if (update.rawInput?.command) { if (callCommands.size > 500) callCommands.clear(); callCommands.set(id, fullInput(update.rawInput)); }
       const helper = typeof update.rawInput?.agent_type === 'string' && update.rawInput.agent_type ? update.rawInput : null;
+      // The whole command: read by the proof of what the agent says (hub/ui/lib/proof.mjs), never by an approval.
+      const ran = update.rawInput?.command ? fullInput(update.rawInput) : null;
       emit({ type: 'tool.call', id, agent, name: update.title ?? null, kind: helper ? 'agent' : kind ?? 'other', title: update.title || 'Tool call', detail: inputSummary(update.rawInput),
-        locations: pathsOf(update.locations), status: STATUS[update.status] ?? 'pending' });
+        ...(typeof ran === 'string' && ran ? { command: ran.slice(0, COMMAND_CAP) } : {}), locations: pathsOf(update.locations), status: STATUS[update.status] ?? 'pending' });
       if (helper) {
         openAgents.set(id, { name: helper.agent_type, key: null });
         emit({ type: 'agent.started', id, parent: agent || 'main', name: helper.agent_type.slice(0, 80), description: typeof helper.description === 'string' ? helper.description.slice(0, 200) : null });
@@ -241,8 +246,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       if (opening) return;
     }
     const output = textOf(update.content) || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
+    // `exit`: how the command ended, only when the tool says it (many mark a call completed whatever its exit status).
+    const exit = exitOf(update.rawOutput);
     emit({ type: 'tool.update', id, status: STATUS[update.status] ?? undefined, title: update.title ?? undefined,
-      output: output ? output.slice(0, OUTPUT_CAP) : undefined, locations: pathsOf(update.locations) });
+      output: output ? clipOutput(output) : undefined, ...(exit === null ? {} : { exit }), outputChars: output.length > OUTPUT_CAP ? output.length : undefined, locations: pathsOf(update.locations) });
     if (openAgents.has(id) && (update.status === 'completed' || update.status === 'failed')) {
       openAgents.delete(id);
       emit({ type: 'agent.ended', id, ok: update.status === 'completed' });
@@ -265,9 +272,12 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'current_mode_update':
         emit({ type: 'notice', level: 'info', text: `Mode: ${update.currentModeId}` });
         break;
-      case 'session_info_update':
+      case 'session_info_update': {
+        const percent = kiroContextPercent({ update });
+        if (percent !== null) emit({ type: 'usage', contextPercent: percent });
         if (typeof update.title === 'string' && update.title.trim()) emit({ type: 'session.info', toolTitle: update.title.trim().slice(0, 200) });
         break;
+      }
       case 'config_option_update':
         if (Array.isArray(update.configOptions)) setOptions(mapConfigOptions(update.configOptions));
         break;
@@ -337,6 +347,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     if (msg.method && msg.id !== undefined && msg.id !== null) return onRequest(msg);
     if (msg.method) {
       if (msg.method === 'session/update') onUpdate(msg.params?.update);
+      else {
+        const percent = loading ? null : kiroContextPercent(msg);
+        if (percent !== null) emit({ type: 'usage', contextPercent: percent });
+      }
       return;
     }
     const pending = waiting.get(msg.id);
@@ -470,6 +484,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     args,
     command,
     get sessionId() { return sessionId; },
+    get pid() { return child?.pid ?? null; },
     get alive() { return Boolean(child) && !ended; },
     get busy() { return busy; },
     get queued() { return queue.length; },
@@ -487,7 +502,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         closeStream();
         cancelPermissions();
         const reason = stopping ? 'stopped' : code === 0 ? 'done' : 'failed';
-        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null, ...(out ? { signedOut: true } : {}) });
+        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null, ...(out ? { signedOut: true } : {}), ...(stopping && sleeping ? { asleep: true } : {}) });
       };
       child.on('error', (error) => finish(null, null, `${tool.name} could not start: ${error.code ?? error.message}`));
       child.on('close', (code, signal) => finish(code, signal));
@@ -534,9 +549,11 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       cancelPermissions('you');
       if (sessionId) notify('session/cancel', { sessionId });
     },
-    stop() {
+    /** `asleep`: stopped to free memory; the next message opens it again. */
+    stop({ asleep = false } = {}) {
       if (!child || ended) return;
       stopping = true;
+      sleeping = asleep;
       cancelPermissions('you');
       try { child.stdin.end(); } catch { /* closed */ }
       const timer = setTimeout(() => stopTree(child), 2000);

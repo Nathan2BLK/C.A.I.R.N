@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nowModel, rightsModel, modelsModel, ownSignals } from '../hub/ui/lib/model-control.mjs';
+import { nowModel, rightsModel, modelsModel, ownSignals, haltTargets, signalAlerts, goKeys } from '../hub/ui/lib/model-control.mjs';
 import { ROUTES } from '../hub/ui/lib/router.mjs';
 
 const ui = fileURLToPath(new URL('../hub/ui/', import.meta.url));
@@ -95,12 +95,69 @@ test('control: a panel signal is cleaned before it is shown', () => {
   assert.equal(cleanSignal({ tone: 'error', text: 'x', href: '#/usage' }, 'cost').href, '#/usage');
 });
 
-test('control: the screen is second on the rail, starts with a PageHeader and changes nothing by itself', () => {
+test('control: the screen is second on the rail, starts with a PageHeader and changes nothing without a preview', () => {
   const main = ROUTES.filter((r) => r.group === null).map((r) => r.name);
   assert.deepEqual(main.slice(0, 2), ['home', 'control']);
   assert.equal(ROUTES.find((r) => r.name === 'control').key, 'k');
   const screen = read('screens/control.mjs');
   assert.match(screen, /<\$\{PageHeader\} title="Control"/);
-  assert.doesNotMatch(screen + read('components/control-panel.mjs') + read('lib/model-control.mjs'), /\baction\(|confirmAction|runAction|putSettings/, 'Control shows and links; each setting is changed where it lives, with its preview');
+  const all = screen + read('components/control-panel.mjs') + read('components/control-live.mjs') + read('lib/model-control.mjs');
+  assert.doesNotMatch(all, /\baction\(|runAction|putSettings|updateSettings/, 'what Control changes goes through the preview dialog');
+  assert.deepEqual([...all.matchAll(/confirmAction\(\{ action: '([a-z-]+)'/g)].map((m) => m[1]), ['team-model'], 'one lever: the levels of every agent, previewed');
+  // Besides the preview dialog, Control only answers a question (the shared Questions block) and ends turns.
+  assert.deepEqual([...all.matchAll(/workspaceRequest\((['`][^'`]*['`])/g)].map((m) => m[1]).sort(), ["'/api/workspace'", '`/api/workspace/sessions/${encodeURIComponent(s.id)}/interrupt`']);
+  assert.match(screen, /<\$\{HoldButton\}[^>]*onConfirm=\$\{\(\) => haltAll\(/s, 'stopping every turn takes a press and hold');
   assert.doesNotMatch(read('styles/screens/control.css'), /^\s*\.(?!ctl-)[a-z]/m, 'control.css only styles ctl- classes');
+});
+
+test('control: stopping everything reaches the sessions in a turn, and only those', () => {
+  const ws = { sessions: [session({ id: 'a' }), session({ id: 'b', status: 'needs-you' }), session({ id: 'c', status: 'starting' }), session({ id: 'd', status: 'ready' }), session({ id: 'e', status: 'ended' }), session({ id: 'f', live: false })] };
+  assert.deepEqual(haltTargets(ws).map((s) => s.id), ['a', 'b', 'c']);
+  assert.deepEqual(haltTargets(null), []);
+});
+
+test('control: Models offers the ready-made choices of levels, by their short name', () => {
+  const m = modelsModel(mock('agents'));
+  assert.deepEqual(m.presets.map((p) => [p.id, p.label]), [['balanced', 'Balanced'], ['economy', 'Economy'], ['max-quality', 'Max quality'], ['example-org:careful-review', 'Careful review']]);
+  assert.equal(m.presets[1].hint, 'Lighter tiers, only coordination stays standard');
+  assert.equal(m.preset, null);
+  assert.deepEqual(modelsModel(null).presets, []);
+});
+
+test('home: what Control knows becomes a line of Needs you, without doubling what Home already says', () => {
+  const alerts = signalAlerts([
+    { from: 'now', tone: 'attention', text: '2 sessions wait for your answer', href: '#/workspace' },
+    { from: 'improve', tone: 'attention', text: '3 improvements wait for your review', href: '#/improvements' },
+    { from: 'spend', tone: 'warn', text: 'Kiro is on the way to 80% of its limit', href: '#/usage' },
+    { from: 'cost', tone: 'error', text: 'One session filled its context', href: '#/control/cost' },
+  ]);
+  assert.deepEqual(alerts.map((a) => [a.id, a.level, a.title, a.action.href, a.action.label, a.action.hero || null]), [
+    ['signal-now', 'attention', '2 sessions wait for your answer', '#/control', 'Answer', 'Answer 2 sessions'],
+    ['signal-cost', 'error', 'One session filled its context', '#/control/cost', 'Open', null],
+  ]);
+  const home = read('screens/home.mjs');
+  assert.match(home, /m\.alerts = \[\.\.\.signalAlerts\(signals\), \.\.\.m\.alerts\]/);
+  assert.match(home, /useControlSignals\(useSessionsGlance\(\)\)/, 'Home glances at the sessions, it does not follow them like the Workspace');
+  assert.match(read('components/control-live.mjs'), /useSessionsGlance\(every = 15000\)/);
+});
+
+test('keys: after g, the hint lists every screen that shows, and the wait ends by itself', () => {
+  const keys = goKeys(ROUTES, (r) => r.name !== 'packs');
+  assert.ok(keys.some((k) => k.key === 'k' && k.label === 'Control'));
+  assert.ok(!keys.some((k) => k.key === 'p'), 'a screen that does not show has no key');
+  assert.equal(keys.find((k) => k.key === 'w').label, 'Sessions', 'the same short name as on the rail');
+  const app = read('app.mjs');
+  assert.match(app, /ui\.set\(\{ goKeys: true \}\)/);
+  assert.match(app, /hintTimer\.current = setTimeout\(endGo, GO_MS\)/);
+  assert.match(app, /addEventListener\('pointerdown', endGo\)/, 'a click ends the wait: the hint never stays over what comes next');
+  assert.match(read('components/go-hint.mjs'), /role="status"/);
+});
+
+test('control: a request is answered with the session\'s own card, never one rebuilt here', () => {
+  const screen = read('screens/control.mjs');
+  assert.match(screen, /import \{ Questions \} from '\.\.\/components\/ws-overview\.mjs'/);
+  assert.doesNotMatch(screen, /AskCard|allow_once|allow_session|'answer'|\.options\b/, 'the command, the risk, the asker and the answers offered all come from the request');
+  const overview = read('components/ws-overview.mjs');
+  assert.match(overview, /sessionName\(session\)/, 'each request names its session');
+  assert.match(overview, /ask\.long \?/, 'a request too long for the list is read and answered in its session');
 });

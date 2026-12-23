@@ -97,7 +97,7 @@ In your tools, Cairn writes beneath `~/.claude`, `~/.copilot` and `~/.kiro` (VS 
 | Host | Check |
 |---|---|
 | Claude Code | Start a new session with `claude --agent cairn:coordinator`; `/mcp` should list `plugin:cairn:cairn`. See [Claude Code](/docs/use/tools/claude-code/). |
-| Codex | Start a new session with `codex --profile cairn`, then trust the Cairn hook once with `/hooks`. See [Codex](/docs/use/tools/codex/). |
+| Codex | Start a new session with `codex --profile cairn`, then trust the Cairn hooks once with `/hooks`. See [Codex](/docs/use/tools/codex/). |
 | Copilot | Start a new session and ask it to search the brain. `/mcp` should list Cairn. |
 | VS Code | Reload the window, open Copilot Chat in Agent mode, select a Cairn agent, and confirm the `cairn` tools are available. |
 | Kiro | Open the MCP view and confirm `cairn` is connected, then ask Kiro to show the brain context. |

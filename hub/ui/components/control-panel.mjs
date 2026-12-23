@@ -26,12 +26,13 @@ export function ReadoutRow({ label, children }) {
 }
 
 /**
- * <ControlTile id title lede? icon? href? open?>body</ControlTile> One tile of Control: what it is about, the
- * body, and one way further (`href`, named by `open`: "Open Usage").
+ * <ControlTile id title lede? icon? href? open? foot?>body</ControlTile> One tile of Control: what it is about, the
+ * body, one way further (`href`, named by `open`: "Open Usage") and, in `foot`, what can be done from here.
+ * `order`: its place on the page, so the tiles are set down one after the other.
  */
-export function ControlTile({ id, title, lede, icon, href, open, children }) {
+export function ControlTile({ id, title, lede, icon, href, open, foot, order = 0, children }) {
   const headId = `ctl-${id}-title`;
-  return html`<section class="card ctl-tile" aria-labelledby=${headId} data-tile=${id}>
+  return html`<section class="card ctl-tile settle-in" data-k=${String(Math.min(order, 7))} aria-labelledby=${headId} data-tile=${id}>
     <header class="card-head ctl-tile-head">
       <h2 class="card-title" id=${headId}>${icon ? html`<span class="ctl-tile-icon" aria-hidden="true"><${Icon} name=${icon} size=${16} /></span>` : null}${title}</h2>
       ${href ? html`<a class="card-link ctl-tile-open" href=${href} aria-label=${open || `Open ${title}`}>${open || 'Open'}<${Icon} name="arrowRight" size=${14} /></a>` : null}
@@ -40,6 +41,7 @@ export function ControlTile({ id, title, lede, icon, href, open, children }) {
       ${lede ? html`<p class="ctl-tile-lede">${lede}</p>` : null}
       <${Boundary} what=${title.toLowerCase()} compact resetKey=${id}>${children}</${Boundary}>
     </div>
+    ${foot ? html`<footer class="card-foot ctl-tile-foot">${foot}</footer>` : null}
   </section>`;
 }
 

@@ -1,1 +1,28 @@
-/* Styles of the Control panel "portability" (panels/portability.mjs). Prefix every class with cp-portability-. */
+/* Control › Portability (panels/portability.mjs): one table for all tools, then what is not applied in each. */
+.cp-portability { display: flex; flex-direction: column; gap: var(--p-space-5); max-width: 104ch; }
+.cp-portability h2 { margin: 0 0 var(--p-space-3); font-size: var(--p-text-md, 1rem); font-weight: 600; }
+.cp-portability-scroll { overflow-x: auto; }
+.cp-portability-table { width: 100%; border-collapse: collapse; font-size: var(--p-text-sm); }
+.cp-portability-table th, .cp-portability-table td { padding: 8px var(--p-space-4) 8px 0; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.cp-portability-table thead th { color: var(--text-2); font-size: var(--p-text-xs); font-weight: 500; white-space: nowrap; }
+.cp-portability-table tbody th { min-width: 22ch; font-weight: 500; }
+.cp-portability-cell.is-missing .badge { color: var(--text-3); border-color: transparent; background: transparent; }
+.cp-portability-from { display: block; margin-top: 2px; color: var(--text-3); font-weight: 400; }
+.cp-portability code { font-family: var(--font-code); font-size: var(--p-text-xs); }
+.cp-portability-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--p-space-2) var(--p-space-5); margin: 0; font-size: var(--p-text-sm); }
+.cp-portability-legend dt { font-weight: 600; }
+.cp-portability-legend dd { margin: 0; color: var(--text-2); }
+.cp-portability-tools { display: flex; flex-direction: column; gap: var(--p-space-3); margin: 0; padding: 0; list-style: none; }
+.cp-portability-tool { display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-4); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); }
+.cp-portability-tool.is-broken { border-color: var(--error); }
+.cp-portability-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--p-space-2) var(--p-space-3); }
+.cp-portability-head h3 { margin: 0; font-size: var(--p-text-md, 1rem); font-weight: 600; }
+.cp-portability-check, .cp-portability-warning, .cp-portability-start, .cp-portability-line { margin: 0; color: var(--text-2); font-size: var(--p-text-sm); overflow-wrap: anywhere; }
+.cp-portability-start > span { color: var(--text-3); }
+.cp-portability-gaps { display: flex; flex-direction: column; gap: var(--p-space-2); margin: 0; font-size: var(--p-text-sm); }
+.cp-portability-gaps dt { font-weight: 500; }
+.cp-portability-gaps dd { margin: 0 0 0 4.5rem; max-width: 72ch; color: var(--text-2); overflow-wrap: anywhere; }
+.cp-portability-gap-word { display: inline-block; width: 4.5rem; color: var(--text-3); font-weight: 400; }
+.cp-portability-tool.is-broken .cp-portability-gaps > div:first-child .cp-portability-gap-word { color: var(--error); }
+.cp-portability-run p { margin: 0 0 var(--p-space-3); max-width: 72ch; color: var(--text-2); font-size: var(--p-text-sm); }
+@media (max-width: 700px) { .cp-portability-gaps dd { margin-left: 0; } }

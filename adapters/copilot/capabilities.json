@@ -163,7 +163,8 @@
     "rendered": true,
     "location": "~/.copilot/hooks/*.json ({ \"version\": 1, \"hooks\": { \"sessionStart\": [...] } })",
     "note": "Cairn writes ~/.copilot/hooks/cairn.json: sessionStart runs `cairn hook session-start --harness copilot`, whose additionalContext reached the model on Copilot CLI 1.0.129 (2026-12-23)",
-    "events": ["sessionStart"],
+    "events": ["sessionStart", "postToolUse"],
+    "postToolUse": "Follows create, edit and apply_patch (matcher over toolName). Reads toolArgs.path and its text; additionalContext is added to the result of the edit and reached the model on Copilot CLI 1.0.129 (2026-12-23)",
     "confidence": "high"
   }
 }

@@ -13,6 +13,7 @@ import { Icon } from './icons.mjs';
 import { Chip, Choices, ModelChip, OtherOptionChips } from './ws-controls.mjs';
 import { LevelChoices } from './ws-autonomy.mjs';
 import { PlaceChip } from './ws-copy.mjs';
+import { canCompare, COMPARE_LEVELS, compareLevel, ComparePlaceChip, compareWords, runsToSend, RunsEditor, useCompareDraft } from './ws-compare-draft.mjs';
 import { placeWord } from '../lib/model-workspace.mjs';
 
 /** The choices to send for a tool: only options the tool offers, with a value it offers, that differ from its default. */
@@ -36,8 +37,8 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   const firstTool = tools.find((t) => t.id === seed.tool) || tools.find((t) => t.id === last.tool) || tools[0];
   const [toolId, setToolId] = useState(firstTool?.id);
   const tool = tools.find((t) => t.id === toolId) || firstTool;
-  const [compare, setCompare] = useState(Boolean(seed.compare) && tools.length > 1 && fixed.compare !== false);
-  const [picked, setPicked] = useState(() => tools.slice(0, 4).map((t) => t.id));
+  const [compare, setCompare] = useState(Boolean(seed.compare) && canCompare(tools) && fixed.compare !== false);
+  const comparing = useCompareDraft(tools, firstTool?.id);
   // No folder unless the caller asks for one: a chat starts at once.
   const [cwd, setCwd] = useState(seed.cwd || '');
   // In the folder itself unless the person picks a separate copy; a copy only makes sense with a folder.
@@ -55,44 +56,47 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   const [starting, setStarting] = useState(false);
   const [startErr, setStartErr] = useState(null);
 
-  const chosen = compare ? tools.filter((t) => picked.includes(t.id)) : [tool].filter(Boolean);
+  const chosen = compare ? tools.filter((t) => comparing.runs.some((run) => run.tool === t.id)) : [tool].filter(Boolean);
   const agent = !compare && useCairn && tool?.defaultAgent ? tool.defaultAgent : null;
-  const agents = Object.fromEntries(chosen.filter((t) => useCairn && t.defaultAgent).map((t) => [t.id, t.defaultAgent]));
   const options = compare ? {} : choicesFor(tool, values[tool?.id]);
   const folder = cwd.trim();
   const place = folder && !compare && placeChoice === 'copy' ? 'copy' : 'folder';
+  // Without a folder there is nothing to copy: the tools answer and plan.
+  const plansOnly = compare && (!folder || comparing.planOnly);
+  const sent = compare ? runsToSend(comparing.runs, tools, useCairn) : [];
+  const route = compare ? '/api/workspace/comparisons' : '/api/workspace/sessions';
   const body = compare
-    ? { tools: chosen.map((t) => t.id), cwd: folder || null, level: 'plan', agents }
+    ? { runs: sent.map(({ name, ...run }) => run), cwd: folder || null, level: plansOnly ? 'plan' : compareLevel(level) }
     : { tool: tool?.id, cwd: folder || null, level, agent, options, ...(place === 'copy' ? { place } : {}), ...(level === 'full' ? { confirm: true } : {}) };
   const key = JSON.stringify(body);
 
   // Check the command whenever a setting changes (not on every key of the message): debounced, local, cheap.
   useEffect(() => {
-    if (!tool || (compare && chosen.length < 2)) { setCheck({ status: 'idle', data: null, error: null }); return undefined; }
+    if (!tool || (compare && comparing.runs.length < 2)) { setCheck({ status: 'idle', data: null, error: null }); return undefined; }
     let alive = true;
     setCheck((c) => ({ ...c, status: 'checking' }));
     const timer = setTimeout(async () => {
       try {
-        const env = await workspaceRequest('/api/workspace/sessions', { ...body, preview: true });
+        const env = await workspaceRequest(route, { ...body, preview: true });
         if (alive) setCheck({ status: 'ok', data: env.data, error: null });
       } catch (e) {
-        if (alive) setCheck({ status: 'error', data: null, error: e.message });
+        if (alive) setCheck({ status: 'error', data: null, error: e.message, code: e.code ?? null });
       }
     }, 400);
     return () => { alive = false; clearTimeout(timer); };
   }, [key]);
 
   const missing = !tool ? 'No AI tool was found on this computer.'
-    : compare && chosen.length < 2 ? 'Pick at least two tools to compare.'
+    : compare && comparing.runs.length < 2 ? 'Add a second tool or model to compare.'
       : check.status === 'error' ? check.error : null;
   const can = Boolean(text.trim()) && !missing && !starting;
   const start = async () => {
     if (!can) return false;
     setStarting(true); setStartErr(null);
     try {
-      const env = await workspaceRequest('/api/workspace/sessions', { ...body, text: wrap(text.trim()) });
+      const env = await workspaceRequest(route, { ...body, text: wrap(text.trim()) });
       updateWorkspacePrefs((p) => rememberStart(p, { tool: compare ? chosen[0].id : tool.id, level: compare || level === 'full' ? null : level, cwd: folder || null, options: compare ? null : { ...(values[tool.id] || {}) } }));
-      onStarted && onStarted(env.data.session ?? env.data.sessions?.[0]);
+      onStarted && onStarted(env.data.session ?? env.data.comparison);
       return true;
     } catch (e) {
       setStartErr(e.message); setStarting(false);
@@ -104,11 +108,11 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   const warnings = check.data ? [...new Set(check.data.compare ? check.data.runs.flatMap((r) => r.warnings || []) : check.data.warnings || [])] : [];
   const folders = useMemo(() => [...new Set([seed.cwd, ...last.folders].filter(Boolean))], [seed.cwd, last.folders.join('|')]);
   return {
-    tools, tool, chosen, compare, setCompare, picked, setPicked, setToolId,
+    tools, tool, chosen, compare, setCompare, comparing, plansOnly, canCompare: canCompare(tools), setToolId,
     cwd: folder, setCwd, place, setPlace, places, folders, text, setText, level, setLevel, useCairn, setUseCairn, agent,
     values: values[tool?.id] || {}, setValue: (id, value) => setValues((all) => ({ ...all, [tool.id]: { ...(all[tool.id] || {}), [id]: value } })),
     check, missing, can, start, starting, startErr, warnings, fixed,
-    sentence: draftSentence({ tools: chosen, compare, level, agent, model: modelValue, folder, place }),
+    ...(compare ? compareWords({ sent, folder, plan: plansOnly }) : { sentence: draftSentence({ tools: chosen, level, agent, model: modelValue, folder, place }), use: null }),
   };
 }
 
@@ -174,31 +178,33 @@ export function FolderPicker({ draft, close, startAt = null, verb = 'Work in' })
 
 /** The chips of a draft, in the order and with the visibility the person chose (prefs.chips). */
 export function DraftChips({ draft, prefs, up = false }) {
-  const { tool, tools, compare, chosen, picked } = draft;
+  const { tool, tools, compare, chosen } = draft;
+  const runCount = draft.comparing.runs.length;
   const show = (chip) => prefs.chips.includes(chip);
   const levelChoice = LEVELS.find((l) => l.value === draft.level) || LEVELS[0];
   const anyAgent = chosen.some((t) => t.defaultAgent);
   const parts = {
-    tool: () => html`<${Chip} key="tool" label=${compare ? 'Tools' : 'Tool'} icon="terminal" quiet value=${compare ? chosen.map((t) => t.name).join(', ') || 'None' : tool?.name} wide up=${up}>
+    tool: () => html`<${Chip} key="tool" label=${compare ? 'Tools' : 'Tool'} icon="terminal" quiet value=${compare ? `${chosen.map((t) => t.name).join(', ')}${runCount > chosen.length ? ` (${runCount})` : ''}` : tool?.name} wide up=${up}>
       ${(close) => html`
-        ${tools.length > 1 && draft.fixed.compare !== false ? html`<${Segmented} size="sm" label="Run on" value=${compare ? 'compare' : 'one'}
-          options=${[{ value: 'one', label: 'One tool' }, { value: 'compare', label: 'Compare tools' }]} onChange=${(v) => draft.setCompare(v === 'compare')} />` : null}
+        ${draft.canCompare && draft.fixed.compare !== false ? html`<${Segmented} size="sm" label="Run on" value=${compare ? 'compare' : 'one'}
+          options=${[{ value: 'one', label: 'One tool' }, { value: 'compare', label: 'Compare' }]} onChange=${(v) => draft.setCompare(v === 'compare')} />` : null}
         ${compare
-          ? html`<${Choices} multi value=${picked}
-              options=${tools.map((t) => ({ value: t.id, label: t.name, hint: t.version ? `Version ${t.version}` : null, disabled: !picked.includes(t.id) && picked.length >= 4 }))}
-              onPick=${(id) => draft.setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))} />
-            <p class="ws-chip-note">The same task on each tool, side by side, in Plan only: they read and plan, nothing is edited.</p>`
+          ? html`<${RunsEditor} draft=${draft} />`
           : html`<${Choices} value=${tool?.id}
               options=${tools.map((t) => ({ value: t.id, label: t.name, hint: [t.version ? `Version ${t.version}` : null, t.defaultAgent ? 'Cairn team installed' : null, t.note].filter(Boolean).join('. ') || null }))}
               onPick=${(id) => { draft.setToolId(id); close(); }} />`}`}
     </${Chip}>`,
     folder: () => html`<${Chip} key="folder" name="folder" label="Folder" icon="editor" quiet value=${draft.cwd ? folderName(draft.cwd) : 'No folder'} hint=${draft.cwd || 'No project folder: just a chat'} wide up=${up}>
       ${(close) => html`<${FolderPicker} draft=${draft} close=${close} />`}
-    </${Chip}>${draft.cwd ? html`<${PlaceChip} draft=${draft} up=${up} />` : null}`,
+    </${Chip}>${draft.cwd ? html`<${compare ? ComparePlaceChip : PlaceChip} draft=${draft} up=${up} />` : null}`,
     model: () => (compare ? null : html`<${ModelChip} key="model" options=${tool?.options || []} values=${draft.values} onChange=${draft.setValue} up=${up} toolName=${tool?.name}
       empty=${`${tool?.name} lists its models once a first session has started; the chip fills in then, and you can change the model while the session runs.`} />`),
-    approvals: () => (compare
-      ? html`<${Chip} key="approvals" label="Approvals" icon="shield" quiet value="Plan only" locked="Comparing runs in Plan only, so the tools never edit the same files." />`
+    approvals: () => (draft.plansOnly
+      ? html`<${Chip} key="approvals" label="Approvals" icon="shield" quiet value="Plan only" locked=${draft.cwd ? 'You chose to compare plans: nothing is edited.' : 'Pick a project folder to let each tool do the work on its own copy.'} />`
+      : compare ? html`<${Chip} key="approvals" label="Approvals" icon="shield" quiet wide value=${(COMPARE_LEVELS.find((l) => l.value === compareLevel(draft.level))).label} up=${up}>
+        ${(close) => html`<${Choices} value=${compareLevel(draft.level)} options=${COMPARE_LEVELS} onPick=${(v) => { draft.setLevel(v); close(); }} />
+          <p class="ws-chip-note">The same for every tool, on its own copy. The questions of all of them come to one page.</p>`}
+      </${Chip}>`
       : html`<${Chip} key="approvals" label="Approvals" icon="shield" quiet wide attention=${draft.level === 'full'} value=${levelChoice.label} hint=${levelChoice.hint} up=${up}>
         ${(close) => html`<${LevelChoices} value=${draft.level} onPick=${(v) => { draft.setLevel(v); close(); }} note="You can change this while the session runs." />`}
       </${Chip}>`),
@@ -217,14 +223,16 @@ export function DraftChips({ draft, prefs, up = false }) {
 
 const LOCKED_START = 'Set when the session started. Start a new chat to change it.';
 
+const nextWords = (next) => (next ? `${next.fresh ? 'Fresh start in ' : ''}${next.label}, from your next message` : null);
+
 /** Change tool from the conversation: the choice waits for the next message, so nothing starts by a click. */
 function ToolChip({ state, tool, tools, next, onNext }) {
   const name = tool?.name || toolName(state.tool);
   const targets = switchTargets(state, tools);
-  if (!targets.length) return html`<${Chip} label="Tool" icon="terminal" quiet value=${name} locked="No other AI tool was found on this computer." />`;
+  if (!targets.length) return html`<${Chip} label="Tool" icon="terminal" quiet attention=${Boolean(next)} value=${nextWords(next) || name} locked="No other AI tool was found on this computer." />`;
   if (state.status === 'working' || state.status === 'needs-you') return html`<${Chip} label="Tool" icon="terminal" quiet value=${name} locked=${`Wait for ${name} to finish, or stop it, to change tool.`} />`;
-  return html`<${Chip} label="Tool" name="tool" icon="terminal" quiet attention=${Boolean(next)} value=${next ? `${next.label}, from your next message` : name} hint="Continue this conversation in another tool" wide up>
-    ${(close) => html`<${Choices} value=${next ? `${next.id}` : ''} onPick=${(id) => { onNext(targets.find((t) => t.id === id) || null); close(); }}
+  return html`<${Chip} label="Tool" name="tool" icon="terminal" quiet attention=${Boolean(next)} value=${nextWords(next) || name} hint="Continue this conversation in another tool" wide up>
+    ${(close) => html`<${Choices} value=${next && !next.fresh ? `${next.id}` : ''} onPick=${(id) => { onNext(targets.find((t) => t.id === id) || null); close(); }}
         options=${[{ value: '', label: name, hint: 'Where this conversation is now' },
           ...targets.map((t) => ({ value: t.id, label: t.label, hint: t.same ? 'A new session of the same tool, led by the Cairn coordinator' : t.team ? 'With the Cairn team' : 'With its own agent' }))]} />
       <p class="ws-chip-note">Nothing starts yet: you see what the new tool will be told before you send it. It goes to that tool's provider.</p>`}

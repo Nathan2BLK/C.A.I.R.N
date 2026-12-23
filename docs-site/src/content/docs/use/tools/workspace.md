@@ -33,7 +33,7 @@ what needs you first, and a readable trail of what every agent does, hands off a
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
    an agent with the coach. Pick a folder when the agents should read or change a project.
 3. The settings sit under the text as chips. Leave them, or change any of them:
-   - **Tool**: one tool, or **Compare tools**.
+   - **Tool**: one tool, or **Compare**.
    - **Folder**: *No folder*, a recent folder, **Browse** (folder names only) or a path you paste. Cairn refuses
      your home folder, a whole drive and its own state folder, and says why.
    - **Model**: the models the tool offers, with search when there are many, and under them the **effort**
@@ -52,7 +52,7 @@ what needs you first, and a readable trail of what every agent does, hands off a
    says so: start a new chat to change it.
 
 Defaults come from your last chat: tool, approvals, model and effort. The starters under the box (ask something,
-work in a project, make an agent or a skill, compare my tools) fill it in for you.
+work in a project, make an agent or a skill, compare tools or models) fill it in for you.
 
 ## How much the agents do alone
 
@@ -101,9 +101,8 @@ a code on any device. With Kiro, a company account usually needs the browser way
 
 ## Several tools
 
-- **Compare tools** (in New session, when two or more tools are found): the same task on 2 to 4 tools at once, in
-  *Plan only* (in one folder, agents that edit would overwrite each other). Each session shows a strip with the
-  others: how far each got and what it used, in each tool's own unit.
+- **Compare**: the same task on two to four tools, or on several models of one tool. See
+  [Compare tools or models](#compare-tools-or-models).
 - **Change tool in the middle of a conversation**: open the **Tool** chip under the text (or **More** › *Continue
   in…*), pick another tool and write your next message. The new tool works in the same folder with the same
   approvals. It gets the messages so far, the files changed and the plan, with secrets masked. **Before you
@@ -113,6 +112,42 @@ a code on any device. With Kiro, a company account usually needs the browser way
   stops once the new tool answers; when the new tool fails first (not signed in, for example), the earlier session
   is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
+
+## Compare tools or models
+
+Give the same request to two, three or four tools, or to two models of the same tool. Each one works **on its own
+separate copy** of your folder, all from the same commit; your own files stay as they are. Then you read the results
+side by side and keep one, or pieces of several.
+
+1. New chat, **Compare tools or models** (or the **Tool** chip › **Compare**). Choose each tool, its model and its
+   effort. Pick the project folder and write the task as you would for one tool.
+2. **It uses twice as much** (or three, or four times): every tool does the whole task, on its own plan or credits.
+   The first screen says so before anything starts.
+3. The side by side page opens. Each result shows how long the tool worked (the time it waited for your answers is
+   counted apart), the files it changed, what it used in its own unit (or *Not reported*) and its answer. The
+   questions of all of them are on that page too, and your approval rules hold for each one.
+4. Under *File by file*, open a file to read every version next to the others.
+5. **Keep all of this one**, or pick a version for each file and **Bring to** your folder. The changes arrive
+   uncommitted, all or nothing, and **Undo** takes exactly them out again. Pieces of several results were never run
+   together: check them once in your folder.
+
+**Check them the same way.** Type the command you would run yourself (for example `npm ci && npm test`) and Cairn runs
+it on each copy, one after the other, with the time it took and what it printed. It runs code the agents just wrote,
+with your rights and your environment variables, as if you ran it in your terminal: nothing runs until you click, and each run takes a new click. Only programs with
+their arguments, joined by `&&`; no pipes or redirections. A copy starts without installed packages and `.env` files.
+
+**When one of them does not finish.** A tool that is not signed in says so with its sign-in button, and *Give it the
+task again* starts it once more on the same copy. A tool that failed or that you stopped can be tried again too. The
+other results are never lost: you can keep one while another failed.
+
+**Plans only.** Without a folder, or in one that has no git history yet, the tools read, plan and answer; nothing is
+edited, and **I prefer this answer** remembers your choice.
+
+**Comparisons**, in the list on the left, keeps them all. It also counts what you kept for each kind of task and pair
+of tools. Two or three trials prove nothing: Cairn writes *Too early to say* until such a split would happen by chance
+less than once in twenty (six times out of six, for example). It never picks a tool for you.
+
+The copies stay until you remove them. Removing copies that hold work you did not bring takes a second, explicit click.
 
 ## All your sessions on one page
 
@@ -173,12 +208,105 @@ team*.
 - The list on the left has a search, pins, and groups: by project (**Needs you** stays first),
   by state or by tool. Each session shows the name its tool gave it.
 - The side panel (button at the right of the title, or `Ctrl .`) has tabs: **Agents** (each agent as a lane,
-  with its tool calls, tokens counted live and its model), **Plan**, **Creations** (and every file changed), **Usage** in the tool's own
-  unit, and **Details** (the command, how to open the same session in the tool).
+  with its tool calls, tokens counted live and its model), **Plan**, **Creations** (and every file changed), **Usage** (what fills
+  the conversation and what it costs, see [below](#see-what-fills-a-conversation-and-what-the-next-message-costs)), and **Details** (the command, how to open the same session in the tool).
 - **Trace** (when several agents worked) draws who handed what to whom, live.
 - In the Workspace window, `Ctrl N` starts a new chat. `Alt ↑` / `Alt ↓` move to the previous or next session.
 - Write a follow-up at any time: it is sent when the agent finishes the turn. **Stop** ends the current turn.
-  **More** has: new chat here, continue in another tool, stop the session, delete its history.
+  **More** has: new chat here, start fresh, continue in another tool, stop the session, delete its history.
+
+## See what fills a conversation, and what the next message costs
+
+Every message sends the whole conversation again, with everything the tool loads. A long conversation costs more and
+the model finds things in it less well. Cairn shows it while you work, and says something before the waste, not after.
+
+- **The gauge** under the message box says how full the conversation is. 100% is the point where the tool summarises
+  it by itself. Click it for the **Usage** tab: what fills it (the tool itself, instruction files, the team, skills,
+  connected services, the conversation), the largest entries of each part, about how many messages still fit, and what
+  each message cost.
+- **Advice appears above the message box only when there is something to do**, one at a time, with *Not now*:
+  the conversation is nearly full; the low-price copy the provider keeps has expired, so your next message pays for
+  everything again; the last steps kept failing and a stronger model is offered. The Usage tab also says when a lighter
+  model is enough for what you ask, and when skills, agents and services take a lot of room before you write a word.
+- **Start fresh with a summary** (in the advice, or **More**) opens a new session in the same tool, folder and
+  agent, with the same approvals and model, or the model you pick. Full trust does not carry over. The summary is made by
+  rules, costs nothing, and you read it before you send. The earlier session stays in the list and stops once the new one answers.
+- **Let the tool summarise now** (Claude Code, Copilot CLI) sends its own `/compact`: the same conversation goes on,
+  after one large request.
+
+Nothing changes by itself, and no model is asked for the advice. What Cairn can show depends on the tool:
+
+| | Total | What fills it | Low-price copy |
+|---|---|---|---|
+| Claude Code | counted | Claude Code's own estimate per part | yes |
+| Copilot CLI, Codex | counted | worked out by Cairn from the text it saw, marked as such | not told |
+| Kiro CLI | a percentage only | not told | not told |
+
+A version of a tool that says nothing gets no gauge, and the Usage tab says what is missing.
+
+## Check what the agent says
+
+An agent ends a turn with "done, the tests pass", and you are left to believe it. Cairn saw every command of the
+session, how each one ended and every file that changed, so under the agent's last words it sets what the agent
+**said** against what the session **shows**. Fixed rules decide, never a model:
+
+- **Proved**: a command Cairn recognises ran (`npm test`, `pytest`, `cargo build`, `git commit`…), ended well, and
+  nothing changed after it.
+- **Not verified**: Cairn cannot tell, and says why. No such command ran; a file changed after the run; only some
+  tests ran (`pytest -k parser`); the line hides how the command ended (`npm test || true`, `npm test | tail`);
+  the command was left in the background, stopped or refused; the tool did not say how the command ended; or the
+  agent itself says it did not check.
+- **Contradicted**: the session shows the opposite. The last run failed and nothing was changed or run again
+  after it.
+
+One line shows the verdict and the reason; open it to read each claim with the agent's own sentence. A
+contradiction opens by itself, and the session's row in the list says *Last answer contradicted* (or *not
+verified*) until a later turn settles it.
+
+On the Control screen, the **Proof of done** tile counts the last answers of your sessions (proved, not
+verified, contradicted) and lists the doubtful ones, each leading to its session. A contradicted answer also
+shows under **Needs you**; a *not verified* one does not, because it is common and asks nothing urgent.
+
+What it reads in the answer: tests pass, the build passes, lint is clean, types check, committed, pushed, and a
+plain "done" after files changed. A sentence about what *should* pass, or what you should run, claims nothing.
+English and French are read.
+
+What decides a run:
+
+- **The end of the command**, when the tool gives it. Claude Code does. Copilot and others mark a command as
+  completed whatever its exit status, so for them Cairn does not take "completed" as a pass.
+- **The summary the tests printed** (`# pass 12 # fail 0`, `Tests: 12 passed`, `5 passed in 0.12s`,
+  `test result: ok`…), read from whole lines only: node, Jest, Vitest, pytest, cargo, go, Mocha, dotnet, Maven,
+  RSpec, unittest and PHPUnit. It proves a pass when the line hides its end, and it shows a failure that
+  `|| true` hid.
+- **What came after.** A file edited after the run, or a later command Cairn cannot read as harmless
+  (`python fix.py`, `sed -i`, a formatter), makes the run old: not verified. Reading files, `git status`,
+  `git add`, `git commit` and other checks leave it standing.
+
+What it is not. Cairn **runs nothing** for this: it reads what the tool reported. A change made by a script or in
+another window is not seen. And *proved* means the check ran and ended well after the last change, not that the
+work is what you asked for: that stays yours to judge. When in doubt Cairn answers *not verified*: a wrong
+*proved* would be worse than no answer.
+
+From a terminal, `cairn workspace proof <session id>` prints the same (`--turn <n>` for an earlier turn,
+`--json` for `cairn.proof/1`). Its exit code is 0 when everything said is proved or nothing was claimed, 2 for
+not verified, 3 for contradicted, so a script can refuse to go on. `cairn workspace run` ends with the verdict
+of its turn.
+
+## Keep the computer light
+
+Each open session keeps its tool running, even while it waits for you. **This computer**, under the list of sessions,
+shows the memory that is free, what each open session uses, and since when it waits. Nothing is measured while the
+panel is closed.
+
+- **Sleep** closes the tool of a session that waits for you and frees its memory. The conversation stays, and your
+  next message opens it again where it was. A session that works, asks you something or runs in Full trust does not
+  sleep. A program the agent left running, such as a local server, stops with it.
+- **Sleep by itself after** 15, 30 or 60 minutes without a message. It is on *Never* until you choose.
+- **Open at once, at most**: 4, 8, 12 or 16 sessions. Asleep and ended sessions do not count.
+
+The numbers are the system's own, tool and programs it started together; memory they share is counted for each, so
+the total is a little high.
 
 ## Make it yours
 
@@ -242,6 +370,7 @@ cairn workspace run --tool kiro --cwd E:\Code\my-app --copy "Add the export"   #
 cairn workspace copies                 # the copies and what each holds; --tidy removes the empty ones
 cairn workspace bring <session id>     # add a copy's changes to your folder
 cairn workspace undo <session id>      # take them out again; once more puts them back
+cairn workspace proof <session id>     # what the agent said, set against what the session shows
 ```
 
 `run` prints each step, asks on the terminal when the agent needs approval (refuses when there is no terminal), stops

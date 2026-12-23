@@ -1,12 +1,15 @@
 // View models of the Workspace's wide views: every session at once, the questions waiting for the person,
 // projects (one meaning: a folder and everything your sessions did in it) and creations. Pure functions.
 import { filterSessions, sessionName, stateMeta, toolName } from './model-workspace.mjs';
+import { COMPARISON_ID } from './model-ws-compare.mjs';
 import { fmtInt, plural, relTime } from './format.mjs';
 
 /** The wide views share the route of a session: "#/workspace/all", "/creations", "/pr-<id>"; a session is "/ws-<id>". */
 export function workspaceView(param) {
   if (param === 'all') return { view: 'all' };
   if (param === 'creations') return { view: 'creations' };
+  if (param === 'comparisons') return { view: 'comparisons' };
+  if (COMPARISON_ID.test(param || '')) return { view: 'comparison', comparison: param };
   if (/^pr-[a-f0-9]{12}$/.test(param || '')) return { view: 'project', project: param };
   if (!param || param === 'new') return { view: 'home' };
   return { view: 'session', session: param };

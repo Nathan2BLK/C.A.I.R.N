@@ -36,7 +36,7 @@ test('dockRows: running first (oldest first), a done job lingers then leaves, a 
 });
 
 test('jobMeta: every hub and maintenance job kind has a plain label and a place to see its result', () => {
-  for (const kind of ['audit', 'replay', 'baseline', 'collect', 'brain-index', 'brains-pull', 'brains-share', 'brains-index', 'architecture-check', 'packs-update', 'packs-apply', 'update-check', 'update-apply']) {
+  for (const kind of ['audit', 'replay', 'baseline', 'collect', 'brain-index', 'brains-pull', 'brains-share', 'brains-index', 'architecture-check', 'packs-update', 'packs-apply', 'update-check', 'update-apply', 'learn-sessions']) {
     assert.ok(JOB_META[kind], kind);
     assert.match(JOB_META[kind].href, /^#\//, kind);
   }

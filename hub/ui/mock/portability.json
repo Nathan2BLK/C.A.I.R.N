@@ -1,0 +1,676 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "portability",
+  "generatedAt": "@now(-1m)",
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ],
+  "data": {
+    "schema": "cairn.portability/1",
+    "tools": [
+      {
+        "id": "claude-code",
+        "title": "Claude Code",
+        "present": true,
+        "installed": true,
+        "start": "claude --agent cairn:coordinator",
+        "check": {
+          "state": "current",
+          "version": "2.1.357",
+          "at": "2026-12-23T19:39:35.606Z",
+          "installedVersion": "2.1.357"
+        },
+        "documentedOn": "2026-12-10",
+        "counts": {
+          "applied": 13,
+          "asked": 0,
+          "missing": 2
+        },
+        "warnings": [],
+        "promises": [
+          {
+            "id": "rules",
+            "title": "Your rules reach every agent of the team",
+            "level": "applied",
+            "note": "Written in each agent.",
+            "basis": "seen",
+            "seen": "The coordinator and the planner both had them."
+          },
+          {
+            "id": "rules-everywhere",
+            "title": "A session without the team follows your rules too",
+            "level": "missing",
+            "note": "Claude Code loads no rules file from a plugin. Start the session with the coordinator.",
+            "basis": "documented"
+          },
+          {
+            "id": "coordinator",
+            "title": "The coordinator can lead a session",
+            "level": "applied",
+            "note": "As the agent of the session.",
+            "basis": "seen",
+            "seen": "The session was led by the coordinator."
+          },
+          {
+            "id": "team",
+            "title": "Every agent of the team can be started",
+            "level": "applied",
+            "note": "Listed as cairn:<role>.",
+            "basis": "seen",
+            "seen": "All 8 agents were offered."
+          },
+          {
+            "id": "team-only",
+            "title": "The coordinator starts only its own team",
+            "level": "applied",
+            "note": "Its Agent tool holds the list of the team; any other agent is refused.",
+            "basis": "documented"
+          },
+          {
+            "id": "no-chain",
+            "title": "A specialist cannot start other agents",
+            "level": "applied",
+            "note": "A specialist has no Agent tool.",
+            "basis": "seen",
+            "seen": "The planner was given no tool to start another agent."
+          },
+          {
+            "id": "role-tools",
+            "title": "A specialist only has the tools of its role",
+            "level": "applied",
+            "note": "A planner that must not edit has no edit tool.",
+            "basis": "seen",
+            "seen": "The planner was given only Read, Skill, Grep, Glob."
+          },
+          {
+            "id": "role-model",
+            "title": "Each agent runs on the model you chose for it",
+            "level": "applied",
+            "note": "Light, standard and deep work each have a default model.",
+            "basis": "documented"
+          },
+          {
+            "id": "skills",
+            "title": "Cairn's skills are offered",
+            "level": "applied",
+            "note": "Part of the plugin.",
+            "basis": "seen",
+            "seen": "All 6 skills were offered."
+          },
+          {
+            "id": "own-skills",
+            "title": "Skills kept for you are never started by the model",
+            "level": "applied",
+            "note": "They are not in the list the model sees. You start them by name.",
+            "basis": "seen",
+            "seen": "None of them was offered to the model."
+          },
+          {
+            "id": "brain",
+            "title": "The brain tools are there",
+            "level": "applied",
+            "note": "Part of the plugin.",
+            "basis": "seen",
+            "seen": "12 brain tools were offered."
+          },
+          {
+            "id": "brain-reads",
+            "title": "Reading the brain never interrupts you",
+            "level": "missing",
+            "note": "Claude Code asks until you allow it once: choose \"do not ask again\" for the Cairn brain tools.",
+            "basis": "seen",
+            "seen": "A search of the brain asked for permission first."
+          },
+          {
+            "id": "digest",
+            "title": "A session starts with a summary of the brain",
+            "level": "applied",
+            "note": "A hook at the start of the session.",
+            "basis": "seen",
+            "seen": "The summary of the sample brain was in the first request."
+          },
+          {
+            "id": "compaction",
+            "title": "The summary comes back after a long conversation is compacted",
+            "level": "applied",
+            "note": "The same hook runs again.",
+            "basis": "documented"
+          },
+          {
+            "id": "note-check",
+            "title": "A badly written brain note is caught at once",
+            "level": "applied",
+            "note": "A hook after each edit tells the agent what to fix.",
+            "basis": "documented"
+          }
+        ]
+      },
+      {
+        "id": "codex",
+        "title": "Codex",
+        "present": true,
+        "installed": true,
+        "start": "codex --profile cairn",
+        "check": {
+          "state": "current",
+          "version": "0.180.0",
+          "at": "2026-12-23T19:39:44.858Z",
+          "installedVersion": "0.180.0"
+        },
+        "documentedOn": "2026-12-23",
+        "counts": {
+          "applied": 13,
+          "asked": 2,
+          "missing": 0
+        },
+        "warnings": [],
+        "promises": [
+          {
+            "id": "rules",
+            "title": "Your rules reach every agent of the team",
+            "level": "applied",
+            "note": "In ~/.codex/AGENTS.md, which started agents read too. An AGENTS.override.md there would replace it.",
+            "basis": "seen",
+            "seen": "The coordinator and the planner both had them."
+          },
+          {
+            "id": "rules-everywhere",
+            "title": "A session without the team follows your rules too",
+            "level": "applied",
+            "note": "Every Codex session reads ~/.codex/AGENTS.md.",
+            "basis": "documented"
+          },
+          {
+            "id": "coordinator",
+            "title": "The coordinator can lead a session",
+            "level": "applied",
+            "note": "Through a profile. A plain `codex` session keeps its own lead.",
+            "basis": "seen",
+            "seen": "The session was led by the coordinator."
+          },
+          {
+            "id": "team",
+            "title": "Every agent of the team can be started",
+            "level": "applied",
+            "note": "Listed as cairn-<role>.",
+            "basis": "seen",
+            "seen": "All 8 agents were offered."
+          },
+          {
+            "id": "team-only",
+            "title": "The coordinator starts only its own team",
+            "level": "asked",
+            "note": "Codex also offers its own agents and has no list to limit them.",
+            "basis": "seen",
+            "seen": "Also offered: default, explorer, worker."
+          },
+          {
+            "id": "no-chain",
+            "title": "A specialist cannot start other agents",
+            "level": "applied",
+            "note": "Codex gives a started agent no tool to start another, at its default depth.",
+            "basis": "seen",
+            "seen": "The planner was given no tool to start another agent."
+          },
+          {
+            "id": "role-tools",
+            "title": "A specialist only has the tools of its role",
+            "level": "asked",
+            "note": "An agent file cannot limit tools: a planner is told not to edit, but the shell is there. The sandbox of your session still applies.",
+            "basis": "seen",
+            "seen": "The planner was also given exec_command, write_stdin."
+          },
+          {
+            "id": "role-model",
+            "title": "Each agent runs on the model you chose for it",
+            "level": "applied",
+            "note": "Once you map your models; without a map an agent uses the model of the session.",
+            "basis": "documented"
+          },
+          {
+            "id": "skills",
+            "title": "Cairn's skills are offered",
+            "level": "applied",
+            "note": "In ~/.agents/skills, the shared Agent Skills folder.",
+            "basis": "seen",
+            "seen": "All 6 skills were offered."
+          },
+          {
+            "id": "own-skills",
+            "title": "Skills kept for you are never started by the model",
+            "level": "applied",
+            "note": "They are not in the list the model sees. You start them by name, with $.",
+            "basis": "seen",
+            "seen": "None of them was offered to the model."
+          },
+          {
+            "id": "brain",
+            "title": "The brain tools are there",
+            "level": "applied",
+            "note": "In the cairn profile. A plain `codex` session does not have them.",
+            "basis": "seen",
+            "seen": "12 brain tools were offered."
+          },
+          {
+            "id": "brain-reads",
+            "title": "Reading the brain never interrupts you",
+            "level": "applied",
+            "note": "Reads are approved in advance; every write still asks.",
+            "basis": "seen",
+            "seen": "A search of the sample brain ran without a question."
+          },
+          {
+            "id": "digest",
+            "title": "A session starts with a summary of the brain",
+            "level": "applied",
+            "note": "A hook at the start of the session, once you trusted it: type /hooks in Codex.",
+            "basis": "seen",
+            "seen": "The summary of the sample brain was in the first request."
+          },
+          {
+            "id": "compaction",
+            "title": "The summary comes back after a long conversation is compacted",
+            "level": "applied",
+            "note": "The same hook runs again.",
+            "basis": "documented"
+          },
+          {
+            "id": "note-check",
+            "title": "A badly written brain note is caught at once",
+            "level": "applied",
+            "note": "A hook after each edit tells the agent what to fix.",
+            "basis": "documented"
+          }
+        ]
+      },
+      {
+        "id": "copilot",
+        "title": "Copilot CLI",
+        "present": true,
+        "installed": true,
+        "start": "copilot --agent coordinator",
+        "check": {
+          "state": "changed",
+          "version": "1.0.129",
+          "at": "2026-12-23T19:39:53.487Z",
+          "installedVersion": "1.0.131"
+        },
+        "documentedOn": "2026-12-15",
+        "counts": {
+          "applied": 12,
+          "asked": 1,
+          "missing": 2
+        },
+        "warnings": [],
+        "promises": [
+          {
+            "id": "rules",
+            "title": "Your rules reach every agent of the team",
+            "level": "applied",
+            "note": "In ~/.copilot/copilot-instructions.md; each specialist asks for that file.",
+            "basis": "seen-before-update",
+            "seen": "The coordinator and the planner both had them."
+          },
+          {
+            "id": "rules-everywhere",
+            "title": "A session without the team follows your rules too",
+            "level": "applied",
+            "note": "Every Copilot session reads ~/.copilot/copilot-instructions.md.",
+            "basis": "documented"
+          },
+          {
+            "id": "coordinator",
+            "title": "The coordinator can lead a session",
+            "level": "applied",
+            "note": "As the agent of the session.",
+            "basis": "seen-before-update",
+            "seen": "The session was led by the coordinator."
+          },
+          {
+            "id": "team",
+            "title": "Every agent of the team can be started",
+            "level": "applied",
+            "note": "Listed by the task tool.",
+            "basis": "seen-before-update",
+            "seen": "All 8 agents were offered."
+          },
+          {
+            "id": "team-only",
+            "title": "The coordinator starts only its own team",
+            "level": "asked",
+            "note": "Copilot also offers its own agents and has no list to limit them.",
+            "basis": "seen-before-update",
+            "seen": "Also offered: explore, general-purpose, code-review, research, security-review, coordinator."
+          },
+          {
+            "id": "no-chain",
+            "title": "A specialist cannot start other agents",
+            "level": "applied",
+            "note": "A specialist has no task tool.",
+            "basis": "seen-before-update",
+            "seen": "The planner was given no tool to start another agent."
+          },
+          {
+            "id": "role-tools",
+            "title": "A specialist only has the tools of its role",
+            "level": "applied",
+            "note": "A planner that must not edit has no edit tool.",
+            "basis": "seen-before-update",
+            "seen": "The planner was given only view, grep, glob."
+          },
+          {
+            "id": "role-model",
+            "title": "Each agent runs on the model you chose for it",
+            "level": "applied",
+            "note": "Once you map your models. A model your plan lacks falls back to the model of the session.",
+            "basis": "documented"
+          },
+          {
+            "id": "skills",
+            "title": "Cairn's skills are offered",
+            "level": "applied",
+            "note": "In ~/.copilot/skills.",
+            "basis": "seen-before-update",
+            "seen": "All 6 skills were offered."
+          },
+          {
+            "id": "own-skills",
+            "title": "Skills kept for you are never started by the model",
+            "level": "applied",
+            "note": "They are not in the list the model sees. You start them by name.",
+            "basis": "seen-before-update",
+            "seen": "None of them was offered to the model."
+          },
+          {
+            "id": "brain",
+            "title": "The brain tools are there",
+            "level": "applied",
+            "note": "In ~/.copilot/mcp-config.json.",
+            "basis": "seen-before-update",
+            "seen": "12 brain tools were offered."
+          },
+          {
+            "id": "brain-reads",
+            "title": "Reading the brain never interrupts you",
+            "level": "missing",
+            "note": "Copilot asks until you allow it once for the session.",
+            "basis": "seen-before-update",
+            "seen": "A search of the brain asked for permission first."
+          },
+          {
+            "id": "digest",
+            "title": "A session starts with a summary of the brain",
+            "level": "applied",
+            "note": "A hook at the start of the session.",
+            "basis": "seen-before-update",
+            "seen": "The summary of the sample brain was in the first request."
+          },
+          {
+            "id": "compaction",
+            "title": "The summary comes back after a long conversation is compacted",
+            "level": "missing",
+            "note": "No documented way to add text after a compaction.",
+            "basis": "documented"
+          },
+          {
+            "id": "note-check",
+            "title": "A badly written brain note is caught at once",
+            "level": "applied",
+            "note": "A hook after each edit tells the agent what to fix.",
+            "basis": "documented"
+          }
+        ]
+      },
+      {
+        "id": "kiro",
+        "title": "Kiro",
+        "present": true,
+        "installed": true,
+        "start": "kiro-cli chat --agent cairn-coordinator",
+        "check": {
+          "state": "impossible",
+          "reason": "Kiro only talks to its own service and needs your account, so there is no free way to check it. `cairn verify kiro` checks the installed files."
+        },
+        "documentedOn": "2026-12-15",
+        "counts": {
+          "applied": 14,
+          "asked": 1,
+          "missing": 0
+        },
+        "warnings": [],
+        "promises": [
+          {
+            "id": "rules",
+            "title": "Your rules reach every agent of the team",
+            "level": "applied",
+            "note": "A steering file that is always included.",
+            "basis": "documented"
+          },
+          {
+            "id": "rules-everywhere",
+            "title": "A session without the team follows your rules too",
+            "level": "applied",
+            "note": "The steering file is always included.",
+            "basis": "documented"
+          },
+          {
+            "id": "coordinator",
+            "title": "The coordinator can lead a session",
+            "level": "applied",
+            "note": "As the agent of the session.",
+            "basis": "documented"
+          },
+          {
+            "id": "team",
+            "title": "Every agent of the team can be started",
+            "level": "applied",
+            "note": "Listed as cairn-<role>.",
+            "basis": "documented"
+          },
+          {
+            "id": "team-only",
+            "title": "The coordinator starts only its own team",
+            "level": "applied",
+            "note": "One subagent/<name> entry per agent; any other is refused.",
+            "basis": "documented"
+          },
+          {
+            "id": "no-chain",
+            "title": "A specialist cannot start other agents",
+            "level": "applied",
+            "note": "A permission rule denies it.",
+            "basis": "documented"
+          },
+          {
+            "id": "role-tools",
+            "title": "A specialist only has the tools of its role",
+            "level": "applied",
+            "note": "A planner that must not edit has no write tool.",
+            "basis": "documented"
+          },
+          {
+            "id": "role-model",
+            "title": "Each agent runs on the model you chose for it",
+            "level": "applied",
+            "note": "Once you map your models; without a map an agent uses the default model.",
+            "basis": "documented"
+          },
+          {
+            "id": "skills",
+            "title": "Cairn's skills are offered",
+            "level": "applied",
+            "note": "In ~/.kiro/skills.",
+            "basis": "documented"
+          },
+          {
+            "id": "own-skills",
+            "title": "Skills kept for you are never started by the model",
+            "level": "asked",
+            "note": "Kiro lists every skill; its text says who starts it.",
+            "basis": "documented"
+          },
+          {
+            "id": "brain",
+            "title": "The brain tools are there",
+            "level": "applied",
+            "note": "In ~/.kiro/settings/mcp.json.",
+            "basis": "documented"
+          },
+          {
+            "id": "brain-reads",
+            "title": "Reading the brain never interrupts you",
+            "level": "applied",
+            "note": "Reads are approved in advance; every write still asks.",
+            "basis": "documented"
+          },
+          {
+            "id": "digest",
+            "title": "A session starts with a summary of the brain",
+            "level": "applied",
+            "note": "A hook at the start of the session.",
+            "basis": "documented"
+          },
+          {
+            "id": "compaction",
+            "title": "The summary comes back after a long conversation is compacted",
+            "level": "applied",
+            "note": "A hook after the compaction.",
+            "basis": "documented"
+          },
+          {
+            "id": "note-check",
+            "title": "A badly written brain note is caught at once",
+            "level": "applied",
+            "note": "A hook after each edit tells the agent what to fix.",
+            "basis": "documented"
+          }
+        ]
+      },
+      {
+        "id": "vscode",
+        "title": "VS Code",
+        "present": true,
+        "installed": true,
+        "start": "choose coordinator in the agents menu of the chat",
+        "check": {
+          "state": "impossible",
+          "reason": "VS Code has no command that runs a chat, so it cannot be checked from here. It reads the files of Copilot CLI: `cairn portability check copilot` covers those."
+        },
+        "documentedOn": "2026-12-15",
+        "counts": {
+          "applied": 10,
+          "asked": 2,
+          "missing": 3
+        },
+        "warnings": [],
+        "promises": [
+          {
+            "id": "rules",
+            "title": "Your rules reach every agent of the team",
+            "level": "applied",
+            "note": "The same files as Copilot CLI.",
+            "basis": "documented"
+          },
+          {
+            "id": "rules-everywhere",
+            "title": "A session without the team follows your rules too",
+            "level": "applied",
+            "note": "The same file as Copilot CLI.",
+            "basis": "documented"
+          },
+          {
+            "id": "coordinator",
+            "title": "The coordinator can lead a session",
+            "level": "applied",
+            "note": "As the agent chosen in the chat.",
+            "basis": "documented"
+          },
+          {
+            "id": "team",
+            "title": "Every agent of the team can be started",
+            "level": "applied",
+            "note": "Listed by the task tool.",
+            "basis": "documented"
+          },
+          {
+            "id": "team-only",
+            "title": "The coordinator starts only its own team",
+            "level": "asked",
+            "note": "The Copilot harness has no list to limit them.",
+            "basis": "documented"
+          },
+          {
+            "id": "no-chain",
+            "title": "A specialist cannot start other agents",
+            "level": "applied",
+            "note": "A specialist has no task tool.",
+            "basis": "documented"
+          },
+          {
+            "id": "role-tools",
+            "title": "A specialist only has the tools of its role",
+            "level": "applied",
+            "note": "A planner that must not edit has no edit tool.",
+            "basis": "documented"
+          },
+          {
+            "id": "role-model",
+            "title": "Each agent runs on the model you chose for it",
+            "level": "applied",
+            "note": "Once you map your models.",
+            "basis": "documented"
+          },
+          {
+            "id": "skills",
+            "title": "Cairn's skills are offered",
+            "level": "applied",
+            "note": "The same folder as Copilot CLI.",
+            "basis": "documented"
+          },
+          {
+            "id": "own-skills",
+            "title": "Skills kept for you are never started by the model",
+            "level": "applied",
+            "note": "They are not in the list the model sees. You start them by name.",
+            "basis": "documented"
+          },
+          {
+            "id": "brain",
+            "title": "The brain tools are there",
+            "level": "applied",
+            "note": "The same file as Copilot CLI.",
+            "basis": "documented"
+          },
+          {
+            "id": "brain-reads",
+            "title": "Reading the brain never interrupts you",
+            "level": "missing",
+            "note": "VS Code asks until you allow it.",
+            "basis": "documented"
+          },
+          {
+            "id": "digest",
+            "title": "A session starts with a summary of the brain",
+            "level": "asked",
+            "note": "It reads the hook folder of Copilot CLI, but its page does not say what it does with the summary. The rules ask the model to fetch it.",
+            "basis": "documented"
+          },
+          {
+            "id": "compaction",
+            "title": "The summary comes back after a long conversation is compacted",
+            "level": "missing",
+            "note": "No documented way to add text after a compaction.",
+            "basis": "documented"
+          },
+          {
+            "id": "note-check",
+            "title": "A badly written brain note is caught at once",
+            "level": "missing",
+            "note": "Not installed yet. `cairn brain lint` finds it later.",
+            "basis": "documented"
+          }
+        ]
+      }
+    ]
+  }
+}

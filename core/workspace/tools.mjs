@@ -74,6 +74,10 @@ export function defaultAgent(tool, { home = homedir(), exists = existsSync, read
   return null;
 }
 
+const COORDINATORS = new Set(['cairn:coordinator', 'cairn-coordinator', 'coordinator']);
+/** Whether one of these sessions (the manager's list) got an answer from the coordinator: the guided setup's first session. */
+export const coordinatorAnswered = (sessions) => sessions.some((row) => COORDINATORS.has(row.agentName) && row.turns > 0 && Boolean(row.last) && !row.signedOut);
+
 /**
  * The tools of this computer for the workspace. Never throws; never starts a model.
  * `version` asks each found CLI for its version (one short process each) unless `probe` is false.

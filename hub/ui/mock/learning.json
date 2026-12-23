@@ -1,0 +1,149 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "learning",
+  "generatedAt": "@now(0m)",
+  "notes": [],
+  "data": {
+    "on": true,
+    "everyHours": 6,
+    "schema": "cairn.learn/1",
+    "lookedAt": "@now(-2h)",
+    "last": {
+      "at": "@now(-2h)",
+      "messages": 42,
+      "found": 3,
+      "again": 0,
+      "skipped": {
+        "secret": 1,
+        "pasted": 4,
+        "instructions": 0
+      },
+      "unreadable": 0
+    },
+    "problem": null,
+    "waiting": [
+      {
+        "id": "a1b2c3d4e5f60718",
+        "kind": "correction",
+        "rule": "never",
+        "text": "No, never edit the generated files by hand, run the generator.",
+        "wording": "Never edit the generated files by hand, run the generator.",
+        "title": "Never edit the generated files by hand, run the generator.",
+        "type": "gotcha",
+        "remind": true,
+        "firstAt": "@now(-6d)",
+        "lastAt": "@now(-3h)",
+        "times": 3,
+        "sessions": 2,
+        "tools": [
+          "claude-code",
+          "copilot"
+        ],
+        "projects": [
+          "web-shop"
+        ],
+        "already": null
+      },
+      {
+        "id": "b1b2c3d4e5f60718",
+        "kind": "preference",
+        "rule": "always",
+        "text": "Always write dates as day month year in the documents.",
+        "wording": "Always write dates as day month year in the documents.",
+        "title": "Always write dates as day month year in the documents.",
+        "type": "decision",
+        "remind": true,
+        "firstAt": "@now(-6d)",
+        "lastAt": "@now(-3h)",
+        "times": 1,
+        "sessions": 1,
+        "tools": [
+          "claude-code"
+        ],
+        "projects": [
+          "reports"
+        ],
+        "already": null
+      },
+      {
+        "id": "c1b2c3d4e5f60718",
+        "kind": "decision",
+        "rule": "decided",
+        "text": "We decided to keep prices in cents everywhere.",
+        "wording": "We decided to keep prices in cents everywhere.",
+        "title": "We decided to keep prices in cents everywhere.",
+        "type": "decision",
+        "remind": false,
+        "firstAt": "@now(-6d)",
+        "lastAt": "@now(-3h)",
+        "times": 1,
+        "sessions": 1,
+        "tools": [
+          "kiro"
+        ],
+        "projects": [
+          "web-shop"
+        ],
+        "already": null
+      }
+    ],
+    "kept": {
+      "count": 2,
+      "again": 1
+    },
+    "reminders": [
+      {
+        "note": "Decisions/Commit messages stay short.md",
+        "title": "Commit messages stay short",
+        "text": "Keep commit messages under fifty characters, in English.",
+        "project": null,
+        "state": "on",
+        "again": 1,
+        "keptAt": "@now(-9d)"
+      },
+      {
+        "note": "Gotchas/Tests run in the container.md",
+        "title": "Tests run in the container",
+        "text": "Run the tests in the container, not on the machine.",
+        "project": "web-shop",
+        "state": "changed",
+        "again": 0,
+        "keptAt": "@now(-20d)"
+      }
+    ],
+    "brains": [
+      {
+        "id": "own",
+        "name": "my-brain",
+        "shared": false
+      },
+      {
+        "id": "team-docs",
+        "name": "Team docs",
+        "shared": true
+      }
+    ],
+    "types": [
+      "decision",
+      "gotcha",
+      "procedure",
+      "concept",
+      "reference"
+    ],
+    "doubts": [
+      {
+        "path": "Decisions/Payment provider.md",
+        "title": "Payment provider",
+        "kind": "open",
+        "quote": "The contract is not signed yet.",
+        "date": "2026-08-02",
+        "ageDays": 143,
+        "newer": {
+          "path": "Decisions/Payment contract signed.md",
+          "title": "Payment contract signed",
+          "date": "2026-11-10"
+        }
+      }
+    ]
+  }
+}

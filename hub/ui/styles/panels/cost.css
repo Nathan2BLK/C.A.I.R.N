@@ -1,1 +1,23 @@
 /* Styles of the Control panel "cost" (panels/cost.mjs). Prefix every class with cp-cost-. */
+.cp-cost-page { display: grid; gap: var(--grid-gap); max-width: 980px; }
+.cp-cost-quiet { margin: 0; font-size: var(--p-text-sm); color: var(--text-2); }
+.cp-cost-short, .cp-cost-rows, .cp-cost-load { display: grid; gap: var(--p-space-3); margin: 0; padding: 0; list-style: none; }
+.cp-cost-short a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--p-space-3); color: inherit; text-decoration: none; font-size: var(--p-text-sm); }
+.cp-cost-short .meter-bar { grid-column: 1 / -1; }
+.cp-cost-short a:hover .cp-cost-name { text-decoration: underline; }
+.cp-cost-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cp-cost-n { margin-left: auto; white-space: nowrap; }
+.cp-cost-rows { gap: var(--p-space-4); }
+.cp-cost-rows > li { display: grid; gap: 6px; }
+.cp-cost-rows > li + li { padding-top: var(--p-space-4); border-top: 1px solid var(--line); }
+.cp-cost-head { display: flex; align-items: baseline; gap: var(--p-space-3); }
+.cp-cost-tool { flex: none; font-size: var(--p-text-xs); color: var(--text-3); }
+.cp-cost-line { margin: 0; font-size: var(--p-text-xs); color: var(--text-2); }
+.cp-cost-advice { margin: 0; padding-left: 10px; border-left: 3px solid var(--attention); font-size: var(--p-text-sm); }
+.cp-cost-load { gap: var(--p-space-2); margin: var(--p-space-3) 0; }
+.cp-cost-load li { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) 64px; align-items: center; gap: var(--p-space-3); font-size: var(--p-text-sm); }
+.cp-cost-load .num { text-align: right; }
+.cp-cost-fixed { fill: var(--text-3); }
+.cp-cost-habits { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--p-space-4) var(--p-space-6); margin: 0; }
+.cp-cost-habits dt { font-weight: 600; }
+.cp-cost-habits dd { margin: 2px 0 0; font-size: var(--p-text-sm); color: var(--text-2); }

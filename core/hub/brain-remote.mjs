@@ -4,10 +4,11 @@
 // and the first push stays the Backup tab's own checked push (brain-sync). Preview first, as every change.
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
-import { createPrivateRepo, GithubError, ghRepoInfo, ghStatus } from '../github/gh.mjs';
+import { createPrivateRepo, ghRepoInfo, ghStatus } from '../github/gh.mjs';
 import { checkRepoAccess, idFromRepo, parseRepoInput } from '../brain/github-brain.mjs';
 import { brainGitState, redactUrl, remoteVisibility } from '../brain/sync.mjs';
 import { assertNotOption, git as safeGit } from '../security/git.mjs';
+import { githubError } from './github.mjs';
 import { initBrainRepo } from './vault.mjs';
 import { HubError } from './util.mjs';
 
@@ -105,12 +106,6 @@ export function applyBrainRemote(plan, { git = safeGit, state: stateOf = brainGi
 }
 
 const REPO_DESCRIPTION = 'Private backup of a Cairn brain';
-
-const githubError = (error) => {
-  if (!(error instanceof GithubError)) return error;
-  const status = ['gh-network', 'gh-timeout', 'gh-failed', 'gh-rate'].includes(error.code) ? 502 : 409;
-  return new HubError(status, error.code.replace(/-/g, '_'), error.message, error.fullName ? { fullName: error.fullName } : {});
-};
 
 /**
  * What making a private repository for `brain` in the signed-in GitHub account (through the GitHub CLI) and

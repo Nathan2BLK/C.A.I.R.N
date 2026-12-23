@@ -43,6 +43,7 @@ import { Shelf } from './components/shelf.mjs';
 import { startLiveActivity, openPanel } from './lib/activity.mjs';
 import { JobsDock, LiveButtons, LivePanels } from './components/activity.mjs';
 import { CoachMarks } from './components/tour.mjs';
+import { GoHint } from './components/go-hint.mjs';
 import { startTour } from './lib/tour.mjs';
 import { RECENT_KEY, readRecent, recentRows, searchTermFromPath } from './lib/model-palette.mjs';
 
@@ -123,28 +124,44 @@ function Chips({ data }) {
   return statusChips(data);
 }
 
+// After "g", the next key is a destination for this long; the hint (GoHint) lists the keys meanwhile.
+const GO_MS = 3000;
+
 function useGlobalKeys({ onPalette, onHelp, route }) {
   const pendingG = useRef(0);
+  const hintTimer = useRef(0);
   useEffect(() => {
+    const endGo = () => { pendingG.current = 0; clearTimeout(hintTimer.current); if (ui.get().goKeys) ui.set({ goKeys: false }); };
     const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); onPalette(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); endGo(); onPalette(); return; }
       const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"], dialog[open]');
-      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) { if (pendingG.current) endGo(); return; }
+      if (pendingG.current && Date.now() - pendingG.current < GO_MS) {
+        // A modifier alone (Shift before "?") is not an answer; Escape or any other key ends the wait.
+        if (e.key === 'Shift') return;
+        const r = ROUTES.find((x) => x.key === e.key && routeShownNow(x));
+        endGo();
+        if (r) { e.preventDefault(); navigate(r.name); return; }
+        if (e.key === 'Escape' || e.key === 'g') { e.preventDefault(); return; }
+      }
       if (e.key === '?') { e.preventDefault(); onHelp(); return; }
       // "/" opens the palette from anywhere; the Brain screen keeps it for its own search (lib/shortcuts.mjs).
       if (e.key === '/' && route.name !== 'brain') { e.preventDefault(); onPalette(); return; }
-      if (e.key === 'g') { pendingG.current = Date.now(); return; }
-      if (Date.now() - pendingG.current < 1200) {
-        const r = ROUTES.find((x) => x.key === e.key && routeShownNow(x));
-        pendingG.current = 0;
-        if (r) { e.preventDefault(); navigate(r.name); }
+      if (e.key === 'g') {
+        pendingG.current = Date.now();
+        ui.set({ goKeys: true });
+        clearTimeout(hintTimer.current);
+        hintTimer.current = setTimeout(endGo, GO_MS);
         return;
       }
       if (route.name === 'home' && e.key === 'e') { e.preventDefault(); ui.set({ editHome: !ui.get().editHome }); }
       if (route.name === 'home' && e.key === 'r') { e.preventDefault(); invalidate('/api/'); toast({ tone: 'info', title: 'Refreshing all cards', timeout: 2000 }); }
     };
+    // A click or leaving the window also ends the wait, so the hint never stays over what the person does next.
     addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
+    addEventListener('pointerdown', endGo);
+    addEventListener('blur', endGo);
+    return () => { removeEventListener('keydown', onKey); removeEventListener('pointerdown', endGo); removeEventListener('blur', endGo); clearTimeout(hintTimer.current); };
   }, [route.name]);
 }
 
@@ -272,6 +289,7 @@ function App() {
       onRecent=${(r) => ui.set({ shortcuts: false, palette: true, paletteQuery: r.label })}
       onTour=${() => { ui.set({ shortcuts: false }); startTour({ from: main.current }); }} />
     <${Boundary} what="the tour" compact fallback=${null}><${CoachMarks} /></${Boundary}>
+    <${Boundary} what="the go-to keys" compact fallback=${null}><${GoHint} open=${!!u.goKeys} current=${route.name} /></${Boundary}>
     <${Drawer} open=${!!drawer} title=${drawer && drawer.title} subtitle=${drawer && drawer.subtitle} onClose=${closeDrawer}
       actions=${drawer && drawer.actions ? drawer.actions() : null}>${drawer ? html`<${Boundary} what="these details" compact resetKey=${drawer}><${DrawerBody} drawer=${drawer} /></${Boundary}>` : null}</${Drawer}>
     <${ConfirmDialog} key=${confirm ? confirm.key : 'none'} open=${!!confirm} action=${confirm && confirm.action} params=${confirm ? confirm.params || {} : {}}

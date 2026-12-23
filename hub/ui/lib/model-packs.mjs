@@ -15,7 +15,7 @@ export function packsView(rows = []) {
   const packs = rows.map((p) => {
     const c = p.contents || null;
     const agents = c ? c.agents : [];
-    const stones = agents.length ? agents.map((a) => ({ off: a.off }))
+    const stones = agents.length ? agents.map((a) => ({ off: a.off || !!a.out }))
       : Array.from({ length: Math.min(6, Math.max(1, c ? c.counts.skills : 1)) }, () => ({ off: false }));
     return { ...p, layerId: LAYER_ID[p.layer] || 'community', counts: c ? c.counts : null, stones };
   });
@@ -26,7 +26,7 @@ export function packsView(rows = []) {
   const updates = packs.filter((p) => p.update && p.update.available).length;
   const stats = [
     { id: 'on', label: 'Packs on', value: `${fmtInt(on.length)}`, hint: `of ${plural(packs.length, 'pack')} on this laptop` },
-    { id: 'agents', label: 'Agents at work', value: fmtInt(agentsOn), hint: agentsOff ? `${fmtInt(agentsOff)} turned off by you` : 'Every agent of your packs' },
+    { id: 'agents', label: 'Agents at work', value: fmtInt(agentsOn), hint: agentsOff ? `${fmtInt(agentsOff)} turned off` : 'Every agent of your packs' },
     { id: 'skills', label: 'Skills ready', value: fmtInt(on.reduce((s, p) => s + (p.counts ? p.counts.skills : 0), 0)), hint: 'Loaded only when a task needs them' },
     { id: 'words', label: 'Words they add', value: words ? `+${fmtInt(words)}` : '–', hint: words ? 'Always loaded, on top of the base' : 'Measured after the next install' },
   ];

@@ -22,6 +22,7 @@ import { journey } from '../components/setup-journey.mjs';
 import { ToolsCard, toolDrawer } from '../components/setup-sections.mjs';
 import { SetupPreviewDialog } from '../components/setup-preview.mjs';
 import { VaultConnect } from '../components/vault-connect.mjs';
+import { GithubConnect, useGithub } from '../components/github-connect.mjs';
 import { SignInCard, SignInNotice, useSignIns } from '../components/ws-signin.mjs';
 import { signInSummary } from '../lib/model-signin.mjs';
 import { BackgroundCard } from '../components/background.mjs';
@@ -115,7 +116,6 @@ function Install({ m, sm, ctx }) {
 
 // Where a person makes a repository themselves, opened in their browser (nothing is loaded from it here).
 const NEW_REPOSITORY = 'https://github.com/new';
-const GITHUB_CLI = 'https://cli.github.com';
 const HAVE = [
   { value: 'new', label: 'No, make me one', icon: 'plus', title: 'Cairn makes a personal brain on this computer' },
   { value: 'have', label: 'Yes, I have one', icon: 'brain', title: 'A GitHub repository, an Obsidian vault or a folder' },
@@ -196,6 +196,7 @@ function BrainBackup({ res }) {
   const [busy, setBusy] = useState(false);
   const [making, setMaking] = useState(false);
   const gh = useResource('/api/github', { skip: b.stage !== 'remote' });
+  const github = useGithub({ skip: b.stage !== 'remote' });
   const offer = githubOffer(gh.env || (gh.data ? { data: gh.data } : null));
   if (res.status === 'error') return html`<${Notice} tone="warn" action=${{ label: 'Try again', onClick: res.reload }}>The backup state of your brain could not be read.</${Notice}>`;
   if (b.stage === 'unknown') return res.status === 'ready' ? null : html`<${Skeleton} lines=${3} label="Looking at your brain" />`;
@@ -248,8 +249,7 @@ function BrainBackup({ res }) {
             <p class="small muted">Name it <code>${suggested}</code>, keep <strong>Private</strong>, and leave everything else unticked (no README, no licence): it must be empty. The page opens with the name and Private already filled in.</p>
             <div class="wl-acts"><a class="btn btn-secondary btn-sm" href=${`${NEW_REPOSITORY}?name=${encodeURIComponent(suggested)}&visibility=private`} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${14} /> Open GitHub: new repository</a></div>
           </details>
-          ${offer.mode === 'signin' || offer.mode === 'install' ? html`<p class="faint small">${offer.mode === 'signin' ? 'The GitHub CLI is installed but not signed in. Run gh auth login in a terminal, then check again, and Cairn can make the repository for you.' : html`Optional: install the <a href=${GITHUB_CLI} target="_blank" rel="noopener noreferrer">GitHub CLI</a> and sign in once (gh auth login), and Cairn can make the repository for you.`}
-            <${Button} variant="ghost" size="sm" icon="refresh" onClick=${() => gh.reload()}>Check again</${Button}></p>` : null}`}
+          ${offer.mode === 'signin' || offer.mode === 'install' ? html`<p class="faint small">Or let Cairn make it for you, once GitHub is signed in on this computer:</p><${GithubConnect} g=${github} />` : null}`}
       </div></li>
       <li class=${`is-${two.state}`}>${mark(two.state)}<div>
         <h4>${two.title}</h4>
@@ -322,8 +322,8 @@ function Session({ m, sm }) {
           : html`<p class="faint small">No AI tool found yet.</p>`}
       </div>
     </div>
-    <label class="wl-tick"><input type="checkbox" checked=${done} onChange=${(e) => journey.set({ open: e.currentTarget.checked })} />
-      <span><strong>I talked to the coordinator</strong><span class="muted small"> Cairn cannot see this by itself, so you say it.</span></span></label>
+    ${m.step.seen ? html`<${Notice} tone="ok">The coordinator answered you in the Workspace.</${Notice}>` : html`<label class="wl-tick"><input type="checkbox" checked=${done} onChange=${(e) => journey.set({ open: e.currentTarget.checked })} />
+      <span><strong>I talked to the coordinator</strong><span class="muted small"> A session in the Workspace ticks this by itself. Cairn cannot see one in your own tool, so you say it.</span></span></label>`}
   </div>`;
 }
 

@@ -142,7 +142,8 @@ export class CreationIndex {
   }
 
   #saveCache(ids) {
-    for (const id of this.cache.keys()) if (!ids.has(id)) { this.cache.delete(id); this.dirty = true; }
+    const cache = this.#readCache(); // not read yet when no session exists
+    for (const id of cache.keys()) if (!ids.has(id)) { cache.delete(id); this.dirty = true; }
     if (!this.dirty) return;
     this.dirty = false;
     try { writeFileAtomic(this.cachePath, `${JSON.stringify({ schema: 'cairn.workspace-creations/1', sessions: Object.fromEntries(this.cache) })}\n`, { mode: 0o600 }); } catch { /* read-only home: read again next time */ }

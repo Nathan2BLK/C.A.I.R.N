@@ -170,7 +170,7 @@ The table below shows what else is on the left rail. Some of it is newer than th
 | [The app and `cairn hub`](docs/howto/hub.md), [desktop app](docs/howto/desktop.md) | [Checks and budgets](docs/CHECKS.md) | [Definition lint](docs/DEFINITION-LINT.md) |
 | Your tool: [Claude Code](docs/howto/claude-code.md), [Codex](docs/howto/codex.md), [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md) | [Transcript replay evaluation](docs/REPLAY.md) | [Cairn API](docs/hub/API.md) (local, on 127.0.0.1) |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Hub performance](docs/PERFORMANCE.md) | [Deck branding and Slidev theme](docs/PACK-CAIRN-DECK.md) |
-| [Workspace](docs/howto/workspace.md), [running on a schedule](docs/howto/schedule.md), [Kiro checklist](docs/KIRO-CHECKLIST.md) | [Threat model](docs/THREAT-MODEL.md), [Security standards](docs/SECURITY-STANDARDS.md) | [What 1.x keeps stable](docs/STABILITY.md), [Changelog](CHANGELOG.md) |
+| [Workspace](docs/howto/workspace.md), [running on a schedule](docs/howto/schedule.md), [Kiro checklist](docs/KIRO-CHECKLIST.md) | [What Cairn guarantees](docs/GUARANTEES.md), [Threat model](docs/THREAT-MODEL.md), [Security standards](docs/SECURITY-STANDARDS.md) | [What 1.x keeps stable](docs/STABILITY.md), [Changelog](CHANGELOG.md) |
 
 The same documentation, with search and an architecture explorer, is built into the app (`cairn hub`, then the book icon) and works offline. Use `npm test` and `npm run lint` for the project checks.
 

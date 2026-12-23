@@ -1,0 +1,46 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "github/repos",
+  "generatedAt": "@now(-1m)",
+  "data": {
+    "repos": [
+      {
+        "name": "you/life-brain",
+        "private": true,
+        "pushedAt": "@now(-3h)",
+        "canPush": true,
+        "archived": false
+      },
+      {
+        "name": "field-guides/team-brain",
+        "private": true,
+        "pushedAt": "@now(-2d)",
+        "canPush": true,
+        "archived": false
+      },
+      {
+        "name": "you/trail-notes",
+        "private": true,
+        "pushedAt": "@now(-6d)",
+        "canPush": true,
+        "archived": false
+      },
+      {
+        "name": "field-guides/handbook",
+        "private": false,
+        "pushedAt": "@now(-12d)",
+        "canPush": false,
+        "archived": false
+      },
+      {
+        "name": "you/old-notes",
+        "private": true,
+        "pushedAt": "@now(-400d)",
+        "canPush": false,
+        "archived": true
+      }
+    ],
+    "more": false
+  },
+  "notes": []
+}

@@ -8,12 +8,15 @@ import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { redactSecrets } from '../brain/secrets.mjs';
 import { logEvent } from '../log/events.mjs';
 import { applyEvent, emptySession, reduceEvents, sessionSummary } from '../../hub/ui/lib/workspace-events.mjs';
+import { sessionProof } from '../../hub/ui/lib/proof.mjs';
 import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
 import { handover } from './handover.mjs';
 import { assess, decide, FULL_TRUST_MINUTES, seenAfter } from './autonomy.mjs';
+import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
+import { memory, processes, weigh } from './machine.mjs';
 import { hasStrictRule, normalizeRules, rulesForAnyAgent, rulesProblem, strictestRules } from '../../hub/ui/lib/autonomy-rules.mjs';
 import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validOptionValue, validToolSessionId } from './argv-values.mjs';
@@ -28,7 +31,6 @@ import { CreationIndex } from './creations.mjs';
 // The tools that name the agent behind each request (their helpers included). The others are judged as one.
 const SAYS_AGENT = new Set(['claude-code', 'copilot']);
 
-export const MAX_LIVE = 8;
 export const MAX_MEMORY = 5000;
 export const KEEP_SESSIONS = 200;
 export const MAX_TEXT_IN = 100_000;
@@ -43,7 +45,9 @@ const MASKED_FIELDS = ['text', 'output', 'detail', 'title', 'brief'];
 
 function mask(event) {
   let changed = null;
-  for (const field of MASKED_FIELDS) {
+  // The whole command of a step is kept for the proof (hub/ui/lib/proof.mjs): masked like its title and its output.
+  // A question keeps its command as it is: nobody should allow what they were not shown whole.
+  for (const field of event.type === 'tool.call' ? [...MASKED_FIELDS, 'command'] : MASKED_FIELDS) {
     if (typeof event[field] !== 'string' || !event[field]) continue;
     const { text, count } = redactSecrets(event[field]);
     if (count) { changed = changed ?? { ...event }; changed[field] = text; }
@@ -135,7 +139,7 @@ export function checkChoices(choices) {
 
 export class WorkspaceManager {
   /** cairnHome: Cairn's state folder (~/.cairn); userHome: the person's home folder. */
-  constructor({ cairnHome, userHome = homedir(), env = process.env, platform = process.platform, spawnImpl, now = () => new Date(), resolve: resolveSeam, maxLive = MAX_LIVE, titleOf = null, titleDelays = [1500, 8000], trustMs = FULL_TRUST_MINUTES * 60_000 } = {}) {
+  constructor({ cairnHome, userHome = homedir(), env = process.env, platform = process.platform, spawnImpl, now = () => new Date(), resolve: resolveSeam, maxLive = null, sleepTickMs = 60_000, processesOf = processes, titleOf = null, titleDelays = [1500, 8000], trustMs = FULL_TRUST_MINUTES * 60_000 } = {}) {
     this.trustMs = trustMs;
     this.cairnHome = cairnHome ?? env.CAIRN_HOME ?? join(userHome, '.cairn');
     this.home = userHome;
@@ -144,7 +148,9 @@ export class WorkspaceManager {
     this.spawnImpl = spawnImpl;
     this.now = now;
     this.resolveLaunch = resolveSeam ?? ((name, options) => resolveLaunch(name, { platform, env, ...options }));
-    this.maxLive = maxLive;
+    this.openLimit = maxLive;
+    this.sleepTickMs = sleepTickMs;
+    this.processesOf = processesOf;
     this.titleOf = titleOf ?? ((tool, sessionId) => toolTitle(tool, sessionId, { home: userHome }));
     this.titleDelays = titleDelays;
     this.dir = join(this.cairnHome, 'workspace', 'sessions');
@@ -155,6 +161,7 @@ export class WorkspaceManager {
     // What was brought from a copy into the person's folder, kept so it can be undone (landings.mjs).
     this.landingsDir = join(this.cairnHome, 'workspace', 'landings');
     this.sessions = new Map(); // id -> record
+    this.closers = new Set(); // what else runs for the Workspace and stops with it (the check of a comparison)
     this.index = this.#readIndex();
     this.#closeLost();
     this.projects = new ProjectStore({ cairnHome: this.cairnHome, platform, now });
@@ -190,7 +197,7 @@ export class WorkspaceManager {
   #closeLost() {
     let changed = false;
     for (const row of this.index) {
-      if (['ended', 'failed', 'stopped'].includes(row.status)) continue;
+      if (['ended', 'failed', 'stopped', 'asleep'].includes(row.status)) continue;
       const event = { seq: (row.lastSeq ?? 0) + 1, at: this.now().toISOString(), type: 'session.ended', code: null, signal: null, reason: 'lost' };
       try { mkdirSync(this.dir, { recursive: true }); appendFileSync(this.#logPath(row.id), `${JSON.stringify(event)}\n`); } catch { /* keep going */ }
       Object.assign(row, { status: 'ended', endedAt: event.at, pending: 0, lastSeq: event.seq });
@@ -207,6 +214,55 @@ export class WorkspaceManager {
       place: row.place ?? row.meta?.place ?? null, source: row.source ?? row.meta?.source ?? null });
     if (!events.length) Object.assign(state, { title: row.title, status: row.status ?? 'ended', endReason: 'lost' });
     return { state, events: events.slice(-MAX_MEMORY) };
+  }
+
+  // ---- this computer ----
+  /** The person's own limits (Workspace > This computer), read again each time; the defaults when unreadable. */
+  #prefs() {
+    try { return normalizeWorkspacePrefs(parseJson(readFileSync(join(this.cairnHome, 'hub', 'settings.json'), 'utf8'))?.workspace); } catch { return normalizeWorkspacePrefs(null); }
+  }
+  get maxLive() { return this.openLimit ?? this.#prefs().openLimit; }
+
+  /** A session that waits for the person and that its tool can open again as it was. */
+  #canSleep(rec) {
+    const { state } = rec;
+    return Boolean(rec.driver?.alive) && !rec.sleeping && state.status === 'ready' && state.mode !== 'full' && !(rec.driver.queued > 0)
+      && !state.agents.some((agent) => agent.id !== 'main' && agent.status === 'working') && this.#canContinue(state, rec.meta);
+  }
+
+  /** Close the tool of a session that waits, to free its memory. The next message opens it again. */
+  sleep(id) {
+    const rec = this.#liveDriver(id);
+    if (!this.#canSleep(rec)) throw new WorkspaceError(409, 'cannot_sleep', rec.sleeping ? 'This session is already going to sleep.' : 'Only a session that waits for your message, and that its tool can open again, can be put to sleep.');
+    rec.sleeping = true;
+    rec.driver.stop({ asleep: true });
+    return this.#summary(rec);
+  }
+
+  /** Puts to sleep what has waited longer than the person chose. Runs only while a session is open. */
+  #watchSleep() {
+    if (this.sleepTimer) return;
+    this.sleepTimer = setInterval(() => {
+      const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive);
+      if (!live.length) { clearInterval(this.sleepTimer); this.sleepTimer = null; return; }
+      const minutes = this.#prefs().sleepAfter;
+      if (!minutes) return;
+      const before = this.now().getTime() - minutes * 60_000;
+      for (const rec of live) if (this.#canSleep(rec) && Date.parse(rec.state.updatedAt) <= before) this.sleep(rec.state.id);
+    }, this.sleepTickMs);
+    this.sleepTimer.unref?.();
+  }
+
+  /** What the open sessions weigh now (machine.mjs). */
+  async machine() {
+    const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive);
+    const weights = weigh(live.length ? await this.processesOf({ platform: this.platform }) : [], live.map((rec) => rec.driver.pid));
+    const { sleepAfter, openLimit } = this.#prefs();
+    return {
+      memory: { ...memory({ platform: this.platform }), cairn: process.memoryUsage().rss },
+      limit: this.openLimit ?? openLimit, sleepAfter,
+      sessions: live.map((rec) => ({ ...this.#summary(rec), bytes: weights.get(rec.driver.pid)?.bytes ?? null, programs: weights.get(rec.driver.pid)?.programs ?? null, canSleep: this.#canSleep(rec) })),
+    };
   }
 
   // ---- approvals ----
@@ -368,6 +424,16 @@ export class WorkspaceManager {
     return { summary: this.#summary(rec), state: rec.state };
   }
 
+  /**
+   * What a turn of the session claims, set against what the session shows (hub/ui/lib/proof.mjs): the last finished
+   * turn unless `turn` names another. Read only: nothing is run and nothing is written.
+   */
+  proof(id, { turn = null } = {}) {
+    const { state } = this.#record(id);
+    if (turn !== null && (!Number.isInteger(turn) || turn < 1 || turn > state.turn)) throw new WorkspaceError(400, 'invalid_turn', `turn must be a whole number from 1 to ${Math.max(1, state.turn)} for this session.`);
+    return sessionProof(state, { turn });
+  }
+
   /** Events after `after`. `reset` says the caller missed events and must reload the session. */
   events(id, after = 0) {
     const rec = this.#record(id);
@@ -408,7 +474,7 @@ export class WorkspaceManager {
       const full = mask({ ...event, seq: rec.state.lastSeq + 1, at: this.now().toISOString() });
       applyEvent(rec.state, full);
       this.#notice(rec, full);
-      if (full.type === 'session.ended') clearTimeout(rec.trustTimer);
+      if (full.type === 'session.ended') { clearTimeout(rec.trustTimer); rec.sleeping = false; }
       this.#journal(rec, full);
       rec.events.push(full);
       if (rec.events.length > MAX_MEMORY) { rec.events.splice(0, rec.events.length - MAX_MEMORY); rec.firstSeq = rec.events[0].seq; }
@@ -561,7 +627,7 @@ export class WorkspaceManager {
   /** `carry` comes from switchTool only, never from a request: { from, tool, title, brief, scratch, scratchOf }. */
   start(body = {}, carry = null) {
     const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive && rec.state.id !== carry?.from).length;
-    if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one before starting another (at most ${this.maxLive}).`);
+    if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are open, the most you allow at once. Stop one, or put one to sleep under This computer.`);
     const planned = this.plan({ ...body, scratch: carry?.scratch ?? null });
     const { tool, launch, chat, options } = planned;
     const id = `ws-${this.now().getTime().toString(36)}-${randomBytes(3).toString('hex')}`;
@@ -585,8 +651,9 @@ export class WorkspaceManager {
     if (options.level === 'full') { this.#armTrust(rec, Date.now() + this.trustMs, 'ask'); options.until = new Date(rec.trustUntil).toISOString(); }
     this.sessions.set(id, rec);
     rec.driver = this.#driver(tool, launch, folder, options, rec);
-    if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief }); }
+    if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief, ...(carry.fresh ? { fresh: true } : {}) }); }
     rec.driver.start();
+    this.#watchSleep();
     this.#sayUnreadable(rec);
     if (typeof body.text === 'string' && body.text.trim()) rec.driver.prompt(body.text, { brief: carry?.brief ?? null });
     return this.#summary(rec);
@@ -604,20 +671,25 @@ export class WorkspaceManager {
   /**
    * Carry a conversation on in another tool: a new session in the same folder, told what was said so far
    * (handover.mjs), with the person's next message. Same approvals.
+   * `fresh`: the same tool and agent with an empty context, when the conversation has grown too long to be worth
+   * sending again. It keeps the model and settings chosen here; `option` changes one of those the tool offered.
    */
-  switchTool(id, { tool: toolId, text, agent, preview = false } = {}) {
+  switchTool(id, { tool: toolId, text, agent, preview = false, fresh = false, option = null } = {}) {
     const rec = this.#record(id);
     const { state } = rec;
-    const tool = toolById(toolId);
+    const tool = toolById(fresh ? toolId ?? state.tool : toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${String(toolId).slice(0, 40)}.`);
     if (!preview && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
-    const as = agent === undefined ? defaultAgent(tool, { home: this.home }) : agent;
-    if (tool.id === state.tool && as === state.agentName && state.agentActive !== false) throw new WorkspaceError(400, 'same_tool', `This conversation is already in ${tool.name}, with the same agent.`);
-    if (state.turnOpen) throw new WorkspaceError(409, 'working', `${toolById(state.tool)?.name ?? 'The agent'} is still working: let it finish or stop it, then switch.`);
+    if (fresh && tool.id !== state.tool) throw new WorkspaceError(400, 'not_fresh', 'A fresh start stays in the same tool. To change tools, leave fresh out.');
+    if (option !== null && !fresh) throw new WorkspaceError(400, 'invalid_option', 'option goes with fresh: true.');
+    const choices = fresh ? this.#freshChoices(rec, option) : null;
+    const as = agent !== undefined ? agent : fresh ? (state.agentActive === false ? null : state.agentName ?? null) : defaultAgent(tool, { home: this.home });
+    if (!fresh && tool.id === state.tool && as === state.agentName && state.agentActive !== false) throw new WorkspaceError(400, 'same_tool', `This conversation is already in ${tool.name}, with the same agent.`);
+    if (state.turnOpen) throw new WorkspaceError(409, 'working', `${toolById(state.tool)?.name ?? 'The agent'} is still working: let it finish or stop it, then ${fresh ? 'start fresh' : 'switch'}.`);
     const from = toolById(state.tool)?.name ?? state.tool;
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
-    const brief = handover(state, { from, before: this.#earlierParts(state) });
+    const brief = handover(state, { from, before: this.#earlierParts(state), fresh });
     // A conversation on a separate copy goes on in the other tool on the same copy, never in the person's folder.
     const onCopy = this.#isCopySession(rec);
     const where = onCopy ? { cwd: rec.meta.source ?? state.source, place: 'copy', copy: rec.meta.copy ?? state.id } : { cwd: state.cwd, place: 'folder', copy: null };
@@ -628,7 +700,21 @@ export class WorkspaceManager {
     return this.start({
       tool: tool.id, cwd: isChat ? null : where.cwd, text, level: state.mode === 'full' ? 'ask' : state.mode ?? 'ask',
       agent: as, place: where.place, copy: where.copy,
-    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, seen: rec.meta.seen ?? {}, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
+      ...(fresh ? { model: choices.model, options: choices.options, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null } : {}),
+    }, { from: state.id, fresh, tool: state.tool, title: state.toolTitle ?? state.title, seen: rec.meta.seen ?? {}, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
+  }
+
+  /** The model and settings a fresh start keeps, with the one the person changes. Only what this session's tool offered. */
+  #freshChoices(rec, option) {
+    const kept = { ...(rec.meta.choices ?? {}) };
+    let model = rec.meta.model ?? null;
+    if (option !== null) {
+      const known = rec.state.options.find((o) => o.id === option?.id);
+      if (!known || !known.choices.some((choice) => choice.value === option.value)) throw new WorkspaceError(400, 'invalid_option', 'Send option as { id, value }, with a value this session\'s tool offers.');
+      kept[known.id] = option.value;
+      if (known.category === 'model') model = null; // a model typed by hand at the start would win over the choice
+    }
+    return { model, options: Object.keys(kept).length ? kept : null };
   }
 
   /**
@@ -668,7 +754,7 @@ export class WorkspaceManager {
     if (toolSessionId && !validToolSessionId(toolSessionId)) throw new WorkspaceError(409, 'cannot_continue', 'The tool\'s session id is not one Cairn can pass on; start a new session.');
     if (!tool?.supports.resume || !toolSessionId) throw new WorkspaceError(409, 'cannot_continue', `${tool?.name ?? 'This tool'} cannot reopen this session; start a new one.`);
     const live = [...this.sessions.values()].filter((r) => r.driver?.alive).length;
-    if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one first.`);
+    if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are open, the most you allow at once. Stop one, or put one to sleep under This computer.`);
     const isChat = Boolean(rec.state.scratch || rec.meta.scratch);
     // A session on a separate copy reopens on that copy, never in the person's folder.
     const onCopy = this.#copyOf(rec);
@@ -679,6 +765,7 @@ export class WorkspaceManager {
     rec.rules = this.#levelRules(options.level);
     rec.driver = this.#driver(tool, launch, folder, { ...options, resume: toolSessionId }, rec);
     rec.driver.start();
+    this.#watchSleep();
     if (typeof text === 'string' && text.trim()) rec.driver.prompt(text);
     return this.#summary(rec);
   }
@@ -691,9 +778,19 @@ export class WorkspaceManager {
 
   prompt(id, text) {
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
+    const known = this.#record(id);
+    // Asleep, or falling asleep: the message opens the session again instead of reaching a tool that is closing.
+    if (known.sleeping || (!known.driver?.alive && known.state.asleep)) return this.#wake(known, text);
     const rec = this.#liveDriver(id);
     const { queued } = rec.driver.prompt(text);
     return { ...this.#summary(rec), queued };
+  }
+
+  async #wake(rec, text) {
+    const until = Date.now() + 8000;
+    while (rec.driver?.alive && Date.now() < until) await new Promise((done) => { setTimeout(done, 50); });
+    if (rec.driver?.alive && !rec.sleeping) return this.prompt(rec.state.id, text); // another message woke it first
+    return { ...this.continue(rec.state.id, { text }), queued: 0, woken: true };
   }
 
   /** Full trust is never turned on by a stray click or an old request: the person confirms it each time. */
@@ -828,6 +925,7 @@ export class WorkspaceManager {
   }
 
   stopAll() {
+    for (const stop of this.closers) { try { stop(); } catch { /* keep stopping the others */ } }
     for (const rec of this.sessions.values()) { try { rec.driver?.stop(); } catch { /* keep stopping the others */ } }
   }
 

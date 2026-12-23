@@ -5,7 +5,9 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { readBrand } from '../branding/read.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
-import { getPacksRoot, readPackFolder, readPackRecords } from '../packs.mjs';
+import { MODULES_SINCE, modulePartProblems, readModules } from '../pack-modules.mjs';
+import { getPacksRoot, readPackFolder, readPackRecords, recordModuleProblems } from '../packs.mjs';
+import { satisfies } from '../spec/semver.mjs';
 import { packPresetFindings } from '../presets.mjs';
 import { packPolicyFindings } from '../policy/org.mjs';
 import { scanDirectory } from '../security/scan.mjs';
@@ -184,6 +186,15 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
   }
   if (artifacts.modes.length > 0) add('pack-modes', 'info', `The pack adds coordinator modes (${names.mode.join(', ')}); their routes and rules are loaded in the coordinator on every turn once the pack is enabled.`);
   if (artifacts.builtins.length > 0) add('pack-builtins', 'warn', 'The pack allows harness built-in agents (builtins); the user sees them in the roster once the pack is enabled.');
+  // Optional modules: shape, names and what a mode needs are the contract; the rest is advice for the author.
+  if (manifest.modules !== undefined || manifest.profiles !== undefined) {
+    const problems = recordModuleProblems({ ...record, artifacts });
+    for (const problem of problems) add('pack-modules', 'error', problem, 'pack.json');
+    if (!problems.length) {
+      for (const warning of modulePartProblems(readModules(manifest), artifacts).warnings) add('module-needs', 'warn', warning, 'pack.json');
+      if (manifest.cairn === undefined || ['1.0.0', '1.1.0', '1.2.0'].some((version) => satisfies(version, manifest.cairn))) add('module-old-cairn', 'info', `A Cairn older than ${MODULES_SINCE} does not know modules and turns on the whole pack. Ask for "cairn": ">=${MODULES_SINCE.replace(/\.0$/, '')}" when that matters.`, 'pack.json');
+    }
+  }
   const capabilities = capabilitiesOf(artifacts);
   for (const skill of capabilities.skills) {
     const what = [skill.allowedTools ? `pre-approves tools (allowed-tools: ${skill.allowedTools})` : null, skill.hooks ? 'declares hooks' : null,

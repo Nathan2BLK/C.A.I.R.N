@@ -121,6 +121,7 @@ export default defineConfig({
               label: 'Project',
               items: [
                 { label: 'Architecture notes', slug: 'reference/architecture' },
+                { label: 'What Cairn guarantees', slug: 'reference/guarantees' },
                 { label: 'Threat model', slug: 'reference/threat-model' },
                 { label: 'Security policy', slug: 'reference/security' },
                 { label: 'Security standards', slug: 'reference/security-standards' },
