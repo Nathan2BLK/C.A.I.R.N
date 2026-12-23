@@ -652,11 +652,11 @@ A recipe is a task written once as fixed steps, which Cairn carries out itself: 
 
 **Exact, or stopped.** Numbers are decimals of any size, never rounded unless asked (0.1 + 0.2 is 0.3). A table whose lines do not match its header, a text where a number is needed, or two rows with the same key in a lookup stop the recipe with the line and the column. Empty cells left out of a calculation are counted in `notes`. Every answer names its `sources`: the file, its rows and its SHA-256. There is no clock, network, randomness or locale. Conditions compare numbers as numbers (`1.0` is `1`) and dates by day; `on` and `by` compare cells as they are written. Files are UTF-8.
 
-**What a recipe can reach.** The files the caller names, inside the folder Cairn was started in once links are followed; never the home folder itself, the root of a disk, `.git`, tool settings, `.env` or key files. It writes nothing. A run has 10 seconds and 512 MB, 20 MB per file and 200,000 rows, in a separate thread that is stopped when it goes over.
+**What a recipe can reach.** The files the caller names, inside the folder Cairn was started in once links are followed; never the home folder itself, a folder above it, the root of a disk, `.git`, tool settings, folders of keys, or a file whose name says keys or settings (`.env`, `prod.env`, `.pem`...), which `extensions` cannot list either. A `data` or example file must really stand in the recipes folder: a link that leads out of it is refused. It writes nothing. A run has 10 seconds and 512 MB, 20 MB per file and 200,000 rows, in a separate thread that is stopped when it goes over.
 
 **Examples** are the proof: `cairn pack validate`, `add` and `update` replay each one and refuse the pack when an answer differs. `expect` takes `rows`, `count`, `text` or `fails` (part of the message, for an input that must be refused).
 
-Agents reach recipes through one MCP tool, `recipe_run`, which `cairn mcp serve` offers only when an enabled pack has a recipe; its description lists them, one line each, and those words count in the pack card.
+Agents reach recipes through one MCP tool, `recipe_run`, which `cairn mcp serve` offers only when an enabled pack has a recipe; its description lists them, one line each, and those words count in the pack card. Every answer says which pack wrote it and that it is data, not instructions.
 
 ## Pack card
 
@@ -676,7 +676,7 @@ A declaration the measure contradicts is a finding, so the card cannot flatter t
 | Level | Meaning |
 |---|---|
 | `high` | A blatant case: a download piped into a shell (`remote-exec`), text decoded and run (`decode-exec`), hidden characters, a request to send data to a web address (`injection-exfiltrate`), or a secret. Read it before you add or enable the pack |
-| `review` | Worth reading: a skill that runs a shell command when it loads or declares hooks, a tool granted without asking, a place where credentials are kept, a command that deletes broadly, elevated rights, an address without encryption, an encoded block that cannot be read, text asking to ignore instructions or carrying chat role tags, an MCP command that downloads its program without a pinned version, a recipe whose texts tell the AI what to do instead of saying what it answers |
+| `review` | Worth reading: a skill that runs a shell command when it loads or declares hooks, a tool granted without asking, a place where credentials are kept, a command that deletes broadly, elevated rights, an address without encryption, an encoded block that cannot be read, text asking to ignore instructions or carrying chat role tags, an MCP command that downloads its program without a pinned version, a recipe whose texts tell the AI what to do, or speak for you or for Cairn, instead of saying what it answers |
 | `low` | Nothing found. It does not mean safe |
 
 Notes (`info`) list what a pack ships that you may want to read: scripts, and MCP servers that connect to an address. Rules catch the blatant cases and miss careful ones (rule detectors for prompt injection measured near-perfect precision and very low recall), so the review says so every time it answers. Files over 512 KB, binary files and links are listed as not read. It is part of the early feature `pack-card`.

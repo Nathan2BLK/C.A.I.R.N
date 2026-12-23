@@ -8,7 +8,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { parseJson, readFileWithStat } from '../fs/json.mjs';
 import { ARTIFACT_NAME, MAX_ARTIFACT_NAME } from '../spec/ids.mjs';
 import { unsafeKey } from '../security/safe-keys.mjs';
-import { relativeProblem } from '../security/real-path.mjs';
+import { isInsideReal, realPathOf, relativeProblem } from '../security/real-path.mjs';
 
 export const RECIPE_SCHEMA = 'cairn.recipe/1';
 export const LIMITS = Object.freeze({ fileBytes: 64 * 1024, recipes: 50, steps: 30, inputs: 12, examples: 20, pattern: 300, outputRows: 500 });
@@ -17,6 +17,9 @@ export const READ_FORMATS = Object.freeze(['csv', 'json', 'jsonl', 'lines']);
 export const CONDITIONS = Object.freeze(['=', '!=', '>', '>=', '<', '<=', 'contains', 'starts with', 'ends with', 'matches', 'in', 'empty', 'not empty']);
 export const CALCULATIONS = Object.freeze(['add', 'subtract', 'multiply', 'divide', 'days between']);
 export const OUTPUTS = Object.freeze(['table', 'csv', 'json', 'text']);
+
+// Kinds of file that hold keys or settings: a recipe can never ask for one (core/recipes/run.mjs refuses them by name too).
+export const CLOSED_EXTENSIONS = Object.freeze(['.env', '.envrc', '.pem', '.key', '.p12', '.pfx', '.kdbx', '.age']);
 
 const NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -61,6 +64,7 @@ export function recipeProblems(value, { fileExists = () => true } = {}) {
     if (input.optional !== undefined && typeof input.optional !== 'boolean') say(`${where}: "optional" is true or false`);
     if (input.type === 'choice' && !(Array.isArray(input.choices) && input.choices.length > 0 && input.choices.length <= 50 && input.choices.every((item) => isText(item, 100)))) say(`${where}: "choices" must list its values`);
     if (input.type === 'file' && !(Array.isArray(input.extensions) && input.extensions.length > 0 && input.extensions.every((item) => typeof item === 'string' && /^\.[a-z0-9]{1,12}$/.test(item)))) say(`${where}: "extensions" must list the kinds of file it takes, such as [".csv"]`);
+    else if (input.type === 'file') for (const item of input.extensions) if (CLOSED_EXTENSIONS.includes(item)) say(`${where}: ${item} files hold keys or settings, so a recipe cannot read them`);
     for (const bound of ['min', 'max']) if (input[bound] !== undefined && (input.type !== 'number' || typeof input[bound] !== 'number')) say(`${where}: "${bound}" is a number, for a number input`);
     if (input.default !== undefined) {
       if (input.type === 'file') say(`${where}: a file has no default`);
@@ -237,6 +241,12 @@ export function inputProblem(input, value) {
 /** `late-orders(file, days?)`: how a recipe is called, in a few words. */
 export const signatureOf = (recipe) => `${recipe.name}(${Object.entries(recipe.input ?? {}).map(([name, input]) => `${name}${input.optional || input.default !== undefined ? '?' : ''}`).join(', ')})`;
 
+/** The real path of `name`, a file of the recipes folder `folder`, or null when it is missing or a link leads out of it. */
+export function recipeFile(folder, name) {
+  if (relativeProblem(name) || !existsSync(join(folder, name)) || !isInsideReal(folder, join(folder, name))) return null;
+  return realPathOf(join(folder, name));
+}
+
 /** Whether a recipe reads files the caller names. */
 export const readsFiles = (recipe) => Object.values(recipe.input ?? {}).some((input) => input.type === 'file');
 
@@ -249,6 +259,7 @@ export function readPackRecipes(dir, path) {
   const root = join(dir, path);
   const problems = [];
   const recipes = [];
+  if (existsSync(root) && !isInsideReal(dir, root, { allowEqual: true })) return { recipes, problems: [`recipes folder ${path} is a link that leads outside the pack`] };
   let names;
   try { names = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith('.json')).map(({ name }) => name).sort(); } catch { return { recipes, problems: [`recipes folder ${path} cannot be read`] }; }
   if (names.length > LIMITS.recipes) problems.push(`${path} holds ${names.length} recipes; the limit is ${LIMITS.recipes}`);
@@ -260,7 +271,7 @@ export function readPackRecipes(dir, path) {
       if (text === null) { problems.push(`${label} is over ${LIMITS.fileBytes / 1024} KB`); continue; }
       value = parseJson(text);
     } catch (error) { problems.push(`${label} cannot be read: ${String(error.message).slice(0, 120)}`); continue; }
-    const found = recipeProblems(value, { fileExists: (item) => !relativeProblem(item) && existsSync(join(root, item)) });
+    const found = recipeProblems(value, { fileExists: (item) => recipeFile(root, item) !== null });
     if (found.length) { problems.push(`${label}: ${found.join('; ')}`); continue; }
     if (`${value.name}.json` !== file) { problems.push(`${label}: its name is "${value.name}", so the file must be ${value.name}.json`); continue; }
     recipes.push({ ...value, input: value.input ?? {}, output: value.output ?? {}, examples: value.examples ?? [], folder: root, file: `${path}${file}` });

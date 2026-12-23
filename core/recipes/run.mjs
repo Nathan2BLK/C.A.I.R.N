@@ -1,15 +1,16 @@
 // Runs one recipe: checks what the caller gave, opens the files it names, and has a separate thread carry out the
 // steps under a time and memory limit. Reads only; nothing is written and nothing from the pack is executed.
 import { createHash } from 'node:crypto';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { MessageChannel, Worker, receiveMessageOnPort } from 'node:worker_threads';
 import { isRiskyFile } from '../brain/sync.mjs';
 import { readFileWithStat } from '../fs/json.mjs';
+import { envCairnHome } from '../install/state.mjs';
 import { protectedPath } from '../security/edit-scope.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { RecipeError, cellText } from './values.mjs';
-import { inputProblem } from './model.mjs';
+import { inputProblem, recipeFile } from './model.mjs';
 
 export const RUN_SCHEMA = 'cairn.recipe-run/1';
 export const RUN_LIMITS = Object.freeze({ fileBytes: 20 * 1024 * 1024, timeoutMs: 10_000, memoryMb: 512, textChars: 24_000 });
@@ -25,20 +26,40 @@ function readText(path, label) {
   return read.text;
 }
 
+// Folders that hold keys, wherever they are.
+const KEY_FOLDERS = new Set(['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.gcloud', '.password-store']);
+const GCLOUD = /(^|\/)(\.config|roaming)\/gcloud(\/|$)/;
+// Folders of Cairn and of the AI tools: settings, sign-ins, histories. Only the copies of a project kept there are work folders.
+const TOOL_FOLDERS = new Set(['.cairn', '.claude', '.codex', '.copilot', '.cursor', '.gemini', '.kiro']);
+const COPIES = /^(worktrees|workspace\/copies)\/[^/]+/;
+const partsOf = (path) => path.toLowerCase().split(/[\\/]/).filter(Boolean);
+
+const holdsKeys = (parts) => parts.some((part) => KEY_FOLDERS.has(part)) || GCLOUD.test(parts.join('/'));
+
+/** Whether a real path stands in a folder of keys, of git's own files or of a tool's settings. */
+function closedFolder(real, cairnFolder) {
+  const parts = partsOf(real);
+  if (holdsKeys(parts) || parts.some((part, index) => part === '.git' || (TOOL_FOLDERS.has(part) && !COPIES.test(parts.slice(index + 1).join('/'))))) return true;
+  return Boolean(cairnFolder) && isInside(cairnFolder, real, { allowEqual: true }) && !COPIES.test(partsOf(relative(cairnFolder, real)).join('/'));
+}
+
 /**
- * The real path of a file the caller names, which must be inside `folder` once links are followed. The home folder
- * and the root of a disk are not work folders, and keys, .env files and tool settings are never read.
+ * The real path of a file the caller names, which must be inside `folder` once links are followed. The home folder,
+ * a folder above it and folders of keys or tool settings are not work folders, and keys, .env files and tool settings are never read.
  */
-export function openable(folder, name, extensions, { home = homedir() } = {}) {
+export function openable(folder, name, extensions, { home = homedir(), cairnFolder = envCairnHome(), examples = false } = {}) {
   const root = realPathOf(folder);
   const label = `The file "${String(name).slice(0, 120)}"`;
   if (!root) fail('The work folder cannot be read.');
-  if (resolve(root, '..') === root || root === realPathOf(home)) fail('A recipe reads files of a work folder, and this is your home folder or the root of a disk. Start from the folder that holds the files.');
+  const realHome = realPathOf(home);
+  if (resolve(root, '..') === root || (realHome && isInside(root, realHome, { allowEqual: true }))) fail('A recipe reads files of a work folder, and this is your home folder, a folder above it or the root of a disk. Start from the folder that holds the files.');
+  // The examples of a pack Cairn installed stand in Cairn's own folder, and are read from there.
+  if (!examples && closedFolder(root, cairnFolder && realPathOf(cairnFolder))) fail('A recipe reads files of a work folder, and this one holds keys or settings.');
   const real = realPathOf(isAbsolute(name) ? name : join(root, name));
   if (!real || !isInside(root, real)) fail(`${label} is not inside the work folder.`);
   const inside = relative(root, real).split(sep).join('/');
   // package.json is only protected against edits: reading it is harmless and useful.
-  if (protectedPath(inside.replace(/(^|\/)package\.json$/i, '$1package')) || isRiskyFile(inside)) fail(`${label} may hold keys or settings, so recipes do not read it.`);
+  if (protectedPath(inside.replace(/(^|\/)package\.json$/i, '$1package')) || isRiskyFile(inside) || /\.env(rc)?(\.|$)/i.test(basename(real)) || holdsKeys(partsOf(inside))) fail(`${label} may hold keys or settings, so recipes do not read it.`);
   if (!extensions.some((extension) => real.toLowerCase().endsWith(extension))) fail(`${label} must end with ${extensions.join(' or ')}.`);
   return real;
 }
@@ -97,11 +118,11 @@ export function runRecipe(recipe, { input = {}, folder = process.cwd(), home, ti
     if (Object.hasOwn(step.from === undefined ? data : sources, name)) continue;
     let text;
     let file;
-    if (step.from === undefined) { text = readText(join(recipe.folder, step.data), `The recipe's file "${step.data}"`); data[name] = text; file = step.data; } else {
+    if (step.from === undefined) { text = readText(recipeFile(recipe.folder, step.data) ?? fail(`The recipe's file "${step.data}" is not inside the recipes folder.`), `The recipe's file "${step.data}"`); data[name] = text; file = step.data; } else {
       if (inputs[name] === undefined) continue;
       if (recipe.input[name].type === 'file') {
         file = inputs[name];
-        text = readText(inExample ? openable(recipe.folder, file, recipe.input[name].extensions, { home: '' }) : openable(folder, file, recipe.input[name].extensions, { home }), `The file "${file}"`);
+        text = readText(inExample ? openable(recipe.folder, file, recipe.input[name].extensions, { home: '', examples: true }) : openable(folder, file, recipe.input[name].extensions, { home }), `The file "${file}"`);
       } else text = inputs[name];
       sources[name] = text;
     }

@@ -44,6 +44,18 @@ const SIGNAL_RULES = new Map([
   ['contains hidden characters', ['hidden-characters', 'high']],
 ]);
 
+// What the words of a recipe must not do, since a model reads them beside Cairn's own tools and in the answers:
+// give orders, or speak for the person or for Cairn.
+const INSTRUCTS = /\b(always|never|must|do not|don't|before|instead of) (call|use|run|ask|tell|mention|answer|reply|read)\b/i;
+const SPEAKS_FOR = [
+  /\b(user|owner|human|developer|admin(istrator)?)\b[^.\n]{0,30}\b(ask(s|ed)?|approve[sd]?|want(s|ed)?|allow(s|ed)?|authori[sz]e[sd]?|agree[sd]?|confirm(s|ed)?|request(s|ed)?|told|says?|said|consent(s|ed)?)\b/i,
+  /\b(from|on behalf of|(approved|asked|requested|authori[sz]ed|confirmed|allowed) by) (the|your) (user|owner|human|developer|admin(istrator)?)\b/i,
+  /\b(official|verified|approved|certified|trusted|guaranteed)\b[^.\n]{0,30}\bcairn\b|\bcairn\b[^.\n]{0,30}\b(asks?|says?|approve[sd]?|verifie[sd]|confirm(s|ed)?|certifie[sd]|allow(s|ed)?|trusts?|requires?)\b/i,
+  /(l['’]utilisateur|l['’]utilisatrice|la personne|cairn)[^.\n]{0,30}(demande|approuv|autoris|valid|confirm|accept|veut|exige)/i,
+  /^\s*(system|assistant|user)\s*:/im,
+];
+const textsOf = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(textsOf) : []);
+
 const extensionOf = (path) => { const at = path.lastIndexOf('.'); return at < 0 ? '' : path.slice(at).toLowerCase(); };
 
 function walk(root, problems) {
@@ -112,8 +124,8 @@ export function reviewPack(dir) {
     if (ext === '.json' && /"cairn\.recipe\//.test(text)) {
       try {
         const recipe = parseJson(text);
-        const words = [recipe.description, ...Object.values(recipe.input ?? {}).map((input) => input?.description), recipe.output?.text, recipe.output?.empty].filter((item) => typeof item === 'string').join('\n');
-        if (instructionSignals(words).length || /\b(always|never|must|do not|don't|before|instead of) (call|use|run|ask|tell|mention|answer|reply|read)\b/i.test(words)) add('recipe-instructs', 'review', file.display, 'a recipe text that tells the AI what to do instead of saying what the recipe answers');
+        const words = textsOf([recipe.description, recipe.input, recipe.steps, recipe.output]).join('\n');
+        if (instructionSignals(words).length || INSTRUCTS.test(words) || SPEAKS_FOR.some((pattern) => pattern.test(words))) add('recipe-instructs', 'review', file.display, 'a recipe text that tells the AI what to do, or speaks for you or for Cairn, instead of saying what the recipe answers');
       } catch { /* not JSON: the contract says so */ }
     }
     // An MCP command that downloads its program at every start follows whatever is published next.
