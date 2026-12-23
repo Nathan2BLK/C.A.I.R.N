@@ -13,16 +13,16 @@ echo "--- $PRETTY_NAME"
 if command -v apt-get > /dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  # Its newer name first; the older one is a package without a candidate there.
-  driver=webkitgtk-webdriver
-  apt-cache show "$driver" > /dev/null 2>&1 || driver=webkit2gtk-driver
-  apt-get install -y -qq --no-install-recommends xvfb xauth dbus-x11 "$driver" > /dev/null
+  apt-get install -y -qq --no-install-recommends xvfb xauth dbus-x11 > /dev/null
+  # WebKit's driver has another name since Ubuntu 26.04.
+  apt-get install -y -qq --no-install-recommends webkitgtk-webdriver > /dev/null 2>&1 \
+    || apt-get install -y -qq --no-install-recommends webkit2gtk-driver > /dev/null
   apt-get install -y -qq --no-install-recommends "$packages"/*.deb > /dev/null
   dpkg-query -W cairn libwebkit2gtk-4.1-0
   app=/usr/bin/Cairn
   node=/usr/lib/Cairn/node/node
 else
-  dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 webkit2gtk4.1 webkit2gtk-driver mesa-dri-drivers fuse findutils util-linux > /dev/null
+  dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 webkit2gtk4.1 /usr/bin/WebKitWebDriver mesa-dri-drivers fuse findutils util-linux > /dev/null
   rpm -q webkit2gtk4.1
   mkdir -p /opt/app
   cp "$packages"/*.AppImage /opt/app/Cairn.AppImage

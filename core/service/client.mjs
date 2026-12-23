@@ -65,3 +65,18 @@ export async function waitForService(home, { timeoutMs = 20_000, intervalMs = 30
   }
   return null;
 }
+
+/**
+ * Poll until the background hub that was asked to stop is gone; false when it still runs after `timeoutMs`.
+ * Whoever starts Cairn right after a stop (an app that has just updated itself) would otherwise find the one
+ * that is leaving, take it for running, and start nothing.
+ */
+export async function waitForStop(home, supervisorPid, { timeoutMs = 15_000, intervalMs = 100, read = readServiceState, alive = supervisorAlive, sleep = (ms) => new Promise((done) => setTimeout(done, ms)) } = {}) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const state = read(home);
+    if (state?.supervisorPid !== supervisorPid || !alive(state)) return true;
+    await sleep(intervalMs);
+  }
+  return false;
+}

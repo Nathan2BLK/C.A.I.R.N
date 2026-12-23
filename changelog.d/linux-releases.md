@@ -9,3 +9,4 @@
 ### Fixed
 - On Linux, `Cairn --uninstall-cleanup` stops Cairn and turns off its start at sign-in, and removing the `.deb` stops the Cairn that runs from it. A removed app no longer leaves a sign-in entry that fails.
 - On Linux, the `.deb` installs what checking for new versions needs on a minimal system, and Cairn sits in a category of your applications menu.
+- `cairn service stop` answers once Cairn has stopped, not before: started again right after, by you or by an app that updates itself, Cairn could stay closed.

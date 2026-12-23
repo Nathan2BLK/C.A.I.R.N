@@ -21,6 +21,7 @@ import { createHub } from '../core/hub/server.mjs';
 import { MAINTENANCE_KINDS, workerRunner } from '../core/hub/jobs.mjs';
 import { appBrowser } from '../core/service/app-window.mjs';
 import { autostartEnabled, autostartPlan, autostartState, disableAutostart, enableAutostart, RUN_KEY, RUN_VALUE } from '../core/service/autostart.mjs';
+import { waitForStop } from '../core/service/client.mjs';
 import { readServiceState, serviceStatePath } from '../core/service/state.mjs';
 import { backoffMs, RESTART_EXIT, runSupervisor } from '../core/service/supervisor.mjs';
 import { launchKey } from '../core/hub/launch.mjs';
@@ -614,4 +615,25 @@ test('maintenance: a last run that is not a date or is in the future makes the j
     assert.equal(row.lastRun, null, `${lastRun} is shown as never run`);
     assert.match(row.nextRun, /^2026-12-11T/);
   }
+});
+
+test('service stop answers once Cairn is gone, so a start right after it finds nothing and starts', async () => {
+  let up = true;
+  const polls = [];
+  const seams = {
+    probe: async () => ({ state: { url: 'http://127.0.0.1:4777/', supervisorPid: 41 }, health: { version: '1.0.0' } }),
+    stop: async () => true,
+    gone: (home, pid) => waitForStop(home, pid, {
+      intervalMs: 0,
+      read: () => { polls.push(pid); if (polls.length === 3) up = false; return { supervisorPid: 41 }; },
+      alive: () => up,
+    }),
+  };
+  const said = [];
+  assert.equal(await runService(['stop', '--home', '/nowhere'], { ...seams, log: (line) => said.push(line) }), 0);
+  assert.equal(up, false, 'it did not answer while the hub was still leaving');
+  assert.deepEqual(polls, [41, 41, 41]);
+  assert.match(said.at(-1), /is stopped/);
+  assert.equal(await waitForStop('/nowhere', 41, { timeoutMs: 5, intervalMs: 1, read: () => ({ supervisorPid: 41 }), alive: () => true }), false, 'one that never leaves is told');
+  assert.equal(await waitForStop('/nowhere', 41, { read: () => ({ supervisorPid: 42 }), alive: () => true }), true, 'another Cairn started since');
 });
