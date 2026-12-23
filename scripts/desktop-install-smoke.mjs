@@ -21,7 +21,7 @@ const home = process.env.HOME;
 const app = '/usr/bin/Cairn';
 const lib = '/usr/lib/Cairn';
 const menu = '/usr/share/applications/Cairn.desktop';
-const signIn = join(home, '.config', 'autostart', 'dev.cairn.hub.desktop');
+const signIn = join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), 'autostart', 'dev.cairn.hub.desktop');
 const cairn = join(home, '.local', 'bin', 'cairn');
 const read = (command, list, options = {}) => execFileSync(command, list, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...options });
 const sudo = (...list) => read('sudo', ['-n', ...list]);
