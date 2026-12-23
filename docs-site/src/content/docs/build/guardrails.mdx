@@ -41,16 +41,20 @@ Budgets warn first and block only with `--strict` (decision D14). The pre-push h
 
 ## Behaviour: replay and baseline
 
-`cairn eval replay` reads recorded Copilot and Kiro sessions on the laptop and checks them against twelve behaviour scenarios in `evals/scenarios/` (for example *analysis does not implement*, *pause stops work*, *commit only on request*, *no secret in brain writes*). Message text is used in memory only; results hold ids, names and counts.
+`cairn eval replay` reads recorded Copilot, Kiro and Claude Code sessions on the laptop and checks them against twelve behaviour scenarios in `evals/scenarios/` (for example *analysis does not implement*, *pause stops work*, *commit only on request*, *no secret in brain writes*). Message text is used in memory only; results hold ids, names and counts.
 
 `cairn eval compare old.json new.json` exits 1 on any regression: it is the promotion gate for agent and prompt changes (D63).
 
 `cairn eval baseline` compares two date windows and gives the two goals:
 
-- **G1, save credits:** credits per session down 30% or more, per unit, never converted. Alert-only (D53).
+- **G1, save credits:** use per session down 30% or more, comparing sessions of the same size, tool by tool, never converted. Alert-only (D53).
 - **G2, better delivery:** replay pass rate not lower than before.
 
-Each verdict is `met`, `not met` or `insufficient data`, with its reason. [Replay and baseline in detail](/docs/reference/replay/).
+Each verdict comes with its reason and how sure it is; it can be "no clear change". [Replay and baseline in detail](/docs/reference/replay/).
+
+## Controlled experiments
+
+`cairn eval run` runs the same small tasks with and without your change, paired, on isolated tool profiles and under a spend cap. It uses your tool's own model and credits, and nothing runs unless you start it (`--dry-run` shows the plan). Details: `docs/EVAL.md` in the repository.
 
 ## Improvement: audit and proposals
 

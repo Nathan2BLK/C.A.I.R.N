@@ -257,7 +257,7 @@ export function UsageScreen({ route }) {
     ${head}
     ${nav}
     <${JobProgress} kinds=${['collect']} />
-    ${body}
+    ${m && res.status === 'loading' ? html`<p class="uq-range-wait small muted" role="status"><span class="btn-spinner" aria-hidden="true"></span>Reading the last ${days} days…</p><div class="uq-old-range" aria-busy="true">${body}</div>` : body}
     <${JobConfirm} request=${confirm} onClose=${() => setConfirm(null)} />
   </div>`;
 }

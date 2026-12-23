@@ -5,23 +5,32 @@
 // notes, the time-lapse replays how the brain grew. The canvas has a list twin for keyboards and screen
 // readers. Reads GET /api/brain/graph?brain=<id> (lib/model-graph.mjs, lib/graph-layout.mjs). Read only:
 // Obsidian stays the editor.
-import { html, useEffect, useMemo, useRef, useState } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact-htm.mjs';
 import { useResource, useMediaQuery } from '../lib/hooks.mjs';
 import {
-  COLOR_BY, colorModel, filterGraph, foldText, graphBase, listRows, monthSteps, notePanel, shortestPath,
+  COLOR_BY, colorModel, filterGraph, foldText, graphBase, linkRequest, listRows, monthSteps, notePanel, shortestPath, wikiLink,
 } from '../lib/model-graph.mjs';
 import { ForceLayout } from '../lib/graph-layout.mjs';
 import { adoptGraph, newMapState } from '../lib/map-state.mjs';
+import { drawMap, noteRadius, noteScale } from '../lib/map-draw.mjs';
+import { thing } from '../lib/things.mjs';
 import { openDrawer } from '../lib/ui.mjs';
 import { fmtInt, plural, plainNote, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, IconButton, Kbd, Segmented, Switch } from './controls.mjs';
-import { BrainReader } from './brain-reader.mjs';
+import { BrainReader, copyText } from './brain-reader.mjs';
+import { MapSearch, useMapSearch } from './map-search.mjs';
+import { noteThing } from './thing-kinds.mjs';
 import { Icon } from './icons.mjs';
 import { EmptyState, ErrorState, Skeleton } from './states.mjs';
 
 const enc = encodeURIComponent;
 const PALETTE_VARS = ['--map-1', '--map-2', '--map-3', '--map-4', '--map-5', '--map-6', '--map-7', '--map-8'];
 const INSIGHT_SHOW = 6;
+const STEP_MS = 9; // layout work per frame: several steps on a small brain, one or two on a big one, never a late frame
+const SETTLE_DRAW_MS = 90;
+const BIG = 800; // notes from which the layout works by time instead of one step per frame
+const MIN_ZOOM = 0.03;
+const TRAIL = 30;
 
 /* ---------- Address: #/brain/<id>?tab=map&note=…&local=1&depth=2&color=…&layout=…&q=… ---------- */
 function readQuery() { return new URLSearchParams(location.hash.split('?')[1] || ''); }
@@ -47,6 +56,7 @@ function readColors(el) {
     line: v('--map-line', 'rgba(233,231,224,0.18)'),
     lineStrong: v('--map-line-strong', 'rgba(233,231,224,0.42)'),
     accent: v('--accent', '#c9d66b'),
+    gap: v('--map-gap', '#e5c07b'),
     bg: v('--map-bg', '#141b1e'),
     halo: v('--map-halo', 'rgba(20,27,30,0.85)'),
     zone: v('--map-zone', 'rgba(233,231,224,0.10)'),
@@ -57,21 +67,21 @@ function useThemeTick() {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const mo = new MutationObserver(() => setTick((t) => t + 1));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent', 'class'] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent', 'data-motion', 'class'] });
     return () => mo.disconnect();
   }, []);
   return tick;
 }
 
-const radiusOf = (n) => (n.wanted ? 4 : Math.min(18, 3.5 + Math.sqrt(n.degree) * 1.7));
-
 /* ---------- The canvas ---------- */
-function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labels, onSelect, onOpen, onHoverChange, reduced, fitSignal, label, zoneLabels }) {
+function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labels, onSelect, onOpen, mark, missing, thingOf, reduced, fitSignal, label, zoneLabels }) {
   const wrap = useRef(null);
   const canvas = useRef(null);
+  const spot = useRef(null);
+  const [over, setOver] = useState(-1);
   const st = useRef(null);
   const props = useRef({});
-  props.current = { base, view, colors, slotOf, selected, pathIdx, labels, onSelect, onOpen, onHoverChange, zoneLabels };
+  props.current = { base, view, colors, slotOf, selected, pathIdx, labels, onSelect, onOpen, zoneLabels, missing };
 
   // One layout per graph; kept across filters so notes do not jump. The state object itself lives as long as the
   // canvas: the effects below close over it, so a reloaded graph is adopted in place, never swapped for a new object.
@@ -82,7 +92,8 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
   const fit = (only) => {
     const bx = s.sim.bounds(only);
     const pad = s.zones ? 60 : 40;
-    const k = Math.min(2.2, Math.max(0.08, Math.min((s.w - pad * 2) / Math.max(1, bx.x1 - bx.x0), (s.h - pad * 2) / Math.max(1, bx.y1 - bx.y0))));
+    const k = Math.min(2.2, Math.max(MIN_ZOOM, Math.min((s.w - pad * 2) / Math.max(1, bx.x1 - bx.x0), (s.h - pad * 2) / Math.max(1, bx.y1 - bx.y0))));
+    s.fitted = true;
     s.k = k;
     s.tx = s.w / 2 - ((bx.x0 + bx.x1) / 2) * k;
     s.ty = s.h / 2 - ((bx.y0 + bx.y1) / 2) * k;
@@ -92,145 +103,59 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
   const draw = () => {
     const c = canvas.current;
     if (!c) return;
-    const { base: B, view: V, colors: C, slotOf: SO, selected: sel, pathIdx: P, labels: L, zoneLabels: Z } = props.current;
-    const ctx = c.getContext('2d');
-    const { sim, k, tx, ty, dpr } = s;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, s.w, s.h);
-    const focus = s.hover >= 0 ? s.hover : sel;
-    const near = new Set();
-    if (focus !== null && focus >= 0) { near.add(focus); for (const { n } of B.adj[focus]) near.add(n); }
-    const onPath = new Set(P || []);
-    const pathEdge = (e) => P && onPath.has(e.s) && onPath.has(e.t) && Math.abs(P.indexOf(e.s) - P.indexOf(e.t)) === 1;
-    const dim = near.size > 0 || onPath.size > 0;
-    const X = (i) => sim.x[i] * k + tx;
-    const Y = (i) => sim.y[i] * k + ty;
-
-    // Zone titles under everything, legible from far away (Heptabase sections).
-    if (Z && k < 0.9) {
-      const sums = new Map();
-      for (const i of sim.active) {
-        const n = B.nodes[i];
-        if (n.wanted || !V.visible[i]) continue;
-        const a = sums.get(n.group) || { x: 0, y: 0, c: 0, top: Infinity };
-        a.x += X(i); a.y += Y(i); a.c += 1; a.top = Math.min(a.top, Y(i));
-        sums.set(n.group, a);
-      }
-      ctx.font = `600 ${Math.round(Math.max(15, Math.min(30, 13 / Math.max(k, 0.35))))}px Geologica, system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = C.zone;
-      // Zones layout: the title sits above its zone, like a section's; otherwise at its centre.
-      for (const [g, a] of sums) if (a.c >= 3) ctx.fillText(g, a.x / a.c, s.zones ? a.top - 22 : a.y / a.c);
-    }
-
-    // Links.
-    ctx.lineCap = 'round';
-    for (const ek of V.edges) {
-      const e = B.edges[ek];
-      const lit = pathEdge(e) || (focus !== null && focus >= 0 && (e.s === focus || e.t === focus));
-      const across = s.zones && B.nodes[e.s].group !== B.nodes[e.t].group;
-      ctx.globalAlpha = dim && !lit ? 0.18 : across && !lit ? 0.35 : 1;
-      ctx.strokeStyle = lit ? C.accent : e.typed ? C.lineStrong : C.line;
-      ctx.lineWidth = lit ? 1.8 : e.typed ? 1.2 : 0.8;
-      ctx.setLineDash(B.nodes[e.s].wanted || B.nodes[e.t].wanted ? [3, 3] : []);
-      ctx.beginPath();
-      ctx.moveTo(X(e.s), Y(e.s));
-      ctx.lineTo(X(e.t), Y(e.t));
-      ctx.stroke();
-      // Arrows once zoomed in: which note links to which (both ways: none).
-      if (k > 1.1 && !e.both && (lit || !dim)) {
-        const [from, to] = e.fwd.length ? [e.s, e.t] : [e.t, e.s];
-        const dx = X(to) - X(from); const dy = Y(to) - Y(from);
-        const len = Math.sqrt(dx * dx + dy * dy) || 1;
-        const r = radiusOf(B.nodes[to]) * Math.min(1.6, Math.max(0.7, k)) + 2;
-        const ax = X(to) - (dx / len) * r; const ay = Y(to) - (dy / len) * r;
-        const ux = dx / len; const uy = dy / len;
-        ctx.setLineDash([]);
-        ctx.fillStyle = ctx.strokeStyle;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(ax - ux * 7 - uy * 3.5, ay - uy * 7 + ux * 3.5);
-        ctx.lineTo(ax - ux * 7 + uy * 3.5, ay - uy * 7 - ux * 3.5);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-
-    // Notes.
-    const scale = Math.min(1.6, Math.max(0.7, k));
-    const order = sim.active.filter((i) => V.visible[i]);
-    for (const i of order) {
-      const n = B.nodes[i];
-      const r = radiusOf(n) * scale;
-      const lit = near.has(i) || onPath.has(i);
-      ctx.globalAlpha = dim && !lit && !V.match[i] ? 0.22 : 1;
-      const slot = SO(n);
-      const fill = slot >= 0 ? C.palette[slot] : C.muted;
-      ctx.beginPath();
-      ctx.arc(X(i), Y(i), r, 0, Math.PI * 2);
-      if (n.wanted) {
-        ctx.setLineDash([2.5, 2.5]);
-        ctx.strokeStyle = C.faint;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.setLineDash([]);
-      } else {
-        ctx.fillStyle = fill;
-        ctx.fill();
-      }
-      if (V.match[i] || i === sel || onPath.has(i)) {
-        ctx.lineWidth = i === sel ? 3 : 2;
-        ctx.strokeStyle = i === sel ? C.text : C.accent;
-        ctx.beginPath();
-        ctx.arc(X(i), Y(i), r + 3.5, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
-    ctx.globalAlpha = 1;
-
-    // Labels: hubs and everything once zoomed in; always the lit ones.
-    ctx.font = '500 12px Geologica, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.lineJoin = 'round';
-    const minDegree = L === 'all' ? 0 : L === 'none' ? Infinity : k > 1.6 ? 0 : k > 1 ? 3 : k > 0.6 ? 6 : 12;
-    // Lit names first, then the most linked; a name that would overlap one already drawn waits for more zoom.
-    const lit = (i) => near.has(i) || onPath.has(i) || V.match[i] || i === sel;
-    const candidates = order.filter((i) => lit(i) || (B.nodes[i].degree >= minDegree && !(dim && L !== 'all')));
-    candidates.sort((a, b2) => Number(lit(b2)) - Number(lit(a)) || B.nodes[b2].degree - B.nodes[a].degree);
-    const boxes = [];
-    for (const i of candidates.slice(0, 600)) {
-      const n = B.nodes[i];
-      const r = radiusOf(n) * scale;
-      const text = n.title.length > 42 ? `${n.title.slice(0, 40)}…` : n.title;
-      const w = ctx.measureText(text).width;
-      const bx = { x0: X(i) - w / 2 - 2, y0: Y(i) + r + 3, x1: X(i) + w / 2 + 2, y1: Y(i) + r + 19 };
-      if (L !== 'all' && !(lit(i) && i === sel) && boxes.some((o) => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0)) continue;
-      boxes.push(bx);
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = C.halo;
-      ctx.strokeText(text, X(i), Y(i) + r + 4);
-      ctx.fillStyle = n.wanted && !lit(i) ? C.faint : C.text;
-      ctx.globalAlpha = lit(i) || !dim ? 1 : 0.4;
-      ctx.fillText(text, X(i), Y(i) + r + 4);
-      ctx.globalAlpha = 1;
-    }
-    s.dirty = false;
+    drawMap(c.getContext('2d'), s, props.current);
+    s.drawn = performance.now();
+    placeSpot();
   };
+
+  // The note under the pointer gets a real, invisible element on top of it: the preview card, the right-click
+  // menu and "keep aside" (components/thing-layer.mjs) then work on the canvas as on any list.
+  const placeSpot = () => {
+    const el = spot.current;
+    if (!el || s.hover < 0 || s.hover >= s.sim.n) return;
+    const r = Math.max(12, noteRadius(props.current.base.nodes[s.hover]) * noteScale(s.k, s.sim.active.length) + 4);
+    el.style.setProperty('width', `${r * 2}px`);
+    el.style.setProperty('height', `${r * 2}px`);
+    el.style.setProperty('transform', `translate(${s.sim.x[s.hover] * s.k + s.tx - r}px, ${s.sim.y[s.hover] * s.k + s.ty - r}px)`);
+  };
+  useLayoutEffect(placeSpot, [over]);
 
   // Animation loop: runs while the layout moves or the view changed, then sleeps.
   const loop = () => {
     s.raf = 0;
     if (!s.sim.settled) {
-      s.sim.tick();
-      s.dirty = true;
-      if (s.autoFit && s.sim.alpha > 0.05) fit();
-    } else if (s.autoFit) { fit(); s.autoFit = false; }
+      // A small brain keeps its gentle settling (one step per frame); a big one takes the steps its frame has time for.
+      const until = performance.now() + STEP_MS;
+      const big = s.sim.active.length > BIG;
+      do s.sim.tick(); while (big && !s.sim.settled && performance.now() < until);
+      // A big brain settling by itself is redrawn a few times a second, so the page stays quick meanwhile.
+      // With reduced motion it is shown once, settled.
+      if (reduced && big && !s.drag) s.dirty = s.sim.settled;
+      else if (!big || s.drag || s.sim.settled || performance.now() - s.drawn > SETTLE_DRAW_MS) s.dirty = true;
+      if (s.dirty && s.autoFit && s.sim.alpha > 0.05) fit();
+    } else if (s.autoFit) { fit(); s.autoFit = false; s.dirty = true; }
+    if (s.fly) flyStep();
     if (s.dirty) draw();
-    if (!s.sim.settled || s.dirty) s.raf = requestAnimationFrame(loop);
+    if (!s.sim.settled || s.dirty || s.fly) s.raf = requestAnimationFrame(loop);
+  };
+
+  // Going to a note: the map glides there (at once with reduced motion), close enough to read the names around it.
+  const flyStep = () => {
+    const f = s.fly;
+    const t = Math.min(1, (performance.now() - f.at) / f.ms);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const k = f.k0 * Math.pow(f.k1 / f.k0, ease);
+    // The note itself travels in a straight line on screen while the zoom changes around it.
+    const px = f.px + (s.w / 2 - f.px) * ease; const py = f.py + (s.h / 2 - f.py) * ease;
+    s.k = k; s.tx = px - s.sim.x[f.i] * k; s.ty = py - s.sim.y[f.i] * k;
+    s.dirty = true;
+    if (t >= 1) s.fly = null;
+  };
+  const flyTo = (i, near = 0) => {
+    s.autoFit = false;
+    s.fitted = false;
+    s.fly = { i, at: performance.now(), ms: reduced ? 1 : 420, k0: s.k, k1: Math.max(s.k, near), px: s.sim.x[i] * s.k + s.tx, py: s.sim.y[i] * s.k + s.ty };
+    wake();
   };
   const wake = () => { s.dirty = true; if (!s.raf) s.raf = requestAnimationFrame(loop); };
 
@@ -242,12 +167,13 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
     s.zones = layout === 'zones';
     s.sim.setActive(view.visible, view.edges);
     s.sim.reheat(reduced ? 1 : 0.5);
-    if (reduced) { s.sim.run(500); fit(); s.autoFit = false; }
+    if (reduced && s.sim.active.length <= BIG) { s.sim.run(500); fit(); s.autoFit = false; }
     wake();
   }, [sig, layout, s.sim]);
   useEffect(() => { wake(); }, [view]);
-  useEffect(() => { s.autoFit = true; s.sim.reheat(0.25); if (reduced) { fit(); s.autoFit = false; } wake(); }, [fitSignal]);
-  useEffect(() => { wake(); }, [colors, slotOf, selected, pathIdx, labels, zoneLabels]);
+  useEffect(() => { s.autoFit = true; s.sim.reheat(0.25); if (reduced && s.sim.active.length <= BIG) { fit(); s.autoFit = false; } wake(); }, [fitSignal]);
+  useEffect(() => { wake(); }, [colors, slotOf, selected, pathIdx, labels, zoneLabels, missing]);
+  useEffect(() => { s.mark = mark; wake(); }, [mark]);
 
   // Size and pixel density.
   useEffect(() => {
@@ -261,6 +187,7 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
       c.width = Math.round(s.w * s.dpr);
       c.height = Math.round(s.h * s.dpr);
       c.classList.add('is-sized');
+      if (s.fitted) fit(); // the whole brain was in view: it stays so in the new frame
       wake();
     };
     resize();
@@ -281,8 +208,11 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
     const p = world(e);
     const i = hit(p);
     canvas.current.setPointerCapture(e.pointerId);
+    canvas.current.focus({ preventScroll: true });
     s.drag = { i, sx: p.px, sy: p.py, tx: s.tx, ty: s.ty, moved: false };
     s.autoFit = false;
+    s.fitted = false;
+    s.fly = null;
   };
   const onPointerMove = (e) => {
     const p = world(e);
@@ -297,8 +227,7 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
     const i = hit(p);
     if (i !== s.hover) {
       s.hover = i;
-      canvas.current.classList.toggle('is-pointing', i >= 0);
-      props.current.onHoverChange(i);
+      setOver(i);
       wake();
     }
   };
@@ -309,7 +238,17 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
     if (d.i >= 0 && d.moved) { s.sim.unpin(d.i); return; }
     if (!d.moved) props.current.onSelect(d.i >= 0 ? d.i : null, { shift: e.shiftKey });
   };
-  const onPointerLeave = () => { if (s.hover !== -1) { s.hover = -1; props.current.onHoverChange(-1); wake(); } };
+  // A card or a menu over the map is not a pointer that left: the note stays lit while they are about it.
+  const unhover = () => { if (s.hover !== -1) { s.hover = -1; setOver(-1); wake(); } };
+  const aside = (el) => el instanceof Element && !!el.closest('.thing-card, .thing-menu');
+  const away = useRef(null);
+  if (!away.current) away.current = (e) => {
+    if (aside(e.target)) return;
+    document.removeEventListener('pointerover', away.current);
+    if (wrap.current && !wrap.current.contains(e.target)) unhover();
+  };
+  useEffect(() => () => document.removeEventListener('pointerover', away.current), []);
+  const onPointerLeave = (e) => { if (aside(e.relatedTarget)) document.addEventListener('pointerover', away.current); else unhover(); };
   const onWheel = (e) => {
     e.preventDefault();
     const p = world(e);
@@ -317,15 +256,17 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
     zoomAt(p.px, p.py, f);
   };
   const zoomAt = (px, py, f) => {
-    const k = Math.min(6, Math.max(0.05, s.k * f));
+    const k = Math.min(6, Math.max(MIN_ZOOM, s.k * f));
     s.tx = px - ((px - s.tx) / s.k) * k;
     s.ty = py - ((py - s.ty) / s.k) * k;
     s.k = k;
     s.autoFit = false;
+    s.fitted = false;
+    s.fly = null;
     wake();
   };
   useEffect(() => {
-    const c = canvas.current;
+    const c = wrap.current;
     c.addEventListener('wheel', onWheel, { passive: false });
     return () => c.removeEventListener('wheel', onWheel);
   }, []);
@@ -379,38 +320,40 @@ function MapCanvas({ base, view, colors, slotOf, layout, selected, pathIdx, labe
       centerOn: (i) => {
         if (i === null || i < 0) return;
         const sx = s.sim.x[i] * s.k + s.tx; const sy = s.sim.y[i] * s.k + s.ty;
-        if (sx < 60 || sy < 60 || sx > s.w - 60 || sy > s.h - 60) { s.tx += s.w / 2 - sx; s.ty += s.h / 2 - sy; wake(); }
+        if (sx < 60 || sy < 60 || sx > s.w - 60 || sy > s.h - 60) flyTo(i);
       },
+      goTo: (i) => { if (i !== null && i >= 0) flyTo(i, 1.15); },
     };
   });
 
-  return html`<div class="bm-canvas-wrap" ref=${wrap}>
-    <canvas ref=${canvas} class="bm-canvas" tabindex="0" role="img" aria-label=${label}
-      aria-describedby="bm-keys" onPointerDown=${onPointerDown} onPointerMove=${onPointerMove} onPointerUp=${onPointerUp}
-      onPointerLeave=${onPointerLeave} onKeyDown=${onKeyDown} onDblClick=${() => { const sel = props.current.selected; if (sel !== null) props.current.onOpen(sel); }}></canvas>
+  return html`<div class=${`bm-canvas-wrap ${over >= 0 ? 'is-pointing' : ''}`} ref=${wrap} onPointerDown=${onPointerDown} onPointerMove=${onPointerMove} onPointerUp=${onPointerUp}
+    onPointerLeave=${onPointerLeave} onDblClick=${() => { const sel = props.current.selected; if (sel !== null) props.current.onOpen(sel); }}>
+    <canvas ref=${canvas} class="bm-canvas" tabindex="0" role="img" aria-label=${label} aria-describedby="bm-keys" onKeyDown=${onKeyDown}></canvas>
+    ${over >= 0 && base.nodes[over] ? html`<span key=${base.nodes[over].id} ref=${spot} class="bm-spot" aria-hidden="true" ...${thingOf(over)}></span>` : null}
   </div>`;
 }
 
 /* ---------- Side panel: one note ---------- */
-function LinkList({ title, groups, onPick, empty }) {
+function LinkList({ title, groups, onPick, empty, thingOf }) {
   const count = groups.reduce((a, g) => a + g.items.length, 0);
   return html`<section class="bm-links">
     <h3 class="bm-h3">${title} <span class="bm-count num">${fmtInt(new Set(groups.flatMap((g) => g.items.map((x) => x.i))).size)}</span></h3>
     ${count === 0 ? html`<p class="small faint">${empty}</p>` : groups.map((g) => html`<div class="bm-rel">
       <p class="bm-rel-name small"><span class=${`tag ${g.rel === 'mentions' ? '' : 'tag-accent'}`}>${g.label}</span></p>
-      <ul class="bm-rel-list">${g.items.slice(0, 30).map((x) => html`<li><button type="button" class=${`bm-link ${x.wanted ? 'is-wanted' : ''}`} onClick=${() => onPick(x.i)}>
+      <ul class="bm-rel-list">${g.items.slice(0, 30).map((x) => html`<li><button type="button" class=${`bm-link ${x.wanted ? 'is-wanted' : ''}`} onClick=${() => onPick(x.i)} ...${thingOf(x.i)}>
         <span class="truncate">${x.title}</span><span class="faint small">${x.wanted ? 'not written' : x.type}</span>
       </button></li>`)}${g.items.length > 30 ? html`<li class="small faint">and ${g.items.length - 30} more</li>` : null}</ul>
     </div>`)}
   </section>`;
 }
 
-function NotePanel({ base, i, local, depth, onLocal, onDepth, onPick, onRead, onClose, pathFrom, onPathStart, path, onPathClear, brainArg }) {
+function NotePanel({ base, i, local, depth, onLocal, onDepth, onPick, onRead, onClose, pathFrom, onPathStart, path, onPathClear, brainArg, back, onBack, thingOf }) {
   const p = notePanel(base, i);
   if (!p) return null;
   const n = p.node;
   const counts = `${plural(p.parents.length + p.friends.length, 'link')} here, ${plural(p.children.length + p.friends.length, 'link')} out`;
   return html`<aside class="bm-panel" aria-labelledby="bm-note-title">
+    ${back !== null ? html`<button type="button" class="link-button small bm-back" onClick=${onBack}><${Icon} name="undo" size=${13} /> <span class="truncate">Back to “${base.nodes[back].title}”</span></button>` : null}
     <header class="bm-panel-head">
       <div class="bm-panel-meta">
         <span class="kind-tag">${n.wanted ? 'Not written yet' : n.type}</span>
@@ -438,28 +381,68 @@ function NotePanel({ base, i, local, depth, onLocal, onDepth, onPick, onRead, on
         : html`<p class="small muted">These two notes are not linked, even through other notes.</p>`}
       <${Button} size="sm" variant="ghost" icon="close" onClick=${onPathClear}>Clear the path</${Button}>
     </section>` : null}
-    <${LinkList} title="Links here" groups=${p.linkedFrom} onPick=${onPick} empty="No note links here yet." />
-    <${LinkList} title="Links to" groups=${p.linksTo} onPick=${onPick} empty=${n.wanted ? 'A note not written yet links nowhere.' : 'This note links to no other note.'} />
+    <${LinkList} title="Links here" groups=${p.linkedFrom} onPick=${onPick} thingOf=${thingOf} empty="No note links here yet." />
+    <${LinkList} title="Links to" groups=${p.linksTo} onPick=${onPick} thingOf=${thingOf} empty=${n.wanted ? 'A note not written yet links nowhere.' : 'This note links to no other note.'} />
+    <${GapList} base=${base} i=${i} p=${p} onPick=${onPick} thingOf=${thingOf} />
     ${!n.wanted ? html`<p class="small faint bm-panel-cli"><${CommandHint} cmd=${`cairn brain get "${n.title}" --summary${brainArg}`} /></p>` : null}
   </aside>`;
 }
 
+/* ---------- Missing links: named in the text, not linked ---------- */
+function GapList({ base, i, p, onPick, thingOf }) {
+  if (!p.names.length && !p.namedBy.length) return null;
+  const rows = [...p.names.map((g) => ({ ...g, s: i, t: g.i })), ...p.namedBy.map((g) => ({ ...g, s: g.i, t: i }))];
+  const part = (list, word, from) => (list.length ? html`<div class="bm-rel">
+    <p class="bm-rel-name small faint">${word}</p>
+    <ul class="bm-rel-list">${list.slice(0, 15).map((g) => html`<li class="bm-gap">
+      <button type="button" class="bm-link" onClick=${() => onPick(g.i)} ...${thingOf(g.i)}><span class="truncate">${g.title}</span><span class="faint small">${g.count > 1 ? `${g.count} times` : g.type}</span></button>
+      <${IconButton} icon="copy" size="sm" label=${from ? `Copy the link to “${g.title}”` : `Copy the link to this note, to paste in “${g.title}”`} onClick=${() => copyText(wikiLink(base.nodes[from ? g.i : i]), 'Link')} />
+    </li>`)}${list.length > 15 ? html`<li class="small faint">and ${list.length - 15} more</li>` : null}</ul>
+  </div>` : null);
+  return html`<section class="bm-links bm-gaps">
+    <h3 class="bm-h3"><span class="bm-gap-mark" aria-hidden="true"></span>Missing links <span class="bm-count num">${fmtInt(rows.length)}</span></h3>
+    ${part(p.names, 'This note names, without a link', true)}
+    ${part(p.namedBy, 'Named here, without a link', false)}
+    <div><${Button} size="sm" variant="ghost" icon="copy" onClick=${() => copyText(linkRequest(base, rows), 'Request')}>Copy a request for your agent</${Button}></div>
+  </section>`;
+}
+
 /* ---------- Side panel: the brain at a glance (garden insights) ---------- */
-function InsightList({ title, hint, items, base, onPick, render }) {
+function InsightList({ title, hint, items, base, onPick, render, thingOf }) {
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const shown = all ? items : items.slice(0, INSIGHT_SHOW);
   return html`<section class="bm-insight">
     <h3 class="bm-h3">${title} <span class="bm-count num">${fmtInt(items.length)}</span></h3>
     <p class="small faint">${hint}</p>
-    <ul class="bm-rel-list">${shown.map((i) => html`<li><button type="button" class=${`bm-link ${base.nodes[i].wanted ? 'is-wanted' : ''}`} onClick=${() => onPick(i)}>
+    <ul class="bm-rel-list">${shown.map((i) => html`<li><button type="button" class=${`bm-link ${base.nodes[i].wanted ? 'is-wanted' : ''}`} onClick=${() => onPick(i)} ...${thingOf(i)}>
       <span class="truncate">${base.nodes[i].title}</span><span class="faint small num">${render(base.nodes[i], i)}</span>
     </button></li>`)}</ul>
     ${items.length > INSIGHT_SHOW ? html`<button type="button" class="link-button small" onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show all ${fmtInt(items.length)}`}</button>` : null}
   </section>`;
 }
 
-function Insights({ base, onPick }) {
+// The pairs a map can only show as lines, as a list: who names whom.
+function GapInsight({ base, onPick, missing, onMissing }) {
+  const [all, setAll] = useState(false);
+  const list = base.unlinked;
+  if (!list.length) return null;
+  const shown = list.slice(0, all ? 60 : INSIGHT_SHOW);
+  return html`<section class="bm-insight">
+    <h3 class="bm-h3"><span class="bm-gap-mark" aria-hidden="true"></span>Missing links <span class="bm-count num">${fmtInt(base.unlinkedTotal)}</span></h3>
+    <p class="small faint">One note names another without linking it.</p>
+    <ul class="bm-rel-list">${shown.map((g) => html`<li><button type="button" class="bm-link bm-pair" onClick=${() => onPick(g.s)}>
+      <span class="truncate">${base.nodes[g.s].title}</span><span class="faint small">names</span><span class="truncate">${base.nodes[g.t].title}</span>
+    </button></li>`)}</ul>
+    <div class="bm-panel-actions">
+      <${Button} size="sm" variant=${missing ? 'secondary' : 'ghost'} icon="eye" aria-pressed=${String(missing)} onClick=${() => onMissing(!missing)}>${missing ? 'Hide them on the map' : 'Show them on the map'}</${Button}>
+      <${Button} size="sm" variant="ghost" icon="copy" onClick=${() => copyText(linkRequest(base, list), 'Request')}>Copy a request for your agent</${Button}>
+      ${list.length > INSIGHT_SHOW ? html`<button type="button" class="link-button small" onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show ${Math.min(60, list.length)}`}</button>` : null}
+    </div>
+  </section>`;
+}
+
+function Insights({ base, onPick, missing, onMissing, thingOf }) {
   const ins = base.insights;
   const notes = base.nodes.filter((n) => !n.wanted).length;
   return html`<aside class="bm-panel bm-glance" aria-labelledby="bm-glance-title">
@@ -471,21 +454,22 @@ function Insights({ base, onPick }) {
       <div><dt>Clusters</dt><dd class="num">${fmtInt(ins.clusterCount)}</dd></div>
     </dl>
     <p class="small muted">Pick a note on the map or below. Hover lights its neighbours; a click opens its links.</p>
-    <${InsightList} title="Hubs" hint="The most linked notes: good places to start." items=${ins.hubs} base=${base} onPick=${onPick} render=${(n) => plural(n.degree, 'link')} />
-    <${InsightList} title="Bridges" hint="Notes that join three clusters or more." items=${ins.bridges} base=${base} onPick=${onPick} render=${(n, i) => `${new Set(base.adj[i].map(({ n: j }) => base.nodes[j].cluster)).size} clusters`} />
-    <${InsightList} title="Wanted notes" hint="Linked to, but nobody wrote them yet." items=${ins.wanted} base=${base} onPick=${onPick} render=${(n) => plural(n.refs || n.degree, 'link')} />
-    <${InsightList} title="Orphans" hint="Notes with no link in or out: link them, or let them go." items=${ins.orphans} base=${base} onPick=${onPick} render=${(n) => n.type} />
+    <${InsightList} title="Hubs" hint="The most linked notes: good places to start." items=${ins.hubs} base=${base} onPick=${onPick} thingOf=${thingOf} render=${(n) => plural(n.degree, 'link')} />
+    <${GapInsight} base=${base} onPick=${onPick} missing=${missing} onMissing=${onMissing} />
+    <${InsightList} title="Bridges" hint="Notes that join three clusters or more." items=${ins.bridges} base=${base} onPick=${onPick} thingOf=${thingOf} render=${(n, i) => `${new Set(base.adj[i].map(({ n: j }) => base.nodes[j].cluster)).size} clusters`} />
+    <${InsightList} title="Wanted notes" hint="Linked to, but nobody wrote them yet." items=${ins.wanted} base=${base} onPick=${onPick} thingOf=${thingOf} render=${(n) => plural(n.refs || n.degree, 'link')} />
+    <${InsightList} title="Orphans" hint="Notes with no link in or out: link them, or let them go." items=${ins.orphans} base=${base} onPick=${onPick} thingOf=${thingOf} render=${(n) => n.type} />
   </aside>`;
 }
 
 /* ---------- The list twin of the canvas ---------- */
-function MapList({ base, view, selected, onPick }) {
+function MapList({ base, view, selected, onPick, thingOf }) {
   const { rows, more } = listRows(base, view);
   return html`<div class="bm-list-wrap">
     <table class="bm-table">
       <caption class="sr-only">Notes on the map, most linked first</caption>
       <thead><tr><th scope="col">Note</th><th scope="col">Type</th><th scope="col">Zone</th><th scope="col" class="num">Links here</th><th scope="col" class="num">Links out</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr class=${r.i === selected ? 'is-current' : ''}>
+      <tbody>${rows.map((r) => html`<tr class=${`${r.i === selected ? 'is-current' : ''} ${view.match[r.i] ? 'is-match' : ''}`} ...${thingOf(r.i)}>
         <td><button type="button" class=${`link-button ${r.wanted ? 'is-wanted' : ''}`} aria-current=${r.i === selected ? 'true' : undefined} onClick=${() => onPick(r.i)}>${r.title}</button></td>
         <td>${r.type}</td><td>${r.group}</td><td class="num">${fmtInt(r.inDeg)}</td><td class="num">${fmtInt(r.outDeg)}</td>
       </tr>`)}</tbody>
@@ -515,12 +499,16 @@ export function BrainMap({ b }) {
   const [playing, setPlaying] = useState(false);
   const [pathFrom, setPathFrom] = useState(null);
   const [path, setPath] = useState(null);
-  const [hover, setHover] = useState(-1);
+  const [mark, setMark] = useState(-1); // the search result under the arrow keys
+  const [missing, setMissing] = useState(init.get('missing') === '1');
+  const [trail, setTrail] = useState([]); // notes visited before this one, for Back
   const [fitSignal, setFitSignal] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
-  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const systemStill = useMediaQuery('(prefers-reduced-motion: reduce)');
   const narrow = useMediaQuery('(max-width: 1099px)');
   const themeTick = useThemeTick();
+  // Settings › Appearance › Motion is Still counts like the system's setting (themeTick follows <html>).
+  const reduced = systemStill || document.documentElement.dataset.motion === 'still';
   const area = useRef(null);
   const searchBox = useRef(null);
 
@@ -528,17 +516,18 @@ export function BrainMap({ b }) {
   const selected = base && selPath && base.index.has(selPath) ? base.index.get(selPath) : null;
   const steps = useMemo(() => (base ? monthSteps(base.range) : []), [base]);
   const untilDate = until !== null && steps[until] ? steps[until] : null;
+  const found = useMapSearch(base, q, brainArg);
   const view = useMemo(() => (base ? filterGraph(base, {
-    query: q, hiddenTypes, showOrphans, showWanted, links: typedOnly ? 'typed' : 'all', focus: local ? selected : null, depth, until: untilDate,
-  }) : null), [base, q, hiddenTypes.join(','), showOrphans, showWanted, typedOnly, local, selected, depth, untilDate]);
+    hits: found.hits, hiddenTypes, showOrphans, showWanted, links: typedOnly ? 'typed' : 'all', focus: local ? selected : null, depth, until: untilDate,
+  }) : null), [base, found.hits, hiddenTypes.join(','), showOrphans, showWanted, typedOnly, local, selected, depth, untilDate]);
   const color = useMemo(() => (base ? colorModel(base, colorBy) : null), [base, colorBy]);
   const [colors, setColors] = useState(null);
   useEffect(() => { if (area.current) setColors(readColors(area.current)); }, [themeTick, !!base]);
 
   useEffect(() => {
     writeQuery({ note: selPath, local: local && selPath ? true : null, depth: local && depth > 1 ? depth : null, color: colorBy !== 'group' ? colorBy : null, layout: layout !== 'free' ? layout : null,
-      view: mode !== 'map' ? mode : null, q: q.trim() || null, wanted: showWanted ? null : '0', orphans: showOrphans ? null : '0', links: typedOnly ? 'typed' : null, hide: hiddenTypes.join(',') || null, labels: labels !== 'auto' ? labels : null });
-  }, [selPath, local, depth, colorBy, layout, mode, q, showWanted, showOrphans, typedOnly, hiddenTypes.join(','), labels]);
+      view: mode !== 'map' ? mode : null, q: q.trim() || null, wanted: showWanted ? null : '0', orphans: showOrphans ? null : '0', links: typedOnly ? 'typed' : null, hide: hiddenTypes.join(',') || null, labels: labels !== 'auto' ? labels : null, missing: missing ? true : null });
+  }, [selPath, local, depth, colorBy, layout, mode, q, showWanted, showOrphans, typedOnly, hiddenTypes.join(','), labels, missing]);
 
   // Time-lapse: one month per step.
   useEffect(() => {
@@ -574,21 +563,26 @@ export function BrainMap({ b }) {
       body="The map draws every note and the [[links]] between them. This brain has no note the hub may show yet: the brain keeper writes notes as you work, or add Markdown notes in Obsidian." /></div>`;
   }
 
-  const pick = (i, { shift } = {}) => {
-    if (i === null || i === undefined) { setSelPath(null); setPath(null); setPathFrom(null); return; }
+  const mapApi = () => { const el = area.current && area.current.querySelector('.bm-canvas-wrap'); return el ? el.mapApi : null; };
+  const pick = (i, { shift, go = false, back = false } = {}) => {
+    if (i === null || i === undefined) { setSelPath(null); setPath(null); setPathFrom(null); setTrail([]); return; }
     if ((pathFrom !== null && pathFrom !== i) || (shift && selected !== null && selected !== i)) {
       const from = pathFrom !== null ? pathFrom : selected;
       setPath(shortestPath(base, from, i) || [from]);
       setPathFrom(null);
       return;
     }
-    setSelPath(base.nodes[i].id);
-    const api = area.current && area.current.querySelector('.bm-canvas-wrap');
-    if (api && api.mapApi) setTimeout(() => api.mapApi.centerOn(i), 30);
+    if (i !== selected) {
+      if (!back && selected !== null) setTrail((t) => [...t, base.nodes[selected].id].slice(-TRAIL));
+      setSelPath(base.nodes[i].id);
+    }
+    // From the search the map goes up to the note; elsewhere it only moves when the note is off the frame.
+    setTimeout(() => { const api = mapApi(); if (api) api[go ? 'goTo' : 'centerOn'](i); }, 30);
   };
-  const read = (i) => {
-    const n = base.nodes[i];
-    if (!n || n.wanted) return;
+  const lastVisited = (() => { for (let k = trail.length - 1; k >= 0; k--) { const i = base.index.get(trail[k]); if (i !== undefined && i !== selected) return { i, k }; } return null; })();
+  const goBack = () => { if (!lastVisited) return; setTrail(trail.slice(0, lastVisited.k)); pick(lastVisited.i, { back: true }); };
+  const read = (i) => { const n = base.nodes[i]; if (n && !n.wanted) readNote(n); };
+  const readNote = (n) => {
     openDrawer({
       title: n.title,
       subtitle: `${n.type}, ${n.id}`,
@@ -599,7 +593,6 @@ export function BrainMap({ b }) {
       }} />`,
     });
   };
-  const mapApi = () => { const el = area.current && area.current.querySelector('.bm-canvas-wrap'); return el ? el.mapApi : null; };
   const savePicture = () => {
     const api = mapApi();
     if (!api) return;
@@ -612,26 +605,19 @@ export function BrainMap({ b }) {
   };
   const toggleType = (t) => setHiddenTypes((h) => (h.includes(t) ? h.filter((x) => x !== t) : [...h, t]));
 
-  const hoverNode = hover >= 0 ? base.nodes[hover] : null;
+  // Any note, on the canvas or in a list: the same card on hover and the same actions on right-click.
+  const thingOf = (i) => thing('note', base.nodes[i].id, () => noteThing(base, i, {
+    current: i === selected, local: local && i === selected, open: () => pick(i), read: () => read(i), path: i === selected ? null : () => { setPath(null); setPathFrom(i); pick(i); },
+    around: () => { if (i !== selected) pick(i); setLocal(true); }, whole: () => setLocal(false),
+  }));
   const notesShown = view.shown;
   const label = `Map of ${b.displayName}: ${plural(notesShown, 'note')} and ${plural(view.edges.length, 'link')} shown. ${selected !== null ? `${base.nodes[selected].title} is selected. ` : ''}Use the list view to read them as a table.`;
   const slotOf = color.slotOf;
 
   return html`<div class=${`bm ${narrow ? 'is-narrow' : ''}`} ref=${area}>
     <div class="bm-toolbar" role="toolbar" aria-label="Map controls">
-      <div class="bm-search" role="search">
-        <${Icon} name="search" size=${16} />
-        <label class="sr-only" for="bm-q">Find notes on the map</label>
-        <input id="bm-q" ref=${searchBox} type="search" autocomplete="off" spellcheck="false" maxlength="120" placeholder="Find on the map…" value=${q}
-          onInput=${(e) => setQ(e.currentTarget.value)} onKeyDown=${(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              const first = base.nodes.findIndex((_, i) => view.match[i] && view.visible[i]);
-              if (first >= 0) pick(first);
-            } else if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); }
-          }} />
-        ${q ? html`<span class="small faint num bm-search-count">${fmtInt(view.matches)}</span>` : html`<span aria-hidden="true"><${Kbd}>/</${Kbd}></span>`}
-      </div>
+      <${MapSearch} base=${base} view=${view} query=${q} onQuery=${setQ} found=${found} inputRef=${searchBox} onMark=${setMark}
+        onPick=${(i) => pick(i, { go: true })} onRead=${(r) => readNote({ id: r.path, title: r.title, type: r.type })} />
       <${Segmented} size="sm" label="Colour the notes by" value=${colorBy} onChange=${setColorBy} options=${COLOR_BY} />
       <${Segmented} size="sm" label="Layout" value=${layout} onChange=${(v) => { setLayout(v); setFitSignal((x) => x + 1); }}
         options=${[{ value: 'free', label: 'Links', title: 'Notes settle where their links pull them' }, { value: 'zones', label: 'Zones', title: 'Each zone gets its own place, like sections on a whiteboard' }]} />
@@ -655,6 +641,7 @@ export function BrainMap({ b }) {
         <label class="bm-switch"><${Switch} size="sm" checked=${showWanted} onChange=${setShowWanted} label="Show wanted notes" word=${false} /> <span class="small">Wanted notes</span></label>
         <label class="bm-switch"><${Switch} size="sm" checked=${showOrphans} onChange=${setShowOrphans} label="Show orphans" word=${false} /> <span class="small">Orphans</span></label>
         <label class="bm-switch"><${Switch} size="sm" checked=${typedOnly} onChange=${setTypedOnly} label="Typed links only" word=${false} /> <span class="small">Typed links only (up, related, topics…), not mentions</span></label>
+        <label class="bm-switch"><${Switch} size="sm" checked=${missing} onChange=${setMissing} label="Show missing links" word=${false} /> <span class="small">Missing links</span></label>
         <${Segmented} size="sm" label="Note names" value=${labels} onChange=${setLabels} options=${[{ value: 'auto', label: 'Names: auto' }, { value: 'all', label: 'All' }, { value: 'none', label: 'None' }]} />
       </div>
     </div>` : null}
@@ -663,16 +650,16 @@ export function BrainMap({ b }) {
       <div class="bm-stage">
         ${mode === 'map' ? html`
           ${colors ? html`<${MapCanvas} base=${base} view=${view} colors=${colors} slotOf=${slotOf} layout=${layout} selected=${selected} pathIdx=${path}
-            labels=${labels} onSelect=${pick} onOpen=${read} onHoverChange=${setHover} reduced=${reduced} fitSignal=${`${fitSignal}:${local}:${selected !== null && local ? selected : ''}`} label=${label}
+            labels=${labels} onSelect=${pick} onOpen=${read} mark=${mark} missing=${missing} thingOf=${thingOf} reduced=${reduced} fitSignal=${`${fitSignal}:${local}:${selected !== null && local ? selected : ''}`} label=${label}
             zoneLabels=${!(local && selected !== null) && layout === 'zones'} />` : html`<div class="bm-canvas-wrap"></div>`}
-          ${hoverNode ? html`<div class="bm-tip" role="status"><strong>${hoverNode.title}</strong><span class="faint small">${hoverNode.wanted ? 'Not written yet' : `${hoverNode.type}, ${plural(hoverNode.degree, 'link')}`}</span></div>` : null}
           ${pathFrom !== null ? html`<div class="bm-mode-note small" role="status"><${Icon} name="arrowRight" size=${14} /> Pick the note to reach from “${base.nodes[pathFrom].title}” (Esc to cancel).</div>` : null}
           <p id="bm-keys" class="sr-only">Arrow keys walk from the selected note to a linked note; Enter reads it; plus and minus zoom; zero fits the map; Escape clears the selection.</p>`
-          : html`<${MapList} base=${base} view=${view} selected=${selected} onPick=${pick} />`}
+          : html`<${MapList} base=${base} view=${view} selected=${selected} onPick=${pick} thingOf=${thingOf} />`}
         <div class="bm-foot">
           <ul class="bm-legend" aria-label="Colours">
             ${color.legend.map((l) => html`<li><span class=${`bm-swatch ${l.slot >= 0 ? `map-${l.slot + 1}` : 'map-muted'}`} aria-hidden="true"></span><span class="small">${l.label}</span>${l.count ? html`<span class="faint small num">${fmtInt(l.count)}</span>` : null}</li>`)}
             ${showWanted && base.insights.wanted.length ? html`<li><span class="bm-swatch is-wanted" aria-hidden="true"></span><span class="small">Not written yet</span></li>` : null}
+            ${missing && base.unlinked.length ? html`<li><span class="bm-gap-mark" aria-hidden="true"></span><span class="small">Missing link</span></li>` : null}
           </ul>
           ${steps.length > 1 ? html`<div class="bm-lapse">
             <${IconButton} icon=${playing ? 'close' : 'play'} size="sm" label=${playing ? 'Stop the time-lapse' : 'Play how this brain grew'} pressed=${playing} onClick=${() => { if (!playing && until === null) setUntil(0); setPlaying(!playing); }} />
@@ -689,8 +676,9 @@ export function BrainMap({ b }) {
       </div>
       ${selected !== null
         ? html`<${NotePanel} base=${base} i=${selected} local=${local} depth=${depth} onLocal=${(v) => { setLocal(v); }} onDepth=${setDepth} onPick=${pick} onRead=${read}
-            onClose=${() => pick(null)} pathFrom=${pathFrom} onPathStart=${setPathFrom} path=${path} onPathClear=${() => setPath(null)} brainArg=${b.own ? '' : ` --brain ${b.id}`} />`
-        : html`<${Insights} base=${base} onPick=${pick} />`}
+            onClose=${() => pick(null)} pathFrom=${pathFrom} onPathStart=${setPathFrom} path=${path} onPathClear=${() => setPath(null)} brainArg=${b.own ? '' : ` --brain ${b.id}`}
+            back=${lastVisited ? lastVisited.i : null} onBack=${goBack} thingOf=${thingOf} />`
+        : html`<${Insights} base=${base} onPick=${pick} missing=${missing} onMissing=${setMissing} thingOf=${thingOf} />`}
     </div>
   </div>`;
 }

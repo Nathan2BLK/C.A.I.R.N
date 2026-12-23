@@ -7,12 +7,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { brainGraph, noteLinks } from '../core/brain/graph.mjs';
+import { unlinkedMentions } from '../core/brain/unlinked.mjs';
 import { createHub } from '../core/hub/server.mjs';
 import { composeTemplate } from '../core/brain/templates/compose.mjs';
 import { materializeTemplate } from '../core/brain/templates/materialize.mjs';
 import {
-  ageBucket, colorModel, filterGraph, graphBase, listRows, monthSteps, notePanel, shortestPath,
+  ageBucket, colorModel, filterGraph, graphBase, linkRequest, listRows, monthSteps, notePanel, shortestPath, wikiLink,
 } from '../hub/ui/lib/model-graph.mjs';
+import { markParts, searchMap } from '../hub/ui/lib/map-search.mjs';
+import { nameBudget, noteScale } from '../hub/ui/lib/map-draw.mjs';
 import { ForceLayout } from '../hub/ui/lib/graph-layout.mjs';
 import { adoptGraph, newMapState } from '../hub/ui/lib/map-state.mjs';
 import { BRAIN_TABS } from '../hub/ui/lib/model-brain.mjs';
@@ -111,6 +114,11 @@ test('GET /api/brain/graph answers for the own brain and refuses an unknown one'
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.equal(ok.json.data.schema, 'cairn.brain-graph/1');
   assert.ok(ok.json.data.links.some((l) => l.source === 'decisions/One.md' && l.target === 'decisions/Two.md'));
+  // The map searches the text of the brain it shows, by id; the token is asked like for every search.
+  const found = await get('/api/brain/search?q=two&brain=own');
+  assert.equal(found.status, 200, JSON.stringify(found.json));
+  assert.ok(found.json.data.results.some((r) => r.path === 'decisions/Two.md'));
+  assert.equal((await get('/api/brain/search?q=two&brain=nope')).status, 404);
   const again = await get('/api/brain/graph');
   assert.equal(again.status, 200);
   const missing = await get('/api/brain/graph?brain=nope');
@@ -232,4 +240,81 @@ test('the Map canvas never replaces its state object (that drew the same map twi
 test('the Map tab sits on every brain page, after Notes', () => {
   const ids = BRAIN_TABS.map((t) => t.id);
   assert.equal(ids[ids.indexOf('notes') + 1], 'map');
+});
+
+test('missing links: a note named without a link, once per pair, never a linked or private one', (t) => {
+  const vault = mkdtempSync(join(tmpdir(), 'cairn-unlinked-'));
+  t.after(() => rmSync(vault, { recursive: true, force: true }));
+  const base = { privacy: 'green', classification: 'internal', summary: 's', type: 'note' };
+  note(vault, 'a/Release train.md', { ...base, title: 'Release train' }, 'Runs on Tuesdays.');
+  note(vault, 'a/Release train schedule.md', { ...base, title: 'Release train schedule' }, 'Dates.');
+  note(vault, 'a/PoseidonDB.md', { ...base, title: 'PoseidonDB', aliases: ['Réseau de données'] }, 'A database.');
+  note(vault, 'a/Budget.md', { ...base, title: 'Budget' }, 'Money.');
+  note(vault, 'a/Health plan.md', { ...base, title: 'Health plan', privacy: 'red' }, 'Private: the release train.');
+  note(vault, 'b/One.md', { ...base, title: 'One' },
+    'The release TRAIN left. A release\n- train is not a name across two items, a release\ntrain on a wrapped line is. See the release train schedule, and poseidondb, and the Health plan.\n`release train` [[Budget]] and budget.');
+  note(vault, 'b/Two.md', { ...base, title: 'Two' }, '[[Release train]] is linked, so the release train is not missing. PoseidonDB, twice: PoseidonDB. Le reseau de donnees.');
+  note(vault, 'b/Three.md', { ...base, title: 'Three' }, 'Budget first in a sentence is a word. In a sentence, the Budget note is a name.');
+  const g = brainGraph(vault);
+  assert.deepEqual(g.unlinked.map((u) => `${u.source} > ${u.name} x${u.count}`), [
+    'b/Two.md > PoseidonDB x3', 'b/One.md > Release train x2', 'b/One.md > Release train schedule x1', 'b/Three.md > Budget x1',
+  ]);
+  assert.equal(g.total.unlinked, 4);
+  assert.ok(!JSON.stringify(g).includes('Health plan'), 'the name of a private note stays out');
+  const map = graphBase(g);
+  const two = map.index.get('b/Two.md');
+  assert.deepEqual(notePanel(map, two).names.map((x) => x.title), ['PoseidonDB']);
+  assert.deepEqual(notePanel(map, map.index.get('a/PoseidonDB.md')).namedBy.map((x) => x.title), ['Two']);
+  assert.match(linkRequest(map, map.unlinked), /- b\/Two\.md: “PoseidonDB” -> \[\[PoseidonDB\]\]/);
+});
+
+test('missing links: a name two notes share, or a word most notes use, is not proposed', () => {
+  const n = (path, title, body = '') => ({ path, title, body, props: {} });
+  const none = () => false;
+  assert.equal(unlinkedMentions([n('a/Data map.md', 'Data map'), n('b/Data map.md', 'Data map'), n('c.md', 'Note c', 'the data map')], none).total, 0);
+  const many = Array.from({ length: 40 }, (_, i) => n(`m/${i}.md`, `Number ${i} x`, 'We use Kubernetes here.'));
+  assert.equal(unlinkedMentions([n('Kubernetes.md', 'Kubernetes'), ...many], none).total, 0);
+  assert.equal(unlinkedMentions([n('Kubernetes.md', 'Kubernetes'), ...many.slice(0, 5)], none).total, 5);
+  assert.equal(unlinkedMentions([n('Kubernetes.md', 'Kubernetes'), ...many.slice(0, 5)], none, { max: 2 }).pairs.length, 2);
+});
+
+test('finding a note: names before text, every word counts, accents aside, what is off the map is said', () => {
+  const nodes = [['a/Release train.md', 'Release train', ''], ['a/Cut a release.md', 'Cut a release', 'For the train'], ['a/Réseau.md', 'Réseau', ''], ['a/Other.md', 'Other', '']]
+    .map(([id, title, summary]) => ({ id, title, summary, type: 'note', group: 'a', updated: null, topics: [] }));
+  const map = graphBase({ nodes, links: [], wanted: [] });
+  const titles = (r) => r.hits.map((h) => `${map.nodes[h.i].title}:${h.where}`);
+  assert.deepEqual(titles(searchMap(map, 'release train')), ['Release train:title', 'Cut a release:summary']);
+  assert.deepEqual(titles(searchMap(map, 'RESEAU')), ['Réseau:title']);
+  const withText = searchMap(map, 'release', [{ path: 'a/Other.md', title: 'Other' }, { path: 'a/Release train.md', title: 'Release train' }, { path: 'z/Far.md', title: 'Far' }]);
+  assert.deepEqual(titles(withText).at(-1), 'Other:text');
+  assert.equal(withText.hits.length, 3, 'a note found twice is listed once');
+  assert.deepEqual(withText.off.map((r) => r.path), ['z/Far.md']);
+  assert.deepEqual(searchMap(map, '   ').hits, []);
+  assert.deepEqual(markParts('Le Réseau', ['reseau']), [{ text: 'Le ', hit: false }, { text: 'Réseau', hit: true }]);
+  const view = filterGraph(map, { hits: withText.hits });
+  assert.equal(view.matches, 3);
+  assert.equal(listRows(map, view).rows.at(-1).title, 'Réseau', 'the list shows what was found first');
+});
+
+test('a link to copy resolves in Obsidian: by file name, with the title kept', () => {
+  assert.equal(wikiLink({ id: 'a/Cut a release.md', title: 'Cut a release' }), '[[Cut a release]]');
+  assert.equal(wikiLink({ id: 'a/Idea - docs.md', title: 'Idea: docs' }), '[[Idea - docs|Idea: docs]]');
+});
+
+test('the map names fewer notes from far than from close, and draws smaller stones when there are thousands', () => {
+  const frame = { w: 900, h: 600, labels: 'auto' };
+  assert.ok(nameBudget({ ...frame, k: 0.3 }) < nameBudget({ ...frame, k: 1.2 }));
+  assert.equal(nameBudget({ ...frame, k: 1, labels: 'none' }), 0);
+  assert.ok(noteScale(0.1, 4000) < noteScale(0.1, 70));
+  assert.equal(noteScale(3, 4000), noteScale(3, 70));
+});
+
+test('force layout: thousands of notes settle, notes on the very same spot come apart', () => {
+  const n = 3000;
+  const nodes = Array.from({ length: n }, (_, i) => ({ group: `g${i % 7}`, degree: 2 }));
+  const sim = new ForceLayout({ nodes, edges: Array.from({ length: n }, (_, i) => ({ s: i, t: (i * 7 + 1) % n })).filter((e) => e.s !== e.t) });
+  for (let i = 0; i < 50; i++) { sim.x[i] = 10; sim.y[i] = 10; }
+  for (let i = 0; i < 12; i++) sim.tick();
+  assert.ok([...sim.x].every(Number.isFinite) && [...sim.y].every(Number.isFinite));
+  assert.ok(new Set(Array.from({ length: 50 }, (_, i) => `${sim.x[i].toFixed(2)},${sim.y[i].toFixed(2)}`)).size > 45);
 });

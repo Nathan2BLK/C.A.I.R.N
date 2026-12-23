@@ -49,7 +49,7 @@ Nobody is watching when a scheduled task runs, so it can do less than a session 
   project so that you can see and undo its work. A run is skipped while the folder has uncommitted changes, so its
   edits never mix with yours. You can turn that off.
 - **Never runs a command.** Anything else the tool asks about is refused, never approved, and counted on the run.
-- **Opens web pages only if you allow it** for this task.
+- **Opens web pages only if you allow it** for this task. A request that is not plainly a public page to open or a web search is refused, and so is an address on this computer or your network.
 - Runs **at most once an hour**, and stops after 15 minutes unless you choose another limit (60 at most). In Claude Code a
   run also stops at 1 dollar, unless you change it.
 - All your AI tasks together run **at most 12 times a day**. Change the number under the list. **Run now** does not count.

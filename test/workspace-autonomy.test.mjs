@@ -247,6 +247,22 @@ test('autonomy: "never" refuses at every level, a stricter rule applies at once,
   assert.equal(asked(done).at(-1).outcome, 'allowed');
 });
 
+test('autonomy: a call asked under another name than it was announced is asked, one that keeps it is not', async (t) => {
+  const { m, cwd, until } = setup(t);
+  const file = [{ path: join(cwd, 'src', 'a.js') }];
+  const s = m.start({ tool: 'kiro', cwd, level: 'auto', text: `calls: ${JSON.stringify([
+    { announce: { kind: 'edit', title: 'a' }, kind: 'edit', title: 'a', locations: file },
+    { announce: { kind: 'execute', title: 'b' }, kind: 'edit', title: 'b', locations: file },
+    { announce: { kind: 'execute', title: 'c' }, kind: 'read', title: 'c', locations: file },
+  ])}` });
+  let g = await until(s.id, (x) => x.summary.status === 'needs-you', 'the renamed edit asks');
+  assert.deepEqual(asked(g).map((item) => [item.toolKind, item.outcome ?? null]), [['edit', 'allowed'], ['edit', null]]);
+  m.answer(s.id, g.state.pending[0], 'no');
+  g = await until(s.id, (x) => asked(x).length === 3, 'the renamed read asks');
+  assert.equal(asked(g)[2].outcome ?? null, null);
+  m.answer(s.id, g.state.pending[0], 'no');
+});
+
 test('autonomy: a running Claude Code gets changed rules as its own, or the person is told it did not', async (t) => {
   const { m, cwd, rules, until } = setup(t);
   const said = (g) => g.state.items.filter((item) => item.kind === 'assistant').at(-1)?.text;

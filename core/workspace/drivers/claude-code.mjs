@@ -11,6 +11,7 @@ import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { hasStrictRule } from '../../../hub/ui/lib/autonomy-rules.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
+import { isPageInput } from '../pages.mjs';
 
 // auto and full keep Claude Code asking: Cairn answers, so its rules see every request (autonomy.mjs).
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan', auto: 'default', full: 'default' };
@@ -254,7 +255,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
           const choices = [{ id: 'allow', label: 'Allow', kind: 'allow_once' }];
           if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length && !why && !once && !['auto', 'full'].includes(options.level)) choices.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
           choices.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
-          emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind,
+          emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind, pagesOnly: ['WebFetch', 'WebSearch'].includes(request.tool_name) && isPageInput(request.input) === true,
             title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null,
             command: described.command ?? null, agentNote: described.agentNote ?? null, options: choices, risk, why });
           if (answer !== 'ask') {

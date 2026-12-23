@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-compat"
+description = "Enables the get_compat command without any pre-configured scope."
+commands.allow = ["get_compat"]
+
+[[permission]]
+identifier = "deny-get-compat"
+description = "Denies the get_compat command without any pre-configured scope."
+commands.deny = ["get_compat"]

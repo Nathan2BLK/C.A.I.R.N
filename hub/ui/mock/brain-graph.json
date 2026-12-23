@@ -2779,6 +2779,68 @@
         ]
       }
     ],
+    "unlinked": [
+      {
+        "source": "procedures/Roll back a release.md",
+        "target": "systems/Artifact cache.md",
+        "name": "Artifact cache",
+        "count": 3
+      },
+      {
+        "source": "systems/Payments API.md",
+        "target": "systems/Data warehouse.md",
+        "name": "Data warehouse",
+        "count": 2
+      },
+      {
+        "source": "procedures/Run a game day.md",
+        "target": "systems/Search cluster.md",
+        "name": "Search cluster",
+        "count": 2
+      },
+      {
+        "source": "inbox/Meeting notes 2026-12-10.md",
+        "target": "people/Priya Shah.md",
+        "name": "Priya Shah",
+        "count": 2
+      },
+      {
+        "source": "gotchas/Metrics lost on restart.md",
+        "target": "glossary/Error budget.md",
+        "name": "Error budget",
+        "count": 1
+      },
+      {
+        "source": "sources/SRE workbook.md",
+        "target": "systems/Metrics stack.md",
+        "name": "Metrics stack",
+        "count": 1
+      },
+      {
+        "source": "decisions/Weekly dependency updates.md",
+        "target": "systems/Build pipeline.md",
+        "name": "Build pipeline",
+        "count": 1
+      },
+      {
+        "source": "systems/Mobile app.md",
+        "target": "systems/Auth gateway.md",
+        "name": "Auth gateway",
+        "count": 1
+      },
+      {
+        "source": "topics/Onboarding.md",
+        "target": "systems/Docs site.md",
+        "name": "Docs site",
+        "count": 1
+      },
+      {
+        "source": "decisions/Canary before every release.md",
+        "target": "systems/Metrics stack.md",
+        "name": "Metrics stack",
+        "count": 1
+      }
+    ],
     "groups": [
       {
         "name": "decisions",
@@ -2828,7 +2890,8 @@
     ],
     "total": {
       "notes": 71,
-      "links": 217
+      "links": 217,
+      "unlinked": 10
     },
     "cut": {
       "notes": 0

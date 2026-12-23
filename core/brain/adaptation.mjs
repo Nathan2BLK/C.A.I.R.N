@@ -26,6 +26,7 @@ import { LABEL_KEYS } from './labels.mjs';
 export const MAX_SAMPLED_PAGES = 2000;
 const MAX_WALKED = 60000;
 const MAX_FIELDS = 400;
+const MAX_OFFERED = 60;
 
 // The usual names of each role, read without any map (foreignProps), then the other names it is looked for
 // under, most specific first. English, French, Spanish, German and Italian, as front matter is written.
@@ -260,6 +261,9 @@ export function measureAdaptation(root, { stored = null, map = {}, sample = MAX_
     fields: mapped,
     read,
     links: linkStyle(links),
+    // The fields somebody may choose from, most common first (labels about who may read a page are never offered).
+    available: [...fields].filter(([name, { count }]) => count && !LABEL_WORDS.test(name)).map(([name, { count }]) => ({ name, pages: count }))
+      .sort((a, b) => b.pages - a.pages || a.name.localeCompare(b.name)).slice(0, MAX_OFFERED),
     folders: new Set(files.map((file) => relative(base, file).replaceAll('\\', '/')).filter((path) => path.includes('/')).map((path) => path.split('/')[0])).size,
     otherFiles: documents,
     limits,

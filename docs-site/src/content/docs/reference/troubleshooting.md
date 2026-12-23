@@ -16,6 +16,8 @@ cairn brain info --json
 
 Do not include credentials, tokens, private note bodies, or full private config files when sharing diagnostics.
 
+To report a bug or an idea to the project, the **Feedback** screen (`g f`) removes secrets, emails, paths and your own words, shows what will be sent and opens GitHub's issue form. See [Send feedback](/docs/reference/user-guide/#send-feedback-without-leaking-anything).
+
 To send everything at once, write a support bundle:
 
 ```powershell
@@ -70,6 +72,10 @@ Everything else is listed under **Manual** with its `fix` line and why Cairn doe
 | Symptom | Action |
 |---|---|
 | `cairn` is not found | Run `node <clone>\cli\bin\cairn.mjs ...`, or add a local launcher to `PATH`. |
+| A session says the tool is signed out | Choose **Sign in** where Cairn shows it, or run `cairn workspace signin <tool>`, then send your message again. See [Workspace](/docs/use/tools/workspace/#sign-in-to-a-tool-again). |
+| The guided setup did not open | It opens by itself only when Cairn is in no AI tool yet. Open it from **Settings › Help and support › Guided setup**. |
+| An agent is missing from a tool or from Team | It, or its pack, may be off: check **Packs** (or `cairn pack agent <pack> <agent> on`), then start a new session. |
+| A scheduled task did not run | Things run only while Cairn runs: turn on **Start when I sign in** in Settings. A task also turns itself off after 3 failures, waits when its script file changed, and skips a folder with uncommitted changes. Its page in **Scheduled** lists each run. See [Schedule](/docs/use/tools/schedule/). |
 | `Vault: ...` missing or wrong | Set `CAIRN_BRAIN` to the vault root and restart the terminal/editor, or run inside that vault. Verify with `cairn brain info`. |
 | Vault is not v2 | Preview `cairn brain migrate --to 2`, then apply on a clean git tree. Use `migrate --rollback` if needed. |
 | Search returns nothing | Check note eligibility and privacy filters (`cairn brain index` lists typed notes left out). Read the stderr of `cairn brain search`: `Index may be stale: <reason>` means the index could not be refreshed (often another process holding `_brain/cache/index.sqlite`); retry, or run `cairn brain index`. |

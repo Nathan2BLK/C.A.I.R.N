@@ -8,14 +8,19 @@ import home from '../../../assets/hub/home.webp';
 import homeLight from '../../../assets/hub/home-light.webp';
 import improvements from '../../../assets/hub/improvements.webp';
 import brain from '../../../assets/hub/brain.webp';
+import packs from '../../../assets/hub/packs.webp';
+import create from '../../../assets/hub/create.webp';
 import team from '../../../assets/hub/team.webp';
+import workspace from '../../../assets/hub/workspace.webp';
+import scheduled from '../../../assets/hub/scheduled.webp';
 import usage from '../../../assets/hub/usage.webp';
 import quality from '../../../assets/hub/quality.webp';
+import feedback from '../../../assets/hub/feedback.webp';
 import setup from '../../../assets/hub/setup.webp';
 
-The Cairn Hub is a small website that runs on your laptop. It answers four questions in under a minute: **is my setup healthy, what did my AI work cost this week, did the team behave, and what needs me?** Then it lets you act, with buttons, and with a preview before every change.
+The Cairn Hub is Cairn's screens: the desktop app on Windows, or a page in your browser served from your own computer. It answers **is my setup healthy, what did my AI work cost, did the team behave, and what needs me?** Then it lets you act, with a preview before changes to your files.
 
-Start it with `cairn hub` (or `node cli\bin\cairn.mjs hub` in your Cairn folder). The screenshots below use the hub's built-in **sample data**: invented numbers in the real shapes. To see them yourself, add `?mock` to the hub address.
+Open the app, or run `cairn hub`. The screenshots below use the hub's built-in **sample data**: invented numbers in the real shapes. To see them yourself, add `?mock` to the hub address. The screens follow the order of the left bar.
 
 :::note[This documentation lives in the hub too]
 While the hub runs, these pages are served at `http://127.0.0.1:4777/docs/`, offline.
@@ -23,49 +28,85 @@ While the hub runs, these pages are served at `http://127.0.0.1:4777/docs/`, off
 
 ## Home: am I fine?
 
-<Shot src={home} eager alt="Hub Home screen: a greeting saying three things need you, the week drawn as a route with credits per day, five key numbers (credits, sessions, cost goal, quality goal, improvements waiting), a Needs you list and a departures board of routines." caption="Home. The week is a route from Monday to Sunday; each stop is a day sized by its credits. Below: the five numbers that matter and what needs you." />
+<Shot src={home} eager alt="Hub Home screen: a greeting with a line about the day, the last days drawn as a trail of cairns, a strip of figures led by credits by tool, and cards such as what needs you." caption="Home. A trail of your recent days, the figures that matter and what needs you." />
 
-The greeting says how many things need you and whether the rest is on time. The **numbers strip** shows credits and sessions for the last seven days, the two goals (cost and quality) and the improvements waiting. **Needs you** lists what to do next, each with its button. The **departures board** shows routines (health check, usage collection, behaviour checks) with their status.
+The greeting says in one line how the day stands. Below come credits by tool, then cards: **Needs you** (each item with its button), routines, goals and your brain. **Arrange home** moves, resizes or hides cards. On a first run, the guided setup opens instead.
 
 ## Improvements: decide
 
-<Shot src={improvements} alt="Improvements screen: a list of three waiting proposals on the left; on the right the selected proposal with Accept and Reject buttons, why the coach suggests it with 13 of 19 sessions following the rule, and the exact lines it would add." caption="Improvements. Each suggestion shows its evidence and the exact text it would add. Accept and Reject both show a preview first." />
+<Shot src={improvements} alt="Improvements screen: the list of proposals and, for the selected one, why it is suggested, the exact lines it would add and the Accept and Reject buttons." caption="Improvements. Each suggestion shows its evidence and the exact text it would add." />
 
-The coach reads the audit and drafts small changes to your personal pack: a rule, a skill or a note. Each one says **why** (the finding and its numbers) and **what would change** (the lines, file by file). Accept writes it; Revert removes exactly what was written.
+The audit says what could work better, including each behaviour check you are failing, with a **Draft a fix** button that opens the coach. A draft says **why** and **what would change**, file by file. Accept writes it; Revert removes exactly what was written.
 
 ## Brain: find what you know
 
-<Shot src={brain} alt="Brain screen: five numbers about the notes (642 notes, 4 warnings, 6 working notes left out, 2 private notes hidden, last indexed 9 hours ago), a large search box, filters by note type, recently updated notes and topics with the most notes." caption="Brain. Search your notes, filter by type and read a note in steps: summary, outline, then one section." />
+<Shot src={brain} alt="Brain screen: your brains and their notes, backup and health." caption="Brain. Every brain you connect, then its notes." />
 
-Search works on titles, summaries and tags. Open a note to read its summary first, then its outline, then just the section you need. **Open in Obsidian** opens the note for editing; the hub never edits notes itself. The health strip says how many notes have problems and can rebuild the search index.
+Each brain has its page. Search works on titles, summaries and tags. Open a note to read its summary first, then its outline, then just the section you need. **Open in Obsidian** opens the note for editing; the hub never edits notes itself. The page also shows the brain's health and backup.
+
+## Packs: what your team is made of
+
+<Shot src={packs} alt="Packs screen: one card per pack with what it holds and its switch." caption="Packs. Turn a pack on or off, or open it." />
+
+A pack is a bundle of agents, skills and rules. Open one to read every part before you turn it on, and switch single agents on or off. Some stay on: the coordinator, the coach, and agents a mode or your organisation requires.
+
+## Create: make your own
+
+<Shot src={create} alt="Create screen: a box to say what you need to the coach, the kinds you can make and what you already made." caption="Create. Say what you need, or fill the guided form." />
+
+Make an agent, a skill, a mode, a rule, a pack, a brain template or a brain. The **coach** builds it with you in a chat on the page (it needs an AI tool that has Cairn's agents), or you fill a form. Cairn checks as you type and saves only on your yes, in your own packs.
 
 ## Team: who is in it
 
-<Shot src={team} alt="Team screen: counts of roles, skills, hand-offs and parts not used lately; the coordinator with how to pick it in each tool and the work it handed out in 30 days; the list of specialists with their tier and use." caption="Team. The agents and skills installed in your tools, what each one does and how often it was used." />
+<Shot src={team} alt="Team screen: the coordinator and the specialists with their tier and use." caption="Team. The agents and skills installed in your tools, what each one does and how often it was used." />
 
-Each role's tier, and which model each tool calls for it, can be changed here too — see [Model tiers and mappings](/docs/use/model-tiers/).
+Four tabs: **Agents**, **Work** (a trace of each session: who handed what to whom), **Models** (the tier of each agent and the model each tool calls for it, see [Model tiers](/docs/use/model-tiers/)) and **Skills**.
+
+## Workspace (Sessions): talk to your agents
+
+<Shot src={workspace} alt="Workspace screen: the list of sessions, the conversation and a message box with chips for the tool, folder, model and approvals." caption="Workspace. Sessions of your AI tools, in one place." />
+
+Start and follow sessions of Claude Code, Copilot CLI, Kiro CLI or Codex, with or without a folder. You see the steps, answer approval requests and can carry a conversation on in another tool. In the app, **Open the Workspace** gives it a window of its own. See [run agent sessions](/docs/use/tools/workspace/).
+
+## Scheduled: while you are away
+
+<Shot src={scheduled} alt="Scheduled screen: the next 24 hours, your tasks and Cairn's own jobs with their switches." caption="Scheduled. Your tasks and Cairn's jobs, with what runs next." />
+
+Ask an AI tool to do something, or run a script of yours, on a preset or a cron expression. Unattended AI tasks read, or edit one git folder, and never run a command; a script runs with your account's full rights. Everything is off until you turn it on, and things run only while Cairn runs. See [schedule tasks](/docs/use/tools/schedule/).
 
 ## Usage: what it costs
 
-<Shot src={usage} alt="Usage screen: two notices about sessions missing usage records, five numbers (Copilot credits exact, Kiro credits estimated, sessions, credits per session, hand-offs), credits per day as a bar chart and the state of the usage records." caption="Usage. Copilot numbers are exact (AI credits); Kiro numbers are estimates. They are never added together." />
+<Shot src={usage} alt="Usage screen: figures for the period, per-day charts for each tool and quota cards." caption="Usage. Each tool in its own unit; units are never added together." />
+
+See sessions per day, model, tool and agent, drag across days to add them up, and compare your pace with each tool's quota.
 
 ## Quality: does the team behave
 
-<Shot src={quality} alt="Quality screen: the cost goal met at minus 62.8 percent credits per session and the quality goal not met at 97.5 percent with two checks that slipped, as arc gauges; below, the twelve behaviour checks with 7 passing and 2 failing." caption="Quality. The two goals, the twelve behaviour checks replayed on your recorded sessions, and the audit findings. Running the checks costs no credits." />
+<Shot src={quality} alt="Quality screen: the cost goal and the quality goal, then the behaviour checks." caption="Quality. The two goals, the behaviour checks and the audit findings. Running the checks costs no credits." />
 
-## Setup: install and stay healthy
+**Before and after** compares sessions of the same size, tool by tool, and answers "No clear change" when it cannot tell.
 
-<Shot src={setup} alt="Setup screen: Copilot app and VS Code ready, Kiro not set up yet with an Apply to my tools button, a health list (Node, AI tools, installed files, brain folder) and the always-loaded words per tool." caption="Setup. Install Cairn into each tool, turn packs on or off, check this laptop and look for updates." />
+## Feedback: tell the project
+
+<Shot src={feedback} alt="Feedback screen: what it is about, your own words, and a preview of the exact text that will be sent." caption="Feedback. Cairn cleans your text on your computer before you send it." />
+
+Report a bug, suggest an idea or name a limit. Cairn takes out secrets, emails, paths, links and the words you list, then GitHub's issue form opens filled in. You submit it yourself; the report is **public** and needs a GitHub account. Read the preview: cleaning cannot know every name.
+
+## Setup and Settings
+
+<Shot src={setup} alt="Setup screen: sections for your tools, brain, packs, health and updates." caption="Setup. Install Cairn into each tool, check this laptop and look for updates." />
+
+**Setup** installs Cairn into your tools, says which are signed out and checks your computer. **Settings** changes the theme, motion, text size, private notes and more. **What's new** (the spark button in the top bar) lists the release notes of each version.
 
 ## Light or dark
 
 <Shot src={homeLight} alt="The hub Home screen in the light theme." caption="The light theme, for daylight and screen sharing. Switch with the sun and moon button in the top bar, or follow your system." />
 
-## Keyboard
+## Keyboard and pointer
 
-Press **Ctrl+K** anywhere to jump to a screen, run an action or search your notes, and **?** to see every shortcut.
+Press **Ctrl+K** to jump to a screen, run an action or search your notes, and **?** to see every shortcut. Rest the pointer on a pack, an agent, a brain or a session for a preview card (Space keeps it open); right-click lists what you can do with it.
 
 ## Next
 
-- Start the hub on your laptop: [How to use the Cairn Hub](/docs/use/tools/hub/).
+- How it works on your computer: [How to use Cairn](/docs/use/tools/hub/).
 - For developers: [how the hub is built](/docs/build/hub/) and its [API](/docs/reference/hub-api/).

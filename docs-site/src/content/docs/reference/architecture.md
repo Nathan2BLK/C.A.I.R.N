@@ -66,6 +66,8 @@ The CLI, the MCP server and the hub are separate processes that write the same f
 | `_brain/card.json`, other JSON state (service state, audit, quota, proposals, pack updates) | Temporary file and rename (one writer each). |
 | JSONL logs (`retrieval-usage.jsonl`, `share-log.jsonl`) | One `appendFileSync` of one line under 4 KB: a single append-mode write, not interleaved on local disks (NTFS included). |
 
+Two computers cannot share a lock: they meet in git. When a pull or a push finds new commits on both sides, `core/brain/merge-brain.mjs` compares the last common version with both, merges each file both changed (`merge-note.mjs`, `merge-json.mjs`, `merge-text.mjs`), writes the merge commit in git's object store, then fast-forwards the brain folder to it under the brain's write lock. No git merge driver is registered (`core/security/git.mjs` refuses a repository that names one), no conflict marker is ever written, and a failure before the last step leaves the folder untouched. `test/collab-*.test.mjs` replays teams on real repositories, including five people pushing at the same moment, and random edits.
+
 A lock file holds its owner's pid, host and a token. A lock whose process is gone (same machine), or older than 5 minutes, is stale and taken over; a writer that waits more than 30 s stops with the lock's path and owner. On Windows, a rename over a file another process has open (a reader, the antivirus, the search indexer) fails for a moment with `EPERM`/`EBUSY`: it is retried for up to 2 s. `test/concurrency.test.mjs` runs CLI processes in parallel on the same config, registry and brain and checks that no change is lost and no file is torn.
 
 ---

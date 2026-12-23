@@ -17,6 +17,8 @@ Each section says what is stable, how it is versioned, and what happens when an 
 
 `cairn compat` lists every pack you added and every brain you connected with one status: `ok`, `converted` (made for an earlier format or major: it works, Cairn adapts it as it reads), `blocked` (Cairn will not use it, or only to read, until you run the command shown) or `unknown` (it cannot be read now). `cairn compat --for 1.2.0` answers for a version you do not have yet, from the versions your packs declare. It is read-only and offline.
 
+The app does the same check when it proposes a new version: the update window says, above the release notes, whether your packs and brains work with it. It never holds the update back.
+
 To bring your own work up to date:
 
 | What | See what changes | Do it | Undo it |

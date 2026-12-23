@@ -7,6 +7,7 @@ fn main() {
             "retry",
             "export_diagnostics",
             "get_update",
+            "get_compat",
             "check_update",
             "install_update",
             "later_update",

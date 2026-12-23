@@ -506,6 +506,18 @@
 .bs-control .input { width: 100%; }
 .bs-control .input.bs-short { max-width: 240px; }
 .bs-hint { margin: 0; font-size: var(--p-text-xs); color: var(--text-3); max-width: 62ch; }
+/* How it is read (components/brain-reading.mjs) */
+.brain-reading { display: flex; flex-direction: column; gap: var(--p-space-5); }
+.br-state { display: flex; align-items: flex-start; gap: var(--p-space-2); margin: 0; }
+.br-state strong { color: var(--text); }
+.br-list, .br-limits { list-style: none; margin: 0; padding: 0; }
+.br-list { margin-top: var(--p-space-3); }
+.br-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(180px, 280px); gap: var(--p-space-4); align-items: center; padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.br-found { display: flex; flex-direction: column; gap: 4px; }
+.br-found .num { color: var(--text-2); }
+.br-limits li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--p-space-2); padding: 6px 0; }
+.br-limits .wm { margin-top: 2px; }
+
 .bs-bar { position: sticky; bottom: var(--p-space-3); z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: var(--p-space-2); padding: var(--p-space-2) var(--p-space-3); border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-1); }
 .bs-bar > span { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; }
 .bs-bar.is-dirty { border-color: var(--attention); box-shadow: var(--shadow-2); }
@@ -557,6 +569,7 @@
   .bk-path { flex-direction: row; justify-content: center; }
   .bk-line { width: 60px; }
   .bs-field { grid-template-columns: 1fr; gap: 4px; }
+  .br-row { grid-template-columns: 1fr; gap: 6px; }
 }
 
 /* ---------- Reader typography: Geologica for reading, Plex Mono for code ---------- */

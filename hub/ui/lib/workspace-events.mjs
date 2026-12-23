@@ -21,7 +21,8 @@
 //   agent.started    { id, parent, name, description }  a sub-agent (id = the tool call that started it)
 //   agent.ended      { id, ok }
 //   plan             { entries: [{ text, status }] }
-//   permission.request  { id, callId, title, detail, kind, options: [{ id, label, kind }], risk: { level, reason, actions }, why }
+//   permission.request  { id, callId, title, detail, kind, pagesOnly, options: [{ id, label, kind }], risk: { level, reason, actions }, why }
+//                       (pagesOnly: all the tool said about this call is a web page to open or a web search)
 //   permission.resolved { id, optionId, outcome, by, why }   outcome: allowed | denied | cancelled
 //   usage            { costUsd, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, contextUsed, contextSize }
 //                    session totals as the tool reports them (Claude Code: at the end of each turn; ACP: usage_update).

@@ -2,10 +2,11 @@
 // changed, usage in the tool's own unit, and the session's details (folder, command, how to open it in the tool).
 import { html } from '../vendor/preact-htm.mjs';
 import { sessionFlow } from '../lib/workspace-events.mjs';
-import { agentLine, agentTokens, agentTree, folderLabel, KIND_WORD, relPath, stonesFor, teamState, toolName, usageModel } from '../lib/model-workspace.mjs';
+import { agentLine, agentTokens, agentTree, KIND_WORD, relPath, stonesFor, teamState, toolName, usageModel } from '../lib/model-workspace.mjs';
 import { fmtDateTime, fmtDurationMs } from '../lib/format.mjs';
 import { CopyButton } from './controls.mjs';
 import { PlanList } from './ws-conversation.mjs';
+import { Creations } from './ws-creations.mjs';
 import { Icon } from './icons.mjs';
 import { AgentFace } from './agent-face.mjs';
 import { friendlyAgentName } from '../lib/agent-face.mjs';
@@ -78,7 +79,7 @@ function Details({ state, tool }) {
   </dl>`;
 }
 
-export const SIDE_TAB_LABELS = { agents: 'Agents', plan: 'Plan', files: 'Files', usage: 'Usage', details: 'Details' };
+export const SIDE_TAB_LABELS = { agents: 'Agents', plan: 'Plan', files: 'Creations', usage: 'Usage', details: 'Details' };
 
 /** <SidePanel state tool tab onTab />: one tab at a time; counts on the tabs say where there is something. */
 export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'faces' }) {
@@ -94,9 +95,9 @@ export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'face
     <div class="ws-side-body" id="ws-side-body" role="tabpanel" aria-labelledby=${`ws-tab-${tab}`}>
       ${tab === 'agents' ? html`<${Agents} state=${state} tool=${tool} faces=${faces} />` : null}
       ${tab === 'plan' ? (state.plan.length ? html`<${PlanList} plan=${state.plan} />` : html`<p class="small ws-muted ws-side-pad">No plan yet. It appears when the agent writes one.</p>`) : null}
-      ${tab === 'files' ? (state.files.length
-        ? html`<ul class="ws-files">${state.files.slice(0, 80).map((p) => html`<li key=${p} class="code" title=${p}>${relPath(state.cwd, p)}</li>`)}</ul>`
-        : html`<p class="small ws-muted ws-side-pad">No file changed yet${state.scratch ? '' : ` in ${folderLabel(state)}`}.</p>`) : null}
+      ${tab === 'files' ? html`<div class="ws-side-pad"><${Creations} key=${state.id} session=${state.id} refresh=${`${state.files.length}:${state.status}`} compact hint=${false} />
+          ${state.files.length ? html`<h3 class="ws-side-head">Files changed</h3>` : null}</div>
+          ${state.files.length ? html`<ul class="ws-files">${state.files.slice(0, 80).map((p) => html`<li key=${p} class="code" title=${p}>${relPath(state.cwd, p)}</li>`)}</ul>` : null}` : null}
       ${tab === 'usage' ? html`<${Usage} state=${state} />` : null}
       ${tab === 'details' ? html`<${Details} state=${state} tool=${tool} />` : null}
     </div>
