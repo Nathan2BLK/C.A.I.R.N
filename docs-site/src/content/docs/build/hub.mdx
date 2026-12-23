@@ -24,11 +24,17 @@ flowchart TB
 - Binds `127.0.0.1` only; any other host is refused. The `Host` header must be the hub address (DNS-rebinding guard).
 - Every response carries a strict Content Security Policy (`default-src 'self'`, no inline script or style for the app), `nosniff`, `no-referrer`, `same-origin` resources and `DENY` framing.
 - Static paths refuse dot segments, backslashes, NUL bytes and links that lead outside their folder.
-- No outbound network call.
+- Outbound calls only for what a person starts or turns on: updates, pack and brain pulls, GitHub (Copilot quota, brain backup). See `SECURITY.md`.
 
 ## API
 
 Every response is an envelope `{ schema: "cairn.hub/1", resource, generatedAt, data, notes }`. Reads are `GET`; actions are `POST /api/actions/<name>` and need the per-run token from `index.html` in `X-Cairn-Token`, a same-origin request and a JSON body of at most 64 KB. Long actions run in a worker thread. The full contract: [hub API](/docs/reference/hub-api/).
+
+## Screens
+
+The rail: Home, Improvements, Brain, Packs, Create, Team, Workspace, Scheduled, Usage, Quality, Feedback, Setup and Settings (`hub/ui/lib/router.mjs`); What's new and the guided setup are reached from elsewhere. Screens that arrive in a later release sit behind a feature switch (`core/features.mjs`).
+
+On Windows, the desktop app (`desktop/`) shows these same screens in its own window.
 
 ## UI
 
