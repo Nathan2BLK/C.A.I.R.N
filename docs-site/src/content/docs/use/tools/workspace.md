@@ -62,7 +62,8 @@ action really does: no AI judges it, and what the agent says about itself never 
 - **Assisted**: edits and ordinary commands in the folder, and reads from a service you connected, go ahead. Deleting,
   installing, going online, sending mail, publishing, reading a file that looks like a key or a password, changing
   the instructions agents follow (`CLAUDE.md`, `AGENTS.md`...) and anything Cairn does not recognise come to you.
-  Tests and builds go ahead, and they run the project's own code, which the agent may just have written.
+  Tests and builds go ahead, and they run the project's own code. They are asked once the agent has changed files
+  after reading content from outside, and whenever one of your rules is *Ask me* or *Never* for something that code could do.
 - **Full trust**: nothing is asked. Cairn warns you first, a line at the top shows the time left, and **Ask me again**
   or **Stop** ends it at once. It lasts one hour at most, for this session only.
 - **Your rules** (Approvals chip, or Customize): for each kind of action, *Alone*, *Ask me* or *Never*, for every
@@ -72,8 +73,8 @@ action really does: no AI judges it, and what the agent says about itself never 
   text may have given it ideas.
 
 Good to know: this is not a closed room. An allowed command runs with your rights. An action that a tool's own
-settings already allow is not asked to Cairn (Claude Code takes your *Ask me* and *Never* rules over its settings;
-the other tools do not). Cairn reads commands by their words, so a disguised command can look harmless: use *Never*
+settings already allow is not asked to Cairn (Claude Code takes your *Ask me* and *Never* rules over its settings,
+its connected services included; the other tools do not), so changing those settings always asks you. Cairn reads commands by their words, so a disguised command can look harmless: use *Never*
 and *Controlled* where a mistake would cost you.
 
 ## Sign in to a tool again

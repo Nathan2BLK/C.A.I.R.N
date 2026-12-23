@@ -6,7 +6,7 @@
 //
 // This is a limit on what is approved, not a sandbox: a project's tests and builds run the project's own code,
 // with the person's rights on the computer. The screen and the documentation say so.
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { editRefusal } from './edit-scope.mjs';
 import { isInside, pathApi, realPathOf } from './real-path.mjs';
 
@@ -105,11 +105,11 @@ const sub = (...verbs) => ([verb, ...args]) => verbs.includes(verb) && !flagsOf(
 // Program name -> may it run with these arguments? Paths are checked apart, for every program.
 const PROGRAMS = {
   ls: ANY, dir: ANY, pwd: ANY, cat: ANY, type: ANY, head: ANY, tail: (a) => !flagsOf(a).some((f) => /^(?:-\w*f|--f|--retry|--pid)/i.test(f)),
-  wc: ANY, grep: ANY, findstr: ANY, echo: ANY, which: ANY, where: ANY, stat: ANY, basename: ANY, dirname: ANY, true: (a) => !a.length,
+  wc: ANY, grep: (a) => !flagsOf(a).some((flag) => /^(?:-[A-Za-z]*R|--deref)/.test(flag)), findstr: ANY, echo: ANY, which: ANY, where: ANY, stat: ANY, basename: ANY, dirname: ANY, true: (a) => !a.length,
   cut: ANY, diff: ANY, nl: ANY,
   sort: (a) => only(a, /^-[nrufVh]+$|^-k[\d.,nr]+$|^-t[,:]$/), uniq: (a) => only(a, /^-[cdui]+$/),
-  rg: (a) => !flagsOf(a).some((flag) => /^--(?:pre|host)/i.test(flag)),
-  find: (a) => !a.some((word) => /^-(?:exec|ok|delete|fprint|fls)/i.test(word)),
+  rg: (a) => !flagsOf(a).some((flag) => /^--(?:pre|host|follow)|^-[A-Za-z]*L/.test(flag)),
+  find: (a) => !a.some((word) => /^-(?:exec|ok|delete|fprint|fls|follow|L$|H$)/.test(word)),
   'get-childitem': ANY, gci: ANY, 'get-content': ANY, gc: ANY, 'select-string': ANY, 'select-object': ANY, 'measure-object': ANY, 'test-path': ANY, 'get-location': ANY,
   git: gitCommand,
   npm: packageScript(false), pnpm: packageScript(true), yarn: packageScript(true), bun: packageScript(false),
@@ -150,6 +150,30 @@ function pathParts(word, platform) {
   return [...new Set(parts.flatMap((part) => [part, ...part.split(split)]))].filter(Boolean);
 }
 
+/** Where a word with a wildcard can lead: a link in the folder is reached by `l*k` as well as by its name. */
+function wildcardEscapes(dir, part, root, { platform, seams }) {
+  const api = pathApi(platform);
+  const realRoot = realPathOf(root, seams);
+  let bases = [dir];
+  let looked = 0;
+  for (const piece of part.split(platform === 'win32' ? /[\\/]/ : '/').filter((p) => p && p !== '.')) {
+    if (!/[*?[]/.test(piece)) { bases = bases.map((base) => api.join(base, piece)); continue; }
+    let pattern;
+    try { pattern = new RegExp(`^${piece.replace(/\[[^\]]*\]|[*?[]|[.+^$(){}|\\\]]/g, (at) => (at === '*' ? '.*' : at === '?' || at.length > 1 ? '.' : `\\${at}`))}$`, 'i'); } catch { return true; }
+    const found = [];
+    for (const base of bases) {
+      let names = [];
+      try { names = readdirSync(base); } catch { /* not a folder */ }
+      looked += names.length;
+      if (looked > 5000) return true;
+      for (const name of names) if (pattern.test(name)) found.push(api.join(base, name));
+    }
+    bases = found;
+    if (bases.some((base) => { const real = realPathOf(base, seams); return !real || !realRoot || !isInside(realRoot, real, { platform, allowEqual: true }); })) return true;
+  }
+  return false;
+}
+
 function pathRefusal(word, dirs, root, { platform, seams }) {
   const api = pathApi(platform);
   for (const part of pathParts(word, platform)) {
@@ -168,6 +192,7 @@ function pathRefusal(word, dirs, root, { platform, seams }) {
       const real = realPathOf(full, seams);
       const realRoot = realPathOf(root, seams);
       if (real && realRoot && !isInside(realRoot, real, { platform, allowEqual: true })) return 'a link that leads outside the session folder';
+      if (/[*?[]/.test(part) && wildcardEscapes(dir, part, root, { platform, seams })) return 'a link that leads outside the session folder';
     }
   }
   return null;
@@ -223,4 +248,25 @@ export function commandRefusal(cwd, text, { platform = process.platform, realpat
     if (!PROGRAMS[name](args)) return `this use of \`${name}\` is asked`;
   }
   return null;
+}
+
+const RUNS_CODE = new Set(['npm', 'pnpm', 'yarn', 'bun', 'npx', 'node', 'pytest', 'python', 'python3', 'py', 'mypy', 'cargo', 'go', 'dotnet', 'mvn', 'mvnw', 'gradle', 'gradlew', 'make']);
+const WRITES = /^(?:touch|mkdir|black|git (?:add|commit|switch|checkout)|(?:ruff|dotnet|make|npm|pnpm|yarn|bun) (?:run |run-script )?(?:format|fmt)\S*|(?:cargo|go) fmt|npx (?:--no-install )?prettier)(?: |$)/;
+
+/**
+ * What a command that is ordinary work (commandRefusal gave null) still does: `writes`, it changes files; `code`,
+ * it runs the project's own code, which can do anything and which the agent may have written a moment ago.
+ */
+export function ordinaryEffects(text, { platform = process.platform } = {}) {
+  const parsed = splitCommand(text, { platform });
+  const effects = { writes: false, code: false };
+  for (const words of parsed.ok ? parsed.commands : []) {
+    let rest = words;
+    while (rest.length && ENV_WORD.test(rest[0])) rest = rest.slice(1);
+    const name = String(rest[0] ?? '').replace(/^\.[\\/]/, '').replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase();
+    const line = [name, ...rest.slice(1)].join(' ');
+    if (WRITES.test(line) || rest.some((word) => /^--(?:fix|write)/.test(word))) effects.writes = true;
+    if (RUNS_CODE.has(name) && !/^(?:\S+ (?:-v|--version)|node (?:-c|--check)|(?:cargo|go) fmt)(?: |$)/.test(line)) effects.code = true;
+  }
+  return effects;
 }

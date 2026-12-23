@@ -90,7 +90,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **`cairn pack migrate <folder>` brings a pack you write to the current formats.** It shows what changes, writes only with `--write`, and keeps a copy of each file. The documentation named this command, but it did not exist.
 
 ### Fixed
-- **Scheduled tasks: "web pages allowed" opens pages only, in Copilot CLI too.** Copilot asks about a command that goes online by its address alone, so such a command, one that sends a file included, could pass for a page. Cairn now judges the whole command and refuses it. Your *Ask me* and *Never* rules hold in scheduled tasks as well, and *Alone* never gives a task more than you set it up with.
+- **Scheduled tasks follow your rules for agents.** *Ask me* and *Never* hold there too, and *Alone* never gives a task more than you set it up with. *Web pages* opens pages only: a command that goes online is judged as a command, in every tool.
 - **Accept edits asks before an agent changes the instructions agents follow** (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `copilot-instructions.md`, `.cursorrules`): a line slipped in there would outlive the session.
 - **Preview cards stay inside the window**, on the Team map too.
 - **Review on Improve shows the draft.** It opened below the visible part of the page.

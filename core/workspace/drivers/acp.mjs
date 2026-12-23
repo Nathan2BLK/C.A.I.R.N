@@ -37,9 +37,14 @@ function inputSummary(raw) {
   try { return JSON.stringify(raw).slice(0, 200); } catch { return null; }
 }
 
-/** Copilot's hand-off to one of its agents: these fields and no other, so a tool cannot pass for one by adding a word. */
-const HAND_OFF = new Set(['agent_type', 'prompt', 'description', 'name', 'model', 'mode']);
-const isHandOff = (input) => typeof input?.agent_type === 'string' && typeof input.prompt === 'string' && Object.keys(input).every((key) => HAND_OFF.has(key));
+/**
+ * The kind a request is judged by. The input comes from the model, so nothing in it lowers the risk: a hand-off, a
+ * thought or a plan that asks for an approval is an action Cairn does not know, and a command is read as one.
+ */
+function judgedKind(kind, input) {
+  if (kind !== 'execute' && kind !== 'fetch' && typeof input?.command === 'string') return 'execute';
+  return ['think', 'plan', 'agent', 'mcp'].includes(kind) ? 'other' : kind;
+}
 
 /** The whole command or input of a permission request: an approval card shows all of it, never a cut. */
 export function fullInput(raw) {
@@ -282,8 +287,9 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       const from = agentFor(call) ?? callAgents.get(call.toolCallId) ?? null;
       // Copilot asks about the address alone when a command goes online: judge and show the command it belongs to.
       const ran = typeof call.rawInput?.command === 'string' ? null : callCommands.get(call.toolCallId) ?? null;
-      const { answer, risk, why } = options.judge
-        ? options.judge({ agent: from, kind: kind === 'other' && isHandOff(call.rawInput) ? 'agent' : kind, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: ran ?? (kind === 'execute' ? fullInput(call.rawInput) : null), start: startOf(call.rawInput), input: fullInput(call.rawInput) })
+      const judged = judgedKind(kind, call.rawInput);
+      const { answer, risk, why, once: each } = options.judge
+        ? options.judge({ agent: from, kind: judged, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: ran ?? (judged === 'execute' ? fullInput(call.rawInput) : null), start: startOf(call.rawInput), input: fullInput(call.rawInput) })
         : { answer: 'ask', risk: null, why: null };
       const pick = (...kinds) => offered.find((option) => kinds.includes(option.kind)) ?? null;
       let auto = null;
@@ -291,11 +297,20 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       if (auto) { /* Plan only refuses it, whatever the rules say */ } else if (answer === 'deny') auto = { option: pick('reject_once', 'reject_always'), outcome: 'denied', why };
       else if (answer === 'allow') auto = { option: pick('allow_once'), outcome: 'allowed', why };
       else if (!why) auto = autoAnswer(options.level ?? 'ask', call, offered, cwd);
-      if (auto && !auto.option) auto = null;
+      if (auto && !auto.option) {
+        // "Never" holds even when the tool offers no way to say no: the request is cancelled, not put to the person.
+        if (answer === 'deny') {
+          emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, title, detail: null, command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null, options: [], risk, why });
+          write({ id: msg.id, result: { outcome: { outcome: 'cancelled' } } });
+          emit({ type: 'permission.resolved', id, outcome: 'denied', by: 'cairn', why });
+          return;
+        }
+        auto = null;
+      }
       emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, title, detail: where.length ? where.join('\n') : null,
         command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null,
         // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one.
-        options: once(offered, options.level, why), risk, why });
+        options: once(offered, options.level, why || each), risk, why });
       if (auto) {
         write({ id: msg.id, result: { outcome: { outcome: 'selected', optionId: auto.option.id } } });
         emit({ type: 'permission.resolved', id, optionId: auto.option.id, outcome: auto.outcome, by: 'cairn', why: auto.why });

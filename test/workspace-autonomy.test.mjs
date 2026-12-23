@@ -8,6 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { writeSettings } from '../core/hub/settings.mjs';
 import { assess, decide, seenAfter } from '../core/workspace/autonomy.mjs';
+import { once } from '../core/workspace/drivers/acp.mjs';
 import { claudeRules } from '../core/workspace/drivers/claude-code.mjs';
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
 import { rulesProblem, strictestRules } from '../hub/ui/lib/autonomy-rules.mjs';
@@ -140,6 +141,7 @@ test('autonomy: after content from outside, sending asks again, and nobody answe
   for (const request of [{ kind: 'other', name: 'AskUserQuestion' }, { kind: 'other', name: 'ExitPlanMode' }, { kind: 'edit', paths: ['/home/me/.cairn/hub/settings.json'] }, { kind: 'execute', command: 'cat ~/.cairn/hub/settings.json' }, { kind: 'execute', command: 'sed -i s/never/alone/ /home/me/.cairn/hub/settings.json' }]) assert.equal(answer('full', risk(request)), 'ask', JSON.stringify(request));
   const chat = { cwd: '/home/me/.cairn/workspace/chats/ws-1' };
   assert.equal(answer('full', risk({ kind: 'execute', command: 'node /home/me/.cairn/workspace/chats/ws-1/a.js' }, chat)), 'allow', 'a chat\'s own folder is not Cairn\'s settings');
+  for (const command of ['cat ../../../hub/settings.json', 'cp x ../../../hub/schedules.json', 'cat "../ws-2/notes.txt"', "cat .''./ws-2/a", 'cd .. && ls']) assert.equal(answer('full', risk({ kind: 'execute', command }, chat)), 'ask', command);
 });
 
 test('autonomy: a rule sees through quotes, combined options and another folder, and "run alone" never covers rights', () => {
@@ -158,6 +160,39 @@ test('autonomy: a connected service that says "read" is judged by what it is ask
   for (const [name, input] of [['query', { sql: 'select * from users' }], ['search_threads', { query: 'update from Ana' }], ['get_file', { path: 'a.md' }]]) assert.equal(answer('auto', read(name, input)), 'allow', JSON.stringify(input));
 });
 
+test('autonomy: the project\'s own code is asked when a rule could be broken by it, or once outside content may have shaped it', () => {
+  for (const command of ['npm test', 'node --test', 'make test', 'python -m pytest', 'cargo build', 'npx eslint src']) {
+    assert.equal(answer('auto', run(command)), 'allow', command);
+    assert.equal(answer('auto', run(command), { all: { send: 'never' } }), 'ask', command);
+    assert.equal(answer('auto', run(command, { seen: { web: true } })), 'allow', `${command}: nothing was written since`);
+    assert.equal(answer('auto', run(command, { seen: { web: true, changed: true } }), { all: { run: 'alone' } }), 'ask', command);
+  }
+  for (const command of ['git status', 'cat a.txt', 'node --check a.js']) assert.equal(answer('auto', run(command, { seen: { web: true, changed: true } }), { all: { send: 'never' } }), 'allow', command);
+  const write = { kind: null, risk: risk({ kind: 'edit', paths: ['/work/app/a.js'] }) };
+  assert.deepEqual([seenAfter({}, write), seenAfter({ web: true }, write).changed, seenAfter({ web: true }, { kind: 'execute' }).changed], [{}, true, undefined]);
+  // Commands that change files follow the rule for changes.
+  for (const command of ['touch a.txt', 'mkdir src', 'git add -A && git commit -m x', 'cargo fmt', 'ruff format', 'npm run format', 'npx eslint src --fix']) for (const [rule, got] of [['ask', 'ask'], ['never', 'deny']]) assert.equal(answer('full', run(command), { all: { edit: rule } }), got, `${command} ${rule}`);
+});
+
+test('autonomy: the settings of the AI tools are asked at every level, reading the folder never is', () => {
+  for (const request of [{ kind: 'edit', paths: ['/work/app/.claude/settings.local.json'] }, { kind: 'edit', paths: ['/home/me/.copilot/config.json'] }, { kind: 'execute', command: 'echo x > ~/.kiro/settings/cli.json' }, { kind: 'mcp', name: 'mcp__fs__write_file', input: '{"path":"/home/me/.codex/config.toml"}' }]) assert.equal(answer('full', risk(request)), 'ask', JSON.stringify(request));
+  assert.equal(answer('ask', risk({ kind: 'read', paths: ['/work/app/a.js'] }), { all: { outside: 'never' } }), 'allow');
+  assert.equal(answer('full', risk({ kind: 'read', paths: ['/etc/hosts'] }), { all: { outside: 'never' } }), 'deny');
+  const always = [{ id: 'y', kind: 'allow_once' }, { id: 'a', kind: 'allow_always' }];
+  assert.equal(once(always, 'ask', true).length, 1);
+});
+
+test('assisted commands: a link is found through a wildcard too', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cairn-glob-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const folder of ['app/src', 'private']) mkdirSync(join(root, folder), { recursive: true });
+  writeFileSync(join(root, 'private', 'a.txt'), 'x');
+  writeFileSync(join(root, 'app', 'src', 'a.txt'), 'x');
+  symlinkSync(join(root, 'private'), join(root, 'app', 'link'), process.platform === 'win32' ? 'junction' : 'dir');
+  for (const command of ['cat l*k/a.txt', 'grep -r x l?nk', 'cat */a.txt', 'cat [l]ink/a.txt', 'grep -R x .']) assert.notEqual(commandRefusal(join(root, 'app'), command), null, command);
+  for (const command of ['cat src/*.txt', 'cat s*/a.txt', 'grep -rn "a.*b" src']) assert.equal(commandRefusal(join(root, 'app'), command), null, command);
+});
+
 test('autonomy: rules are checked when saved, and a change made on the way can only tighten', () => {
   assert.equal(rulesProblem(null), null);
   assert.equal(rulesProblem({ all: { send: 'never' }, agents: { 'cairn:qa': { run: 'alone' } } }), null);
@@ -166,7 +201,7 @@ test('autonomy: rules are checked when saved, and a change made on the way can o
   assert.equal(strictestRules({ all: {} }, { all: { send: 'never' } }).all.send, 'never', 'tightened: at once');
   assert.equal(strictestRules({ all: { send: 'alone' } }, {}).all.send, undefined);
   assert.equal(claudeRules({ all: {} }), null);
-  assert.deepEqual(claudeRules({ all: { edit: 'never', send: 'ask' } }), { ask: ['Bash', 'PowerShell'], deny: ['Edit', 'Write', 'NotebookEdit'] });
+  assert.deepEqual(claudeRules({ all: { edit: 'never', send: 'ask' } }), { ask: ['Bash', 'PowerShell', 'mcp__*'], deny: ['Edit', 'Write', 'NotebookEdit'] });
 });
 
 // ---- in a session ----
@@ -221,7 +256,7 @@ test('autonomy: a running Claude Code gets changed rules as its own, or the pers
   m.rulesChanged();
   m.prompt(s.id, 'rules?');
   const done = await until(s.id, (g) => g.state.turn === 2 && g.summary.status === 'ready', 'second turn');
-  assert.deepEqual(JSON.parse(said(done)), { permissions: { ask: ['Bash', 'PowerShell'], deny: [] } }, 'every command comes to Cairn, whatever the tool allows by itself');
+  assert.deepEqual(JSON.parse(said(done)), { permissions: { ask: ['Bash', 'PowerShell', 'mcp__*'], deny: [] } }, 'every command comes to Cairn, whatever the tool allows by itself');
   assert.equal(done.state.items.some((item) => item.kind === 'notice' && /did not take/.test(item.text)), false);
 
   const old = m.start({ tool: 'claude-code', cwd, text: 'hello', level: 'auto', model: 'old-model' });

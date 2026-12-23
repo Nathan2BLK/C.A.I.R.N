@@ -25,6 +25,9 @@ export function claudeRules(rules) {
   }
   // What a command deletes, installs, fetches or sends is read by Cairn: every command must come to it.
   if (rules && !out.deny.includes('Bash') && !out.ask.includes('Bash') && hasStrictRule(rules, ['delete', 'install', 'online', 'send'])) out.ask.push(...tools.run);
+  // A connected service can do any of it, and a read can leave the folder: those come to Cairn too.
+  if (rules && hasStrictRule(rules)) out.ask.push('mcp__*');
+  if (rules && hasStrictRule(rules, ['outside'])) out.ask.push('Read', 'Grep', 'Glob');
   return out.ask.length || out.deny.length ? out : null;
 }
 
@@ -56,6 +59,13 @@ export function claudeOptions({ model = null, effort = null, live = true } = {})
   ];
 }
 const OUTPUT_CAP = 4000;
+
+/** Where Grep and Glob look: the session folder unless they say another; a pattern can lead out too. */
+function searchedIn(name, input, cwd) {
+  if (name !== 'Grep' && name !== 'Glob') return null;
+  if (name === 'Glob' && /^(?:[~\\/]|[A-Za-z]:)|\.\./.test(String(input?.pattern ?? ''))) return [];
+  return [typeof input?.path === 'string' && input.path ? input.path : cwd];
+}
 
 /** What a Claude Code tool call is, in plain words. */
 export function describeClaudeTool(name, input = {}) {
@@ -237,12 +247,12 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         const request = msg.request || {};
         if (request.subtype === 'can_use_tool') {
           const described = describeClaudeTool(request.tool_name, request.input);
-          const { answer, risk, why } = options.judge
-            ? options.judge({ agent: parent, kind: described.kind, name: request.tool_name ?? null, paths: described.locations ?? [], command: described.command ?? null, input: JSON.stringify(request.input ?? {}) })
+          const { answer, risk, why, once } = options.judge
+            ? options.judge({ agent: parent, kind: described.kind, name: request.tool_name ?? null, paths: searchedIn(request.tool_name, request.input, cwd) ?? described.locations ?? [], command: described.command ?? null, input: JSON.stringify(request.input ?? {}) })
             : { answer: 'ask', risk: null, why: null };
           if (answer === 'ask') pendingPermissions.set(msg.request_id, { input: request.input ?? {}, suggestions: request.permission_suggestions ?? [] });
           const choices = [{ id: 'allow', label: 'Allow', kind: 'allow_once' }];
-          if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length && !why && !['auto', 'full'].includes(options.level)) choices.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
+          if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length && !why && !once && !['auto', 'full'].includes(options.level)) choices.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
           choices.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
           emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind,
             title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null,

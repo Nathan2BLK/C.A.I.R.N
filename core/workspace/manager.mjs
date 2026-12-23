@@ -14,7 +14,7 @@ import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
 import { handover } from './handover.mjs';
 import { assess, decide, FULL_TRUST_MINUTES, seenAfter } from './autonomy.mjs';
-import { normalizeRules, rulesProblem, strictestRules } from '../../hub/ui/lib/autonomy-rules.mjs';
+import { hasStrictRule, normalizeRules, rulesProblem, strictestRules } from '../../hub/ui/lib/autonomy-rules.mjs';
 import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validOptionValue, validToolSessionId } from './argv-values.mjs';
 import { rememberToolOptions } from './options.mjs';
@@ -203,6 +203,11 @@ export class WorkspaceManager {
     try { return this.rules(); } catch (error) { if (level === 'auto' || level === 'full') throw error; return normalizeRules(null); }
   }
 
+  /** Controlled and Accept edits go on without rules that cannot be read: the person is told, not left to think they hold. */
+  #sayUnreadable(rec) {
+    try { this.rules(); } catch (error) { this.#emitFor(rec)({ type: 'notice', level: 'warn', text: `${error.message} Until then they do not apply here; what needs an approval still comes to you.` }); }
+  }
+
   /** Who may be asking: the agent the tool names, or every agent at work when it does not say. */
   #askers(rec, agent) {
     const { agents } = rec.state;
@@ -215,7 +220,7 @@ export class WorkspaceManager {
     const risk = assess(request, context);
     const level = rec.state.mode === 'full' && !(Date.now() < (rec.trustUntil ?? 0)) ? 'ask' : rec.state.mode ?? 'ask';
     const { answer, why, rule } = decide({ level, risk, rules: this.#rulesFor(rec), agents: this.#askers(rec, request.agent) });
-    return { answer, why, risk: { level: risk.level, reason: risk.reason, actions: risk.actions, ...(rule === 'ask' || risk.guarded ? { held: true } : {}) } };
+    return { answer, why, once: hasStrictRule(this.#rulesFor(rec)), risk: { level: risk.level, reason: risk.reason, actions: risk.actions, ...(rule === 'ask' || risk.guarded ? { held: true } : {}) } };
   }
 
   /** What the agent has been shown from outside its folder, kept with the session (autonomy.mjs, assess). */
@@ -462,6 +467,7 @@ export class WorkspaceManager {
     rec.driver = this.#driver(tool, launch, folder, options, rec);
     if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief }); }
     rec.driver.start();
+    this.#sayUnreadable(rec);
     if (typeof body.text === 'string' && body.text.trim()) rec.driver.prompt(body.text, { brief: carry?.brief ?? null });
     return this.#summary(rec);
   }

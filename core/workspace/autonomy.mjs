@@ -7,7 +7,7 @@
 // Levels: ask, edits and plan as before; `auto` (Assisted): low risk goes ahead, the rest asks; `full` (Full
 // trust): everything goes ahead for a limited time. The person's "ask me" and "never" hold at every level.
 // These are limits on what is approved, not a sandbox: what a tool allows by its own settings never asks Cairn.
-import { commandRefusal, secretFile } from '../security/command-scope.mjs';
+import { commandRefusal, ordinaryEffects, secretFile } from '../security/command-scope.mjs';
 import { editRefusal } from '../security/edit-scope.mjs';
 import { isInside, pathApi, realPathOf } from '../security/real-path.mjs';
 import { hasStrictRule, ruleFor, strictest } from '../../hub/ui/lib/autonomy-rules.mjs';
@@ -84,12 +84,19 @@ export function assess({ kind, name = null, title = null, paths = [], command = 
   if (kind === 'agent' || kind === 'plan' || kind === 'think' || name === 'Skill') return result([], 'low', 'It only organises the work: each action it leads to is checked too.');
   if (kind === 'execute') {
     const refusal = commandRefusal(cwd, command, { ...seams, start });
-    if (refusal === null) found = result(['run'], 'low', 'Everyday work inside the session folder.');
+    if (refusal === null) {
+      const { writes, code } = ordinaryEffects(command, seams);
+      // Tests and builds run what the agent may have just written: a rule cannot be sure of them, and after content
+      // from outside that code may be someone else's idea.
+      found = code && seen.changed
+        ? result(['run'], 'medium', 'It runs the project’s own code, which the agent changed after reading content from outside.', { known: false, exposed: true })
+        : result(writes ? ['run', 'edit'] : ['run'], 'low', 'Everyday work inside the session folder.', { known: !code });
+    }
     else {
       const text = String(command ?? '');
       const signs = signsOf(text);
       const rights = RIGHTS.test(text) || RIGHTS.test(unquoted(text));
-      const elsewhere = ELSEWHERE.test(text.split(cwd).join('.').replace(/\b[a-z][\w+.-]*:\/\/\S*/gi, ''));
+      const elsewhere = /outside the session folder|your home folder|another drive/.test(refusal) || ELSEWHERE.test(text.split(cwd).join('.').replace(/\b[a-z][\w+.-]*:\/\/\S*/gi, ''));
       const level = rights ? 'high' : signs.reduce((worst, [action]) => (RANK[RISK[action]] > RANK[worst] ? RISK[action] : worst), 'medium');
       const reason = rights ? 'It changes rights or settings of this computer.' : signs[0]?.[2] ?? (text ? `Not a command Cairn knows as ordinary work: ${refusal}.` : 'The tool did not say which command.');
       found = result(['run', ...signs.map(([action]) => action), ...(elsewhere ? ['outside'] : [])], level, reason, { known: false, rights });
@@ -100,7 +107,7 @@ export function assess({ kind, name = null, title = null, paths = [], command = 
   } else if (kind === 'delete') found = result(['delete'], 'high', 'It deletes files.');
   else if (kind === 'read' || kind === 'search') {
     if (!insideRead(cwd, paths, seams)) found = result(['outside'], 'medium', SAY.outside);
-    else found = paths.some(secretFile) ? result([], 'medium', 'It reads a file that may hold a password or a key.') : result([], 'low', 'It reads inside the session folder.');
+    else found = paths.some(secretFile) ? result([], 'medium', 'It reads a file that may hold a password or a key.') : result([], 'low', 'It reads inside the session folder.', { inside: true });
   }
   else if (kind === 'fetch') {
     // With a command it is a command that goes online, and it can also send: the address alone does not say so.
@@ -129,14 +136,25 @@ export function assess({ kind, name = null, title = null, paths = [], command = 
   if (found.actions.includes('send') && (seen.web || seen.service)) Object.assign(found, { level: 'high', reason: `${found.reason} The agent may have read content from outside in this session: check that it is what you asked for.`, exposed: true });
   else if (found.actions.includes('online') && seen.service) Object.assign(found, { level: 'high', reason: `${found.reason} The agent may have read private content in this session: check the address.`, exposed: true });
   if (cairnHome && touchesCairn(cwd, cairnHome, { paths, text: `${command ?? ''}\n${input ?? ''}` })) Object.assign(found, { level: 'high', reason: 'It touches Cairn’s own settings, where your rules are.', guarded: 'It touches Cairn’s own settings, where your rules are.' });
+  else if (!['read', 'search', 'fetch'].includes(kind) && found.level !== 'low' && touchesToolSettings(cwd, { paths, text: `${command ?? ''}\n${input ?? ''}` })) Object.assign(found, { guarded: 'It touches the settings of an AI tool, which decide what comes to Cairn.' });
   return found;
 }
+
+/** Where the AI tools keep what they allow by themselves: an agent that writes there could stop Cairn being asked. */
+const TOOL_SETTINGS = /(?:^|[^\w.-])\.(?:claude|copilot|kiro|codex|mcp)(?![\w-])/;
+function touchesToolSettings(cwd, { paths, text }) {
+  const own = slashed(cwd).replace(/\/$/, '');
+  return [...paths, text, unquoted(String(text))].some((one) => TOOL_SETTINGS.test(slashed(one).split(own).join(' ')));
+}
+const slashed = (value) => String(value).replace(/\\+/g, '/').toLowerCase();
 
 /** An agent must not loosen its own rules: Cairn's state folder is always asked (the session's own folder aside). */
 function touchesCairn(cwd, cairnHome, { paths, text }) {
   const flat = (value) => String(value).replace(/\\+/g, '/').toLowerCase();
   const home = flat(cairnHome).replace(/\/$/, '');
   const own = flat(cwd).replace(/\/$/, '');
+  // A chat, or a copy, lives inside Cairn's own folder: from there, going up is enough to reach the settings.
+  if (own.startsWith(`${home}/`) && /(?:^|[^\w.])\.\.(?![\w.])/.test(`${flat(text)}\n${unquoted(String(text))}`)) return true;
   // Once as written, once without the quotes that could cut the name in two.
   for (const left of [text, unquoted(String(text))].map((one) => flat(one).split(own).join(' '))) {
     if (left.includes(home) || /(?:^|[^\w.-])\.cairn(?![\w-])/.test(left)) return true;
@@ -154,10 +172,12 @@ export function decide({ level, risk, rules, agents = [] }) {
   if (worst === 'never') return { answer: 'deny', rule: 'never', why: 'Your rules never allow this.' };
   if (risk.guarded) return { answer: 'ask', rule: null, why: risk.guarded };
   if (worst === 'ask') return { answer: 'ask', rule: 'ask', why: 'Your rules ask you about this.' };
+  if (risk.inside) return { answer: 'allow', rule: null, why: 'It reads inside the session folder.' };
   if (level === 'edits' && risk.level === 'low' && risk.actions.join() === 'edit') return { answer: 'allow', rule: null, why: 'Accept edits: a file inside the session folder.' };
   if (level !== 'auto' && level !== 'full') return { answer: 'ask', rule: null, why: null };
   // A command Cairn cannot read could be the very thing a rule holds back.
   if (!risk.known && hasStrictRule(rules, ['delete', 'send', 'install', 'online', 'edit', 'outside'])) return { answer: 'ask', rule: null, why: 'Cairn cannot tell whether this does something your rules hold back.' };
+  if (risk.exposed && hasStrictRule(rules, ['send'])) return { answer: 'ask', rule: null, why: 'It could carry away what the agent read, and your rules hold back sending.' };
   if (level === 'full') return { answer: 'allow', rule: null, why: 'Full trust.' };
   if (risk.level === 'low') return { answer: 'allow', rule: null, why: 'Low risk.' };
   if (worst === 'alone' && risk.actions.every((action) => ruleFor(rules, action, agents) === 'alone') && !risk.exposed && !risk.rights) return { answer: 'allow', rule: 'alone', why: 'Your rules let this go ahead.' };
@@ -166,6 +186,9 @@ export function decide({ level, risk, rules, agents = [] }) {
 
 /** What a finished or allowed action has shown the agent from outside the folder. */
 export function seenAfter(seen, { kind, name = null, risk = null }) {
+  // `changed`: files may have been written after that content was read.
+  const wrote = ['edit', 'move', 'delete', 'mcp', 'other'].includes(kind) || risk?.actions.some((action) => action === 'edit' || (risk.level !== 'low' && ['run', 'delete'].includes(action)));
+  if ((seen.web || seen.service) && wrote && name !== 'Skill') seen = { ...seen, changed: true };
   if (kind === 'fetch' || risk?.actions.includes('online')) return { ...seen, web: true };
   if (kind === 'mcp' || risk?.actions.includes('outside') || (kind === 'other' && name !== 'Skill')) return { ...seen, service: true };
   return seen;
