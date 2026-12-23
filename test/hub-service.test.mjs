@@ -496,6 +496,29 @@ test('page: reloads on a new boot id, waits while the hub is away; job lines say
   assert.equal(jobStatusLine({ enabled: true, lastStatus: 'running', lastRun: '2026-12-11T11:59:00Z' }, now), 'Running now');
 });
 
+test('hub watch: a restarted Cairn reloads the page only once this window may open it', async () => {
+  const { startHubWatch, watchSoon } = await import('../hub/ui/lib/hub-watch.mjs');
+  const had = globalThis.document;
+  globalThis.document = { hidden: false };
+  let boot = 'a'; let access = false; let locked = 0; let stop;
+  const fetchImpl = async (path) => (path === '/'
+    ? { ok: true, text: async () => (access ? '<meta name="cairn-token" content="k">' : '<h1>Open Cairn from its app</h1>') }
+    : { ok: true, json: async () => ({ data: { bootId: boot } }) });
+  const settle = () => new Promise((done) => setTimeout(done, 40));
+  try {
+    let reloads = 0;
+    stop = startHubWatch({ fetchImpl, reload: () => { reloads += 1; }, onLocked: () => { locked += 1; }, retry: 5 });
+    watchSoon(0); await settle();
+    boot = 'b';
+    watchSoon(0); await settle();
+    assert.equal(reloads, 0, 'the page keeps its screen while it has no access');
+    assert.equal(locked, 1, 'said once');
+    access = true;
+    await settle();
+    assert.equal(reloads, 1);
+  } finally { stop?.(); globalThis.document = had; }
+});
+
 test('desktop app: Cairn is updated with the app, so git updates and their jobs stand aside', async (t) => {
   const { appManaged, checkUpdate, applyUpdate } = await import('../core/install/update.mjs');
   const { maintenanceManaged } = await import('../core/hub/maintenance.mjs');
