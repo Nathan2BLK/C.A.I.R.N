@@ -709,10 +709,52 @@ export const BRAIN_TABS = [
   { id: 'notes', label: 'Notes', icon: 'note' },
   { id: 'map', label: 'Map', icon: 'route' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
+  { id: 'reading', label: 'How it is read', icon: 'eye' },
   { id: 'backup', label: 'Backup', icon: 'route' },
   { id: 'decisions', label: 'Decisions', icon: 'route' },
   { id: 'health', label: 'Health', icon: 'shield' },
 ];
+
+/** What Cairn looks for on each page of a brain in another format, in the words the screen uses. */
+export const READ_ROLES = { title: 'Title', summary: 'Summary', type: 'Type', tags: 'Tags', updated: 'Date' };
+const READ_LEVEL = {
+  good: { kind: 'ok', text: 'Cairn reads this brain well' },
+  partial: { kind: 'check', text: 'Cairn reads this brain in part' },
+  poor: { kind: 'problem', text: 'Cairn can read little of this brain' },
+};
+
+/** adaptationModel(env) -> the adaptation card of a brain in another format (GET /api/brain/adaptation). */
+export function adaptationModel(env) {
+  const d = (env && env.data) || {};
+  const pages = d.pages || { total: 0, measured: 0 };
+  const level = READ_LEVEL[d.level] || READ_LEVEL.partial;
+  const available = d.available || [];
+  const roles = Object.keys(READ_ROLES).map((role) => {
+    const from = (d.fields || {})[role] || null;
+    const yours = Boolean(from && from.by === 'you');
+    const names = available.map((f) => ({ value: f.name, label: `${f.name} (${plainCount(f.pages, 'page', 'pages')})` }));
+    // A field somebody chose stays in the list even when no page has it any more.
+    if (yours && !available.some((f) => f.name === from.field)) names.unshift({ value: from.field, label: `${from.field} (0 pages)` });
+    return {
+      role, label: READ_ROLES[role],
+      percent: pages.measured ? Math.round((((d.read || {})[role] || 0) / pages.measured) * 100) : 0,
+      value: yours ? from.field : '',
+      auto: from && !yours ? `Let Cairn choose: ${from.field}` : 'Let Cairn choose',
+      options: names,
+    };
+  });
+  return {
+    id: d.brain || null, level, inUse: d.inUse !== false,
+    format: d.formatName || 'plain Markdown', evidence: d.evidence || '',
+    pages: `${plainCount(pages.total, 'page', 'pages')}${pages.measured < pages.total ? `, ${pages.measured} measured` : ''}`,
+    empty: !pages.total, roles, limits: (d.limits || []).map((l) => l.text),
+  };
+}
+
+/** The choices that differ from what is kept: { role: field | null }, null giving the choice back to Cairn. */
+export function adaptationChanges(model, values) {
+  return Object.fromEntries(model.roles.filter((r) => (values[r.role] ?? r.value) !== r.value).map((r) => [r.role, values[r.role] || null]));
+}
 
 /** tileModel(b) -> one line of plain words per tile: role, size, and the one thing to look at. */
 export function tileModel(b) {

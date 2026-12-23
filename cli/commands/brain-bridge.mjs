@@ -11,16 +11,17 @@ import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, forgetBrainsFold
 import { cairnHome } from '../../core/install/state.mjs';
 import { findVault, loadVaultConfig } from '../../core/brain/config.mjs';
 import {
-  BRAIN_ID_PATTERN, findBrain, loadBrains, registeredBrains, removeBrain, saveBrains, upsertBrain, withBrainsLock,
+  BRAIN_ID_PATTERN, findBrain, loadBrains, registeredBrains, removeBrain, saveBrains, upsertBrain,
 } from '../../core/brain/brains.mjs';
 import { knownBrains } from '../../core/brain/route.mjs';
 import { adoptPlan, applyAdopt } from '../../core/brain/adopt.mjs';
 import { movedBrains, relinkBrain, relinkMovedBrains } from '../../core/brain/relocate.mjs';
 import { vaultPlan, writeVaultConfig } from '../../core/hub/vault.mjs';
 import { brainState, readCard } from '../../core/brain/cards.mjs';
-import { adaptationSentence, describeForeignBrain, formatAdaptation, measureAdaptation, suggestedCard } from '../../core/brain/adaptation.mjs';
+import { checkAdaptationMap, keepAdaptation, readAdaptation } from '../../core/brain/adapt.mjs';
+import { adaptationSentence, describeForeignBrain, formatAdaptation, measureAdaptation } from '../../core/brain/adaptation.mjs';
 import { featureOffMessage, featureOn } from '../../core/features.mjs';
-import { ADAPTED_ROLES, detectBrainFormat, FIELD_NAME, FOREIGN_NOTICE, foreignIsClosed, foreignProfile } from '../../core/brain/foreign.mjs';
+import { ADAPTED_ROLES, detectBrainFormat, FOREIGN_NOTICE, foreignIsClosed, foreignProfile } from '../../core/brain/foreign.mjs';
 import { cloneBrain, parseBrainRepo, updateBrainClone } from '../../core/brain/git-import.mjs';
 import {
   classificationGate, resolveVault, safeNamespace, selectShareable,
@@ -559,33 +560,17 @@ function runBrainsAdaptation(rest, vault) {
     else if (option === '--map') {
       const [, role, field] = /^([a-z]+)=(.*)$/s.exec(rest[index += 1] ?? '') ?? [];
       if (!ADAPTED_ROLES.includes(role)) throw new Error(usage);
-      if (field && (!FIELD_NAME.test(field) || ['privacy', 'classification'].includes(field))) throw new Error(`${JSON.stringify(field.slice(0, 64))} cannot be used: name one front matter field, not a privacy label.`);
       map[role] = field || null;
     } else if (option.startsWith('--') || target) throw new Error(usage);
     else target = option;
   }
   if (!target) throw new Error(usage);
-  const entry = vault && BRAIN_ID_PATTERN.test(target) ? loadBrains(vault).brains.find((brain) => brain.id === target) ?? null : null;
-  if (entry && entry.format !== 'foreign') throw new Error(`${target} follows Cairn's format: it needs no adaptation.`);
-  if (entry && !brainState(entry).reachable) throw new Error(`Brain ${target} cannot be read: ${brainState(entry).reason}.`);
-  if (!entry && !existsSync(resolve(target))) throw new Error(`No brain or folder named ${target}.`);
-  if (!entry && write) throw new Error('Only a registered brain keeps its adaptation. Add the folder first: cairn brain add <id> --path <folder>');
-  const card = measureAdaptation(entry ? entry.path : target, { stored: entry?.adaptation ?? null, map });
-  const changed = Boolean(entry) && JSON.stringify(entry.adaptation ?? null) !== JSON.stringify(card.stored);
-  let cardKept = false;
-  if (write && changed) {
-    withBrainsLock(vault, () => {
-      const registry = loadBrains(vault);
-      const current = registry.brains.find((brain) => brain.id === entry.id);
-      if (!current) throw new Error(`Brain ${entry.id} was removed meanwhile: nothing written.`);
-      // The card is suggested again with the new fields only when nobody edited it: an owner's words are kept.
-      const untouched = !current.card || JSON.stringify(current.card) === JSON.stringify(suggestedCard(current));
-      current.adaptation = card.stored;
-      if (untouched) current.card = suggestedCard(current);
-      else cardKept = true;
-      saveBrains(registry, vault);
-    });
-  }
+  checkAdaptationMap(map);
+  const known = vault && BRAIN_ID_PATTERN.test(target) && loadBrains(vault).brains.some((brain) => brain.id === target);
+  if (!known && !existsSync(resolve(target))) throw new Error(`No brain or folder named ${target}.`);
+  if (!known && write) throw new Error('Only a registered brain keeps its adaptation. Add the folder first: cairn brain add <id> --path <folder>');
+  const { entry, card, changed } = known ? readAdaptation(vault, target, { map }) : { entry: null, card: measureAdaptation(target, { map }), changed: false };
+  const cardKept = write && changed ? keepAdaptation(vault, entry.id, card).cardKept : false;
   const { stored: _stored, ...shown } = card;
   if (json) process.stdout.write(`${JSON.stringify({ ...shown, brain: entry?.id ?? null, inUse: Boolean(entry) && (write || !changed), written: write && changed }, null, 2)}\n`);
   else process.stdout.write(`${[...formatAdaptation(card, { id: entry?.id ?? null, changed: changed && !write }), ...(write ? ['', changed ? `Saved in your list of brains. Nothing was written into the brain itself.${cardKept ? ' Its card was kept as it is.' : ''}` : 'Already in use.'] : [])].join('\n')}\n`);

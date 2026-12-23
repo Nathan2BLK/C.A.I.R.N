@@ -54,6 +54,7 @@ import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mj
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
+import { readAdaptation } from '../brain/adapt.mjs';
 import { brainGraph } from '../brain/graph.mjs';
 import { PACK_ITEM_KINDS, packItem } from '../pack-item.mjs';
 import { featureOn } from '../features.mjs';
@@ -1293,6 +1294,22 @@ export class HubData {
     this.graphCache.set(key, { at: Date.now(), view });
     if (this.graphCache.size > 12) this.graphCache.delete(this.graphCache.keys().next().value);
     return view;
+  }
+
+  // GET /api/brain/adaptation?brain=: how Cairn reads a brain that does not follow its format (core/brain/adapt.mjs),
+  // measured from up to 2,000 of its pages, in a worker. `map` tries other fields; nothing is written.
+  async measureBrain(id, map = {}) {
+    this.requireVault();
+    const target = this.brainTargetFor(id);
+    if (!target.foreign) throw new HubError(409, 'refused', `${id || 'Your main vault'} follows Cairn's format: Cairn reads it as it is.`);
+    const args = { vault: this.vault, id, map };
+    return this.offThread('brain-adaptation', args, () => readAdaptation(this.vault, id, { map }));
+  }
+
+  async brainAdaptation({ brain = '' } = {}) {
+    const { card, changed } = await this.measureBrain(brain);
+    const { stored: _stored, ...data } = card;
+    return { notes: [], data: { ...data, brain, inUse: !changed } };
   }
 
   // GET /api/brain/health

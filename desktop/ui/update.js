@@ -39,6 +39,9 @@
     metaDate: $('meta-date'),
     notes: $('notes'),
     notesBody: $('notes-body'),
+    yours: $('yours'),
+    yoursTitle: $('yours-title'),
+    yoursBody: $('yours-body'),
     progress: $('progress'),
     progressFill: $('progress-fill'),
     progressText: $('progress-text'),
@@ -325,6 +328,107 @@
     el.notes.scrollTop = 0;
   }
 
+  // ---------- your packs and brains with this version ----------
+  // The report of `cairn compat --for <version>`. It informs and never holds the update back: Install now stays available.
+
+  var STATUSES = ['blocked', 'converted', 'unknown', 'ok'];
+  var MAX_ITEMS = 8;
+
+  // Never trust the shape: a report this window does not understand is no report.
+  function normalizeCompat(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.packs) || !Array.isArray(raw.brains)) return null;
+    var items = [];
+    [['pack', raw.packs], ['brain', raw.brains]].forEach(function (group) {
+      group[1].slice(0, 500).forEach(function (item) {
+        if (!item || typeof item !== 'object') return;
+        items.push({
+          kind: group[0],
+          name: group[0] === 'brain' && item.own === true ? 'Your main brain' : text(item.id, 80) || 'Unnamed',
+          off: group[0] === 'pack' && item.enabled === false,
+          status: STATUSES.indexOf(item.status) >= 0 ? item.status : 'unknown',
+          why: text(item.why, 400) || '',
+          fix: text(item.fix, 400)
+        });
+      });
+    });
+    return items;
+  }
+
+  function counted(count, one) { return count + ' ' + one + (count === 1 ? '' : 's'); }
+
+  function whatYouHave(items) {
+    var packs = items.filter(function (i) { return i.kind === 'pack'; }).length;
+    var brains = items.length - packs;
+    return [packs ? counted(packs, 'pack') : '', brains ? counted(brains, 'brain') : ''].filter(Boolean).join(' and ');
+  }
+
+  function compatItem(item) {
+    var li = make('li', 'yours-item');
+    li.setAttribute('data-status', item.status);
+    var words = { blocked: 'Needs you', converted: 'Works, converted', unknown: 'Not checked' };
+    var head = make('p', 'yours-name');
+    head.appendChild(make('strong', null, item.name));
+    head.appendChild(document.createTextNode(' '));
+    head.appendChild(make('span', 'yours-word', words[item.status] + (item.off ? ', turned off' : '')));
+    li.appendChild(head);
+    if (item.why) li.appendChild(make('p', 'note-text', item.why));
+    if (item.fix) li.appendChild(/^cairn /.test(item.fix) ? make('code', null, item.fix) : make('p', 'note-text', item.fix));
+    return li;
+  }
+
+  function showCompat(version, items) {
+    var state = 'unknown';
+    var title = 'Your packs and brains could not be checked';
+    var body = document.createDocumentFragment();
+    if (!items) {
+      body.appendChild(make('p', 'note-text', 'You can still update. Afterwards, this command says how each one is doing:'));
+      body.appendChild(make('code', null, 'cairn compat'));
+    } else {
+      var rest = items.filter(function (i) { return i.status !== 'ok'; });
+      rest.sort(function (a, b) { return STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status); });
+      var blocked = rest.filter(function (i) { return i.status === 'blocked'; }).length;
+      var unknown = rest.filter(function (i) { return i.status === 'unknown'; }).length;
+      if (blocked) {
+        state = 'blocked';
+        title = blocked + ' of your ' + whatYouHave(items) + (blocked === 1 ? ' needs' : ' need') + ' you with Cairn ' + version;
+      } else if (unknown) {
+        title = 'Nothing is blocked, but ' + unknown + ' could not be checked';
+      } else {
+        state = 'ok';
+        title = 'Your ' + whatYouHave(items) + (items.length === 1 ? ' works' : ' work') + ' with Cairn ' + version;
+      }
+      if (rest.length) {
+        var list = make('ul', 'yours-list');
+        rest.slice(0, MAX_ITEMS).forEach(function (item) { list.appendChild(compatItem(item)); });
+        body.appendChild(list);
+        if (rest.length > MAX_ITEMS) body.appendChild(make('p', 'note-text', 'And ' + (rest.length - MAX_ITEMS) + ' more: cairn compat lists them all.'));
+      }
+      if (items.some(function (i) { return i.kind === 'pack'; })) body.appendChild(make('p', 'yours-note', 'For packs, Cairn checks the versions each one says it is made for.'));
+    }
+    el.yours.setAttribute('data-state', state);
+    setText(el.yoursTitle, title);
+    el.yoursBody.replaceChildren(body);
+    el.yours.hidden = false;
+  }
+
+  var askedCompat = null;
+  function askCompat(version) {
+    if (!version || askedCompat === version) return;
+    askedCompat = version;
+    el.yours.setAttribute('data-state', 'checking');
+    setText(el.yoursTitle, 'Checking your packs and brains…');
+    el.yoursBody.replaceChildren();
+    el.yours.hidden = false;
+    var shown = version.replace(/[-.]preview\..*$/, '');
+    var call;
+    try { call = Promise.resolve(bridge.invoke('get_compat')); } catch (error) { call = Promise.reject(error); }
+    call.then(normalizeCompat, function () { return null; }).then(function (items) {
+      if (askedCompat !== version) return;
+      if (items && !items.length) el.yours.hidden = true;
+      else showCompat(shown, items);
+    });
+  }
+
   // ---------- logo ----------
 
   var settleTimer = 0;
@@ -414,6 +518,7 @@
         var date = formatDate(s.date);
         setText(el.metaDate, date ? 'Released ' + date : '');
         renderNotes(s);
+        askCompat(s.version);
         break;
       case 'downloading':
         title = 'Downloading ' + named(s.version) + '…';
@@ -613,6 +718,19 @@
       return state({ phase: 'checking' });
     }
 
+    // &compat=ok|none|failed shows the other answers about packs and brains.
+    function sampleCompat(kind) {
+      if (kind === 'failed') return null;
+      var works = { id: 'writing', enabled: true, status: 'ok', why: 'Made for Cairn >=0.10 <2.', fix: null };
+      var main = { id: 'own', own: true, status: 'ok', why: 'In the current layout (2).', fix: null };
+      if (kind === 'none') return { packs: [], brains: [] };
+      if (kind === 'ok') return { packs: [works], brains: [main] };
+      return {
+        packs: [works, { id: 'team-tools', enabled: true, status: 'blocked', why: 'Made for Cairn >=0.9 <0.11: Cairn 0.11.0 would not load it.', fix: 'cairn pack update team-tools' }],
+        brains: [main, { id: 'recipes', own: false, status: 'converted', why: 'In an older layout (1). It can still be read.', fix: 'cairn brain migrate --to 2 --vault "C:/Users/alex/recipes"' }]
+      };
+    }
+
     function emit(next) { current = next; handler(next); }
     function later(ms, fn) { timers.push(window.setTimeout(fn, ms)); }
     function clear() { timers.forEach(window.clearTimeout); timers = []; }
@@ -660,6 +778,8 @@
           case 'get_update':
             if (params.has('demo')) window.setTimeout(demo, 0);
             return Promise.resolve(current);
+          case 'get_compat':
+            return new Promise(function (resolve) { window.setTimeout(function () { resolve(sampleCompat(params.get('compat'))); }, 500); });
           case 'install_update': download(false); break;
           case 'later_update':
           case 'skip_update': clear(); emit(sample('none')); break;

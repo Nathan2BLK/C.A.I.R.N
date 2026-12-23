@@ -38,7 +38,7 @@ Remove **Cairn** from Windows **Settings > Apps**. The uninstaller stops Cairn, 
 - Programs run without a shell, by absolute path. The installer asks for no administrator rights.
 - The Node.js runtime is pinned in `desktop/node-runtime.json` and checked against both its pinned SHA-256 and the one nodejs.org publishes before it is packed.
 - App updates are signed; the app refuses an update whose signature does not match its built-in key, or one signed for another version (an attacker cannot push an old signed build as "new"). Going back to an older version is your choice, through its installer.
-- The update window is the app's own page: it may read the proposed version and its notes, install, put off or skip it, and open the releases page, nothing else. Links in the notes do not open other sites.
+- The update window is the app's own page: it may read the proposed version, its notes and what becomes of your packs and brains with it (`cairn compat`), install, put off or skip it, and open the releases page, nothing else. Links in the notes do not open other sites.
 
 ## For maintainers: build and release
 

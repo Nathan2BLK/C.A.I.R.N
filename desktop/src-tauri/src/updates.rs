@@ -508,6 +508,37 @@ pub fn get_update(app: AppHandle) -> UpdateView {
     state(&app).view.lock().unwrap().clone()
 }
 
+/// The Cairn version inside a proposed app version. A test build's app version carries a preview part
+/// (1.1.0-rc.3.preview.70.pr101) that the Cairn it ships does not: packs are judged against the rest.
+fn cairn_version(proposed: &str) -> Option<String> {
+    semver::Version::parse(proposed).ok()?;
+    let end = ["-preview.", ".preview."]
+        .iter()
+        .filter_map(|mark| proposed.find(mark))
+        .min()
+        .unwrap_or(proposed.len());
+    Some(proposed[..end].to_string())
+}
+
+/// What becomes of the user's packs and brains with the proposed version (`cairn compat`, read-only and
+/// offline), asked to the Cairn installed now. The page gives no argument: the version is the one the app
+/// found. None when it cannot be told (no version, no Cairn yet, no readable answer): the page says so.
+#[tauri::command]
+pub async fn get_compat(app: AppHandle) -> Option<serde_json::Value> {
+    let proposed = state(&app).view.lock().unwrap().version.clone()?;
+    let version = cairn_version(&proposed)?;
+    let cairn = current_cairn(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let args = ["compat", "--for", &version, "--json"];
+        // Exit 1 means "something is blocked", with the same report on stdout.
+        let output =
+            cairn::run_with_timeout(&mut cairn.command(&args), cairn::timeout_for(&args)).ok()?;
+        serde_json::from_slice(&output.stdout).ok()
+    })
+    .await
+    .ok()?
+}
+
 #[tauri::command]
 pub fn check_update(app: AppHandle) {
     let app2 = app.clone();
@@ -616,6 +647,21 @@ mod tests {
 
     fn v(text: &str) -> semver::Version {
         semver::Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn packs_are_judged_against_the_cairn_a_build_ships() {
+        assert_eq!(cairn_version("1.2.0").as_deref(), Some("1.2.0"));
+        assert_eq!(cairn_version("1.1.0-rc.4").as_deref(), Some("1.1.0-rc.4"));
+        assert_eq!(
+            cairn_version("1.1.0-rc.3.preview.70.pr101").as_deref(),
+            Some("1.1.0-rc.3")
+        );
+        assert_eq!(
+            cairn_version("0.12.3-preview.57.pr98").as_deref(),
+            Some("0.12.3")
+        );
+        assert_eq!(cairn_version("--json"), None);
     }
 
     #[test]

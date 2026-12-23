@@ -2,6 +2,7 @@
 // Screens never read raw API fields directly; when the contract moves, only this file changes.
 import { listPhrase, creditSources, leadSort, usageToolsPhrase, TOOLS, unitWord } from './model-tools.mjs';
 import { explainFinding, scenarioTitle, plainNote, plural, KIND_LABEL } from './format.mjs';
+import { READ_ROLES } from './model-brain.mjs';
 import { doctorSummary, updateModel, setupModel } from './model-setup.mjs';
 import { repairPreview, repairToast } from './model-repair.mjs';
 
@@ -11,7 +12,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings', 'brain-adaptation': 'Choose the fields Cairn reads',
   'repair-file': 'Repair a file',
 };
 
@@ -511,6 +512,17 @@ export function previewModel(name, data = {}, context = {}) {
       job: false,
     };
   }
+  if (name === 'brain-adaptation' && data.plan) {
+    const p = data.plan;
+    const moved = (p.read || []).filter((r) => r.before !== r.after).map((r) => `${READ_ROLES[r.role]}: found on ${r.before}% of the pages, then on ${r.after}%.`);
+    return {
+      summary: p.unchanged ? 'Nothing would change.' : `Changes which fields Cairn reads in ${p.id}. Its pages are not touched.`,
+      changes: (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify',
+        lines: (p.diff || []).flatMap((d) => [{ type: 'del', text: `${READ_ROLES[d.role]}: ${d.before || 'the usual fields'}` }, { type: 'add', text: `${READ_ROLES[d.role]}: ${d.after || 'the usual fields'}` }]) })),
+      command: data.command || null, reversible: true, undo: 'Choose “Let Cairn choose” again at any time.',
+      followUp: null, notes: [...moved, ...(p.limits || []), ...(data.notes || [])].map(plainNote), blocked: null, job: false,
+    };
+  }
   if (name === 'brain-adopt' && data.plan) {
     const p = data.plan;
     return {
@@ -700,6 +712,9 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'brain-settings' && r && r.id) {
     return { tone: 'ok', title: r.changed && r.changed.length ? `${r.id}: settings saved` : `${r.id}: nothing changed` };
+  }
+  if (name === 'brain-adaptation' && r && r.id) {
+    return { tone: 'ok', title: r.written ? `${r.id}: Cairn now reads the fields you chose` : `${r.id}: nothing changed`, ...(r.cardKept ? { body: 'Its card was edited, so its words were kept as they are.' } : {}) };
   }
   if (name === 'brain-sync' && r && r.id) {
     const merged = mergeText(r.merge);

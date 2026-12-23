@@ -89,7 +89,7 @@ const FALLBACK_PAGE = `<!doctype html>
 <p>Endpoints: <a href="/api/overview">/api/overview</a>, <a href="/api/usage">/api/usage</a>, <a href="/api/quality">/api/quality</a>,
 <a href="/api/audit">/api/audit</a>, <a href="/api/proposals">/api/proposals</a>, <a href="/api/install">/api/install</a>,
 <a href="/api/agents">/api/agents</a>, <a href="/api/brain/context">/api/brain/context</a>, <a href="/api/brain/health">/api/brain/health</a>,
-<a href="/api/brain/brains">/api/brain/brains</a>, <a href="/api/brain/templates">/api/brain/templates</a>, <a href="/api/brain/timeline">/api/brain/timeline</a>, <a href="/api/brain/route?q=">/api/brain/route</a>, <a href="/api/brain/graph">/api/brain/graph</a>,
+<a href="/api/brain/brains">/api/brain/brains</a>, <a href="/api/brain/templates">/api/brain/templates</a>, <a href="/api/brain/timeline">/api/brain/timeline</a>, <a href="/api/brain/route?q=">/api/brain/route</a>, <a href="/api/brain/graph">/api/brain/graph</a>, <a href="/api/brain/adaptation?brain=">/api/brain/adaptation</a>,
 <a href="/api/settings">/api/settings</a>. See docs/hub/API.md.</p>
 </body>
 </html>
@@ -290,6 +290,7 @@ export function createHub({
     { method: 'GET', path: '/api/brain/templates', auth: 'open', handle: read('brain/templates', () => data.brainTemplates()) },
     { method: 'GET', path: '/api/brain/timeline', auth: 'open', handle: read('brain/timeline', () => data.brainTimeline()) },
     { method: 'GET', path: '/api/brain/route', auth: 'open', handle: read('brain/route', (params) => data.brainRoute(params.get('q') ?? '')) },
+    { method: 'GET', path: '/api/brain/adaptation', auth: 'open', handle: read('brain/adaptation', (params) => { requireFeature('brain-adaptation', { home }); return data.brainAdaptation({ brain: params.get('brain') ?? '' }); }) },
     { method: 'GET', path: '/api/brain/graph', auth: 'open', handle: read('brain/graph', (params) => { requireFeature('brain-map', { home }); return data.brainGraph({ brain: params.get('brain') ?? '' }); }) },
     { method: 'GET', path: '/api/health', auth: 'open', handle: read('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } })) },
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },

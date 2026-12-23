@@ -52,6 +52,12 @@
 
   <!-- available: the release notes scroll here, the buttons below stay in view -->
   <section class="notes" id="notes" data-show="available" aria-label="What is new in this version" tabindex="0" hidden>
+    <!-- your packs and brains with this version (cairn compat), before the notes: update.js fills it -->
+    <section class="yours" id="yours" aria-labelledby="yours-title" aria-live="polite" hidden>
+      <span class="yours-mark" aria-hidden="true"></span>
+      <h2 class="yours-title" id="yours-title"></h2>
+      <div class="yours-body" id="yours-body"></div>
+    </section>
     <div class="notes-body" id="notes-body"></div>
   </section>
 

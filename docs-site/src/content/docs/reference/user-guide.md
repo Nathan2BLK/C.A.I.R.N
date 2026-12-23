@@ -1066,6 +1066,7 @@ The card is measured from the folder, without a model. It says which tool the no
 - Your own `--map` wins over the measure and survives a new one.
 - `privacy` and `classification` are never mapped. When a page has a field such as `confidentiality`, the card says so: declare the privacy of the whole brain for its most private page.
 - Above 2,000 pages, the card is measured on an even sample.
+- In the hub, the brain's page has a *How it is read* tab with the same card. Pick another field from the list, look at what changes, then use it.
 
 #### Adopt a brain in place
 

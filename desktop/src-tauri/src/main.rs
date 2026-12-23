@@ -1031,6 +1031,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         retry,
         export_diagnostics,
         updates::get_update,
+        updates::get_compat,
         updates::check_update,
         updates::install_update,
         updates::later_update,
