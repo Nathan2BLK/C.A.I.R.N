@@ -770,7 +770,9 @@ export function brainSettingsPlan(body, { vault, home = null }) {
   return {
     id, own: Boolean(brain.own), path: brain.path ?? null, diff, unchanged: diff.length === 0,
     registry: registryChange, card: nextCard, cardTarget, cardFile, sharing, writes, notes,
-    command: sharing.mode && diff.every((change) => ['collaboration', 'sharesHere'].includes(change.field)) ? `cairn brain sync${brain.own ? '' : ` --brain ${id}`} --mode ${sharing.mode}` : brain.own ? `cairn brain card --write (edit _brain/card.json)` : `cairn brain card --brain ${id} --write`,
+    command: diff.length && diff.every((change) => ['collaboration', 'sharesHere'].includes(change.field))
+      ? (sharing.mode || sharing.here ? `cairn brain sync${brain.own ? '' : ` --brain ${id}`} --mode ${sharing.mode ?? 'shared'}` : null)
+      : brain.own ? `cairn brain card --write (edit _brain/card.json)` : `cairn brain card --brain ${id} --write`,
   };
 }
 
