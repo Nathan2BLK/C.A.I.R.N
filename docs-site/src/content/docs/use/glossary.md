@@ -39,6 +39,26 @@ Your folder of notes: plain Markdown files on your laptop. "Vault" is the word O
 
 One Markdown file in the brain, with a few labels at the top (its type, a one-line summary, who may see it).
 
+### Shared brain
+
+A brain several people write in. Set to *Shared with a team*, it keeps a journal per person and day, and notes are merged one by one, so nothing anyone wrote is lost.
+
+### Project
+
+In the Workspace: a folder and everything your sessions did in it.
+
+### Creations
+
+The documents, pages, tables, pictures and code your Workspace sessions made.
+
+### Separate copy
+
+A second copy of a project (a git worktree) where a Workspace session works, so your files stay as they are until you bring the changes back. It is not a locked room.
+
+### Autonomy level
+
+How much the agents of a Workspace session do without asking: Controlled, Accept edits, Assisted, Full trust (one hour at most) or Plan only.
+
 ### Obsidian
 
 A free note-taking app that opens a folder of Markdown files. Optional: Cairn works without it.
