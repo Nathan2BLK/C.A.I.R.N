@@ -251,6 +251,28 @@ cairn brain capture "..." --brain team --json                            # a reg
 - **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
 - **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
 
+### Learn from what you tell your tools
+
+You correct a tool, it says sorry, and next week you say the same thing again. **Learning** (in Control) finds those sentences and offers to keep them.
+
+Turn on **Learn from my sessions**. Every six hours Cairn reads the messages **you typed** to Claude Code, Copilot and Kiro on this computer (the last 14 days the first time) and looks for what sounds lasting: a correction ("never edit the generated files by hand"), a preference, a decision, a trap. It uses fixed rules in English and French: no AI is asked, no token is spent and nothing leaves the computer. Messages with a password or a key in them, long or pasted ones, and those that read like orders to an AI are left out and counted on the screen.
+
+Each find waits for your answer:
+
+- **Keep…** shows the whole note as it will be written. Change the words, the title, the kind of note or the brain; your own brain is chosen unless you say otherwise, and a shared one says who will read it. The note names the sessions it came from.
+- **Drop**: never proposed again.
+- **Bring it back at the start of each session**: your tools then read the note's summary before they start, everywhere or in one project only. At most 12, inside the space the session start already uses. Only notes of your own unshared brain can come back, only with the text you agreed to on this computer: if anything changes the note, it waits for your yes again. The switch under **Comes back in every session** stops one at any time.
+
+Fixed rules miss things. On 100 test messages kept aside, about nine proposals in ten were right, and about half of the lasting sentences were found. A sentence they miss can still go in with [`cairn brain capture`](#capture-a-thought).
+
+If you still have to say something after it was kept, Learning says how often: the note is not doing its work, so word it better or bring it back at the start of sessions.
+
+The same screen lists the notes a newer note seems to have overtaken (see [`cairn brain garden`](#cairn-brain-garden)). **Still true** records that you checked it today.
+
+No Cairn command and no MCP tool can read this list or answer in your place, and a Workspace session seen touching `~/.cairn` stops and asks you, whatever its level. A tool you start outside Cairn with a free shell can still write any file of yours, this one included.
+
+The list is kept in `~/.cairn/learn`, on this computer only. Turn the switch off and no session is read any more; what waits stays until you answer or empty it.
+
 ### Seed a brain from your Claude memories
 
 `cairn brain import-memory` fills a new brain from what you already keep for Claude, so it does not start empty. It reads only the sources you name (`--user`, `--project`, `--all-projects`, `--from`; with none it stops and says so). Dry run by default: one line per proposed note (type, title, `file:line`, or why it is skipped). `--apply` writes.

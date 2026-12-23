@@ -245,6 +245,8 @@ export const JOBS_ONLINE = Object.freeze({
   'brains-pull': true, 'brains-share': true, 'packs-update': true, 'packs-apply': true, 'update-check': true, 'update-apply': true,
   'backup-watch': true, 'backup-run': true,
   'brains-index': false, 'usage-collect': false, 'architecture-check': false, 'brain-digest-weekly': false, audit: false,
+  // Reads the session files the AI tools keep on this computer and writes ~/.cairn/learn/lessons.json.
+  'learn-sessions': false,
 });
 
 /**

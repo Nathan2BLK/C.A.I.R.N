@@ -1,0 +1,20 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/note-still-true",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "command": "cairn brain set \"Decisions/Payment provider.md\" verified=2026-12-23",
+      "writes": [
+        "Decisions/Payment provider.md"
+      ]
+    },
+    "result": {
+      "note": "Decisions/Payment provider.md",
+      "verified": "2026-12-23"
+    }
+  }
+}

@@ -21,6 +21,7 @@ import { crewSessions, kiroCrewHome, readKiroCrew } from '../usage/kiro-crew.mjs
 import { summarizeSessions, writeSessionsSummary } from './usage.mjs';
 import { scanBrain } from './brain.mjs';
 import { backUpBrain, digestBrainWeekly, indexBrains, pullBrains, shareBrains, watchBackup } from './maintenance-work.mjs';
+import { readMaintenanceConfig } from './maintenance.mjs';
 import { runInstall } from '../install/install.mjs';
 import { applyUpdate, checkUpdate, installInFreshProcess } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
@@ -194,6 +195,17 @@ async function run({ kind, args, context }) {
     const view = await computeInstallView({ home, adapters: [...INSTALL_ADAPTERS], budgetAdapters: [...BUDGET_ADAPTERS], timings });
     logParts('hub.install', started, timings, home);
     return view;
+  }
+  if (kind === 'learn-sessions') {
+    const { lookAtSessions } = await import('../learn/learn.mjs');
+    // Asked here and not only by the scheduler: "Run now" must not read a session either while this is off.
+    const result = lookAtSessions({ home, roots, now, on: readMaintenanceConfig(home).jobs['learn-sessions'].enabled });
+    log(result.on ? `${plural(result.messages, 'message')} read, ${plural(result.found, 'new proposal')}; ${result.waiting} waiting for you.` : 'Learning is off: no session was read.');
+    return result;
+  }
+  if (kind === 'learning-view') {
+    const { learningView } = await import('../learn/learn.mjs');
+    return learningView({ home, vault: args.vault ?? null });
   }
   if (kind === 'work-messages') {
     const { sessionMessages } = await import('../transcripts/messages.mjs');

@@ -309,6 +309,8 @@ export function createHub({
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
     // Scheduled tasks hold what the person wrote and what the runs answered: the read needs the token.
     { method: 'GET', path: '/api/schedules', auth: 'token', handle: read('schedules', () => { const { notes, ...view } = schedules.view(); return { notes, data: view }; }) },
+    // Words the person typed to their tools, waiting for a yes: the read needs the token.
+    { method: 'GET', path: '/api/learning', auth: 'token', handle: read('learning', () => data.learning()) },
     // The diagnostic journal: on or off, size, and the problems it recorded (codes and counts only).
     { method: 'GET', path: '/api/diagnostics', auth: 'open', handle: read('diagnostics', () => ({ notes: [], data: { path: logsDir(home), ...logStatus(home), summary: summarizeJournal(home) } })) },
     { method: 'GET', path: '/api/jobs', auth: 'open', handle: read('jobs', () => ({ notes: [], data: { jobs: jobs.list() } })) },
