@@ -67,8 +67,9 @@ const isNew = () => (deb ? installed() === `${version} installed` : existsSync(a
 
 // The answer to the password prompt: polkit 0.106 and later read .rules, Ubuntu 22.04's reads .pkla.
 const user = userInfo().username;
+if (!/^[a-z_][a-z0-9_-]*$/.test(user)) throw new Error('This test writes the user name in a permission rule: run it as a user with a plain name.');
 const RULES = {
-  '/etc/polkit-1/rules.d/49-cairn-test.rules': `polkit.addRule(function (action, subject) { if (action.id === 'org.freedesktop.policykit.exec' && action.lookup('program') === '/usr/bin/dpkg' && subject.user === ${JSON.stringify(user)}) return polkit.Result.YES; });\n`,
+  '/etc/polkit-1/rules.d/49-cairn-test.rules': `polkit.addRule(function (action, subject) { if (action.id === 'org.freedesktop.policykit.exec' && action.lookup('program') === '/usr/bin/dpkg' && subject.user === '${user}') return polkit.Result.YES; });\n`,
   '/etc/polkit-1/localauthority/50-local.d/49-cairn-test.pkla': `[Cairn update test]\nIdentity=unix-user:${user}\nAction=org.freedesktop.policykit.exec\nResultAny=yes\nResultInactive=yes\nResultActive=yes\n`,
 };
 const allow = () => { for (const [file, rule] of Object.entries(RULES)) { sudo(['mkdir', '-p', join(file, '..')]); sudo(['tee', file], rule); } };
