@@ -161,3 +161,24 @@ test('control: a request is answered with the session\'s own card, never one reb
   assert.match(overview, /sessionName\(session\)/, 'each request names its session');
   assert.match(overview, /ask\.long \?/, 'a request too long for the list is read and answered in its session');
 });
+
+test('every AI tool has its colour wherever a tool is drawn', async () => {
+  const { TOOLS } = await import('../hub/ui/lib/model-tools.mjs');
+  const shared = read('styles/components.css');
+  const usage = read('styles/screens/usage.css');
+  const quota = read('styles/screens/usage-quota.css');
+  const home = read('styles/screens/home.css');
+  for (const tool of Object.values(TOOLS)) {
+    const n = tool.series;
+    assert.ok(shared.includes(`.swatch.series-${n} {`), `${tool.name}: the swatch beside its name`);
+    // Series 1 is the accent, the colour a meter has before any class.
+    assert.ok(n === 1 || shared.includes(`.meter-bar.series-${n} .meter-fill`), `${tool.name}: its meter on Control and Home`);
+    assert.ok(usage.includes(`.bar-fill.tone-series-${n} {`) && usage.includes(`.trend.series-${n} .trend-bar`), `${tool.name}: its bars in Usage`);
+    assert.ok(quota.includes(`.uqq-bar-used.series-${n} {`) && quota.includes(`.uqq-key.is-used.series-${n} {`), `${tool.name}: its budget bar`);
+    assert.ok(home.includes(`.trail-card-sw.series-${n} {`), `${tool.name}: its stone card on Home`);
+  }
+});
+
+test('rail: in the compact rail a count stays inside its own entry', () => {
+  assert.match(read('styles/components.css'), /@media \(max-height: 960px\) \{[\s\S]*?\.rail-item \.rail-badge \{ top: 0;/);
+});

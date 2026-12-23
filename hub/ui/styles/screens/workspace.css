@@ -11,6 +11,10 @@
 .ws-pagehead .page-head-text > .notice { margin-top: 0; }
 .ws-pagehead h1 { font-size: var(--p-text-xl); }
 .ws-pagehead .page-head-actions { flex-wrap: nowrap; }
+/* A phone-wide window: the links to the other window keep their icon and their name for a screen reader, so the row still fits on its one line. */
+@media (max-width: 520px) {
+  .ws-pagehead .page-head-actions > a.btn > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .ws-count { margin-left: 6px; font-weight: 500; font-size: var(--p-text-2xs); color: var(--text-3); }
 .ws-muted { color: var(--text-3); }
 .ws-break { overflow-wrap: anywhere; }
