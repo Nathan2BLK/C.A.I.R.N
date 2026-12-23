@@ -132,7 +132,7 @@ Usage:
   cairn usage whatif [--days N] [--tier light|standard|deep | --model <id>] [--json] [--home <dir>]
   cairn usage agents [--since 30d] [--explain] [--json]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
-  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|adaptation|connect|sync|guard|timeline|handoff|import-memory> [options]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|tend|adaptation|connect|sync|guard|timeline|handoff|import-memory> [options]
   cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
   cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
   cairn brain import-memory (--user | --project <dir> | --all-projects | --from <file>) [--brain <id>] [--max N] [--apply] [--json]

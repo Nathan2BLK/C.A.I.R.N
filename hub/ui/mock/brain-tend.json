@@ -1,0 +1,57 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "brain/tend",
+  "generatedAt": "@now(-1m)",
+  "data": {
+    "schemaVersion": 1,
+    "brain": "own",
+    "date": "@day(0)",
+    "people": 4,
+    "mine": 11,
+    "total": 43,
+    "hidden": 0,
+    "canWrite": true,
+    "foreign": false,
+    "activeBrain": {
+      "id": null,
+      "kind": "own",
+      "access": "write"
+    },
+    "items": [
+      {
+        "path": "Knowledge/Retry budget for flaky pipeline steps.md",
+        "title": "Retry budget for flaky pipeline steps",
+        "rule": "superseded-linked",
+        "severity": "warn",
+        "why": "Links to Knowledge/Retry three times.md, which is superseded: a reader following it gets outdated facts.",
+        "action": "Link the note that replaced it, or drop the link.",
+        "command": "cairn brain link \"Knowledge/Retry budget for flaky pipeline steps.md\" \"<replacement>\"",
+        "canCheck": false,
+        "others": 1
+      },
+      {
+        "path": "Procedures/Release train cut-off.md",
+        "title": "Release train cut-off",
+        "rule": "stale",
+        "severity": "warn",
+        "why": "A procedure last reviewed 260 days ago; procedure notes are re-read every 120 days.",
+        "action": "Re-read it: still true, record the check; no longer true, update it or mark it superseded.",
+        "command": "cairn brain set \"Procedures/Release train cut-off.md\" verified=<today>",
+        "canCheck": true,
+        "others": 0
+      },
+      {
+        "path": "Systems/Artifact cache.md",
+        "title": "Artifact cache",
+        "rule": "orphan",
+        "severity": "info",
+        "why": "No link to or from any other note: it is found only by search, never by following a link.",
+        "action": "Link it to the topic or system it belongs to.",
+        "command": "cairn brain link \"Systems/Artifact cache.md\" \"<topic>\"",
+        "canCheck": false,
+        "others": 0
+      }
+    ]
+  },
+  "notes": []
+}

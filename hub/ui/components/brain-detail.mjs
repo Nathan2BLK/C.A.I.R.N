@@ -16,6 +16,7 @@ import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { BrainMap } from './brain-map.mjs';
 import { BrainReading } from './brain-reading.mjs';
+import { BrainToday } from './brain-today.mjs';
 import { useFeature } from '../lib/features.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
@@ -383,7 +384,7 @@ export function BrainDetail({ id, tab, notes }) {
       </a>`)}
     </nav>
     <div class="brain-tab-panel fade-in" key=${current}>
-      ${current === 'overview' ? html`<${Overview} b=${b} ctx=${ctx} />` : null}
+      ${current === 'overview' ? html`<${BrainToday} b=${b} /><${Overview} b=${b} ctx=${ctx} />` : null}
       ${current === 'notes' ? (b.active ? notes() : html`<div class="brain-ov-empty sunk">
         <p class="muted">Cairn shows one brain’s notes at a time; ${activeId === 'own' ? 'your main vault' : activeId} is shown now.</p>
         ${b.canRead ? html`<${Button} variant="primary" icon="eye" onClick=${() => readHere(b)}>Show the notes of ${b.displayName}…</${Button}>` : html`<p class="small muted">${b.reachable ? 'This brain cannot be read here.' : 'This brain is not on this computer.'}</p>`}
