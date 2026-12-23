@@ -56,6 +56,7 @@ cairn budget                # always-loaded word budgets per tool for the enable
 cairn check --strict        # lint, budgets and render determinism together (what CI runs)
 cairn audit                 # deterministic audit: budgets, unused agents and skills, duplicates, drift, cost
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
+cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model (early feature)
 cairn policy                # the organisation policy of the installed org packs, and every violation
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
@@ -162,6 +163,7 @@ cairn config get preferences.earlyFeatures
 |---|---|---|
 | `brain-map` | The Map tab of each brain | 1.2 |
 | `brain-adaptation` | [How Cairn reads a brain in another format](#how-cairn-reads-it-the-adaptation-card): `cairn brain adaptation` | 1.2 |
+| `pack-recipes` | [Recipes in packs](#recipes-exact-answers-without-a-model): fixed steps Cairn carries out itself, without a model | 1.2 |
 | `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
 
 Nothing else changes when you turn one on or off: what you made with it stays (a field map Cairn saved for a brain stays), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
@@ -589,6 +591,7 @@ cairn brain sync --all                       # the state of every brain, no netw
 cairn brain sync --push -m "Notes of the day"  # preview only
 cairn brain sync --push -m "Notes of the day" --yes
 cairn brain sync --brain life --pull
+cairn brain sync --brain team --mode shared  # several people write in it (solo: back to one)
 ```
 
 Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated) or is a key or `.env` file. Commits not pushed yet are checked too, and a first push checks every tracked file.
@@ -602,13 +605,29 @@ Before anything is committed, every file the push would send is checked, and the
 
 Your brain folder changes only at the very end, in one step that git refuses if a file was edited meanwhile, and nothing is ever force-pushed. The version before a merge stays in the brain's history; the result of the command gives its commit. Merged notes pass the same checks as any other before they leave.
 
+**Shared mode: a team brain that stays in step by itself.** A brain is *solo* unless you say otherwise. Set it to *Shared with a team* in its Settings tab (**Who writes in it**), or with `--mode shared`. Two things change:
+
+- **The journal is one note per day and per person**, `Journal/2026-12-23 Ana.md`, with an `author` property. The name is your git name (`git config user.name`). Handoffs and `log.md` do not change, and journals already written stay as they are.
+- **Cairn saves and shares it by itself, on the computers that chose it.** Every hour, while the hub runs, the job **Share team brains** (Scheduled) commits what is in the folder under your name, merges the notes of the others and pushes.
+
+The mode is written in the brain (`_brain/config.json`) and travels with it. Sending by itself does not: it is chosen on each computer, for each brain (**On this computer** in the same Settings tab, or the same command), and kept in `~/.cairn/hub/shared-brains.json`. A brain you receive is never sent by itself because a file in it says so, even when the job already runs for another brain.
+
+What leaves, and what stays:
+
+- **Every file in the folder is sent within the hour**, pictures and PDFs included. Cairn looks for secrets in text files only.
+- **Privacy-red notes never leave by themselves**, even when the brain says it is encrypted. Send one with a push you start; it then follows the rule below.
+- **Ignored files stay.** When someone else changes `.gitignore`, the files your computer ignored until then are held back and named on Home: push them yourself, or ignore them again. To accept the new rules for good, turn **On this computer** off and on.
+- **The checks of a push you start apply too**: a secret or a key file stops the job, and Home says so. Home also says when the same passage was changed twice.
+
+It never force-pushes, never makes the first push of a brain, and leaves read-only and foreign brains alone. Offline, your notes are committed on your computer and leave at a later run.
+
 **Private (privacy-red) notes** follow the brain's **Private notes on push** rule (Settings tab, `--private-notes` on `brain brains add`, `privateNotes` in `_brain/card.json` for the main vault):
 
 - **Private repository only** (`auto`, the default): red notes go to a remote a stranger cannot read. Cairn checks it at each push that carries one, anonymously (`git ls-remote` with no credential helper, no prompt, no token): if the repository answers without a login it is public; a folder or share remote counts as private. If it is public, or cannot be checked (offline), the push stops and offers **Push the rest, keep the private notes here** (`--keep-private-local`).
 - **Keep on this computer** (`local`): red notes are never committed; a push sends the rest. New ones are added to `.git/info/exclude` (a block Cairn owns), so git stops listing them.
 - **Encrypted only** (`block`): the strict rule; a red note leaves only encrypted.
 
-A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet.
+A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` when git-crypt is unlocked on this computer (both are checked), or a `.sops.*` file. A `sops`, `age` or `other` encryption label cannot be checked, and anyone who writes in the brain can set it: the push asks you to confirm it each time it would let a private note go (`--encrypted`). A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own unless you chose the shared mode, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet.
 
 **A brain inside a repository** (the brain that comes with a pack lives in the pack's repository) is versioned by that repository, not by a repository of its own. Its Backup tab and `cairn brain sync` say so (“Versioned by the repository …”) and show that repository's branch and remote, limited to the brain folder: the files not saved, the commits that touch the folder to push or pull, and its last commit. Nothing is committed, pushed, pulled or fetched from there, and no repository is started inside it: part of a repository is saved with that repository's own commit and push (for a pack's brain, with the pack's repository). Git signs in with your credential manager; Cairn never asks for a password.
 
@@ -742,6 +761,23 @@ cairn pack review <name | folder>          # read its files for blatant risks
 ```
 
 The **card** joins what Cairn measures with what the author declares (see [The card of your pack](#the-card-of-your-pack)). It says where each need comes from; a program that is missing gets a proposed install, which Cairn never runs. The **review** answers `high`, `review` or `low`, with the file and line of each reason: a download piped into a shell, hidden characters, a secret, a tool granted without asking and the like. It runs nothing from the pack and blocks nothing, and `low` means nothing was found, not that the pack is safe. See [the extension model](SPEC.md#pack-review).
+
+### Recipes: exact answers without a model
+
+> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures pack-recipes` (see [Early features](#early-features)).
+
+An AI that counts, adds up or compares long lists by hand reads every line, costs tokens and can be wrong. A pack can hold **recipes** instead: tasks written once as fixed steps, which Cairn carries out itself. The agent names the recipe and the file, and gets the finished answer; the file never goes through the model.
+
+```bash
+cairn recipe list                                  # the recipes of the packs you turned on
+cairn recipe show total-by-group                   # what you give, and each step in plain words
+cairn recipe run total-by-group file=export.csv since=2026-02-01
+cairn recipe test                                  # replay the examples of every recipe
+```
+
+A recipe never starts by itself: you run it, or an agent asks for it through the `recipe_run` tool. It only reads, and only files inside the folder you are in (or `--folder`). Numbers are exact, and a file it cannot read properly stops it with the line, instead of giving a wrong total. The answer says which file it comes from, how many rows, and what was left out.
+
+To write one, start a pack with a working example: `cairn pack new my-pack --kinds recipes`, then change the columns to yours and check with `cairn recipe test --pack my-pack`. The steps you can use (read, match, keep, calculate, lookup, group, compare, sort…) are in the [specification](SPEC.md#recipes). Give each recipe an example with the answer you expect: Cairn replays it each time the pack is added or updated, and refuses the pack when the answer differs.
 
 ### Leave weekends and holidays out of the forecast
 
@@ -988,7 +1024,7 @@ cairn brain add --git you/finance-brain --access write   # another brain you edi
 - **Setup step 3** and the empty Brain screen take the same: choose **A git repository** (or paste `owner/name` in the folder field and it switches). **Preview…** checks access first (`git ls-remote`, nothing downloaded) and shows the clone folder, the config line and the background job; **Clone and connect** does it.
 - **Brains › Add › From a git repository** asks how you use it: **My brain: I edit it** (the clone above, read and write, `own`) or **Read only** (Cairn's pinned copy, below). The short name defaults to the repository name.
 - **Kept pulled**: "Pull connected brains" is turned on (every 6 hours, `--no-pull` to skip). It only fast-forwards, and never when you have changes or commits not pushed yet.
-- **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`.
+- **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`. A brain set to *Shared with a team* is pushed every hour instead (see [shared mode](#cairn-brain-sync-save-a-brain-to-its-remote)).
 - **Making the repository for you**: when the GitHub CLI is installed and signed in, the guided setup's backup step (`brain-remote` with `create`) can make the private, empty repository in your account, then tie the brain to it. Only the CLI holds the sign-in: Cairn runs `gh api` with fixed arguments and never sees the token; without `gh` the step opens GitHub's new-repository page with the name and Private filled in.
 - **Sign-in**: git uses the account already set up on this computer (Git Credential Manager on Windows signs you in to GitHub once, in the browser). Cairn never asks for, reads or stores a password or token, and refuses an address that holds one. When git cannot sign in, the preview says so and how to fix it (run `git ls-remote <address>` once in a terminal and complete the sign-in).
 - An existing clone of the same repository in the target folder is reused (and fast-forwarded); anything else there is refused. A repository without notes (no Markdown page, no `_brain` or `.obsidian`) is refused and its clone removed.
@@ -1190,6 +1226,8 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_log` | Adds a compact activity log entry. |
 | `brain_handoff_write` | Writes a session handoff note (done, next steps, files, branches; machine and date added) to the vault's Journal and closes the previous open one. |
 | `brain_handoff_latest` | Returns the most recent open handoff, possibly written on your other machine (never one labelled `privacy: red`). |
+
+`recipe_run` joins the list when a pack you turned on has a recipe (see [Recipes](#recipes-exact-answers-without-a-model)).
 
 Every answer of every tool goes through the secret redaction (the rules above): a secret that reached a note another way (an edit in Obsidian, a foreign brain, an import) is sent as `[redacted: <kind>]`. When the search index cannot be refreshed, each result's privacy is read again from its file before it is returned.
 

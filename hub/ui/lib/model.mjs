@@ -462,8 +462,8 @@ export function previewModel(name, data = {}, context = {}) {
   }
   if (name === 'brain-settings' && data.plan) {
     const p = data.plan;
-    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', access: 'Access', kind: 'Kind' };
-    const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : String(v));
+    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', collaboration: 'Who writes in it', sharesHere: 'Shares by itself from this computer', access: 'Access', kind: 'Kind' };
+    const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'yes' : v === false ? 'no' : String(v));
     const lines = (p.diff || []).flatMap((d) => [{ type: 'del', text: `${NAME[d.field] || d.field}: ${show(d.before)}` }, { type: 'add', text: `${NAME[d.field] || d.field}: ${show(d.after)}` }]);
     return {
       summary: p.unchanged ? 'Nothing would change.' : `Changes ${(p.diff || []).length === 1 ? '1 setting' : `${(p.diff || []).length} settings`} of ${p.own ? 'your main vault' : p.id}. Notes are not touched.`,
@@ -507,8 +507,10 @@ export function previewModel(name, data = {}, context = {}) {
       blocked: p.blocked ? (problems.length ? `${problems.length === 1 ? '1 file' : `${problems.length} files`} must not leave this computer as they are` : p.blocked) : null,
       blockedList: problems,
       blockedFix: pushFix(p.problems || []),
-      retryWith: p.privateNotes && p.privateNotes.canKeepLocal
-        ? { label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } } : null,
+      retryWith: [
+        ...(p.privateNotes && p.privateNotes.canKeepLocal ? [{ label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } }] : []),
+        ...(p.privateNotes && p.privateNotes.canTrustEncryption ? [{ label: `It is encrypted with ${p.privateNotes.encryption.label === 'other' ? 'another tool' : p.privateNotes.encryption.label}, I am sure: send ${p.privateNotes.count === 1 ? 'it' : 'them'}`, params: { trustEncryption: true } }] : []),
+      ],
       job: false,
     };
   }

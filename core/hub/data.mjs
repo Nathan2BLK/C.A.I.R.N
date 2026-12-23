@@ -336,7 +336,7 @@ export class HubData {
     // Every brain action invalidates 'brain', which drops this one too (see invalidate).
     // With the main vault away (missingMain), the same rows come from this computer's copy of the list.
     this.brainsList = new Snapshot(() => {
-      if (this.vault) return brainsViewAsync(this.vault, this.activeBrainInfo().id, { roots: this.brainRoots() });
+      if (this.vault) return brainsViewAsync(this.vault, this.activeBrainInfo().id, { home: this.home, roots: this.brainRoots() });
       const missing = this.missingMain();
       return missing ? brainsViewAsync(missing, null, { roots: this.brainRoots() }) : [];
     }, { ttl: 5000 });
@@ -367,10 +367,10 @@ export class HubData {
   // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
   // answering meanwhile (it used to freeze the whole hub). Unlike offThread, a failure is never run again
   // inline: a refused or failed push must not be tried twice.
-  async gitWork(op, brain, message, { keepPrivateLocal = false } = {}) {
-    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal }) : applyPull(brain));
+  async gitWork(op, brain, message, { keepPrivateLocal = false, trustEncryption = false } = {}) {
+    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal, trustEncryption }) : applyPull(brain));
     if (!this.workers) return inline();
-    return workerRunner({ kind: 'brain-sync', args: { op, brain, message, keepPrivateLocal }, context: { home: this.home }, log: () => {} });
+    return workerRunner({ kind: 'brain-sync', args: { op, brain, message, keepPrivateLocal, trustEncryption }, context: { home: this.home }, log: () => {} });
   }
 
   async offThread(kind, args, inline) {

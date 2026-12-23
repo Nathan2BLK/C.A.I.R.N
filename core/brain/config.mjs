@@ -19,6 +19,9 @@ export const DEFAULT_ROLES = Object.freeze({
   attachments: 'Attachments',
 });
 
+/** How the people of a brain work on it (collaboration.mjs). A brain that does not say is `solo`. */
+export const COLLABORATIONS = Object.freeze(['solo', 'shared']);
+
 /** The brain layout this Cairn reads and writes (`schema_version` in _brain/config.json). */
 export const BRAIN_SCHEMA_VERSION = 2;
 
@@ -110,6 +113,7 @@ export function loadVaultConfig(vaultRoot) {
       vault_id: basename(vault),
       owner: 'unknown',
       schema_version: 1,
+      collaboration: 'solo',
       roles: { ...DEFAULT_ROLES },
       retrieval: retrievalSettings(undefined),
     };
@@ -146,10 +150,16 @@ export function loadVaultConfig(vaultRoot) {
     if (problem) findings.push({ code: 'zone-invalid', zone: typeof zone?.folder === 'string' ? zone.folder : null, message: `A zone in _brain/config.json is ignored: its folder ${problem}.` });
   }
 
+  // A mode of a later Cairn reads as solo: nothing is shared by itself.
+  if (raw.collaboration !== undefined && !COLLABORATIONS.includes(raw.collaboration)) {
+    findings.push({ code: 'collaboration-invalid', message: `collaboration in _brain/config.json is ignored: this Cairn knows ${COLLABORATIONS.join(' and ')}.` });
+  }
+
   return {
     vault_id: raw.vault_id ?? basename(vault),
     owner: raw.owner ?? 'unknown',
     schema_version: raw.schema_version ?? 1,
+    collaboration: COLLABORATIONS.includes(raw.collaboration) ? raw.collaboration : 'solo',
     roles,
     retrieval: retrievalSettings(raw.retrieval),
     ...(findings.length ? { findings } : {}),

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { MODES_SCHEMA } from '../agents/modes.mjs';
 import { MODELS_SCHEMA } from '../config/pack-models.mjs';
+import { RECIPE_SCHEMA } from '../recipes/model.mjs';
 import { packIdProblem } from '../spec/ids.mjs';
 import { PACK_SCHEMA } from '../spec/migrate/schema.mjs';
 import { parseVersion } from '../spec/semver.mjs';
@@ -13,7 +14,7 @@ import { PACK_CONTRACT } from './validate.mjs';
 // The repository `cairn pack new` tells CI to fetch Cairn from. A pack repository can override it
 // with the repository variable CAIRN_REPOSITORY (a fork, a mirror).
 export const CAIRN_REPOSITORY = 'Nathan2BLK/C.A.I.R.N';
-export const SCAFFOLD_KINDS = Object.freeze(['skills', 'agents', 'instructions', 'branding', 'modes', 'models']);
+export const SCAFFOLD_KINDS = Object.freeze(['skills', 'agents', 'instructions', 'branding', 'modes', 'models', 'recipes']);
 
 const titleOf = (id) => id.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
 
@@ -113,6 +114,31 @@ function files({ id, title, description, kinds, version }) {
   if (kinds.includes('skills')) {
     contributes.skills = 'skills/';
     out.set(`skills/${id}-example/SKILL.md`, `---\nname: ${id}-example\ndescription: Replace with what this skill does and when to use it. Use when the user asks for the example task of the ${title} pack.\n---\n\n# ${title} example\n\nReplace this body with the procedure, in the order the work happens.\n\n## Steps\n\n1. First step.\n2. Second step.\n\n## Done when\n\n- The result can be checked by someone who did not do the work.\n`);
+  }
+  if (kinds.includes('recipes')) {
+    contributes.recipes = 'recipes/';
+    // A recipe that works as it is: change its columns to those of your own export.
+    out.set('recipes/total-by-group.json', `${JSON.stringify({
+      schema: RECIPE_SCHEMA,
+      name: 'total-by-group',
+      description: 'Counts the rows of a CSV export and adds up their amount for each group. Use when someone asks for totals per group.',
+      input: {
+        file: { type: 'file', extensions: ['.csv'], description: 'The export, with the columns group, date and amount' },
+        since: { type: 'date', optional: true, description: 'Only rows from this day on' },
+      },
+      steps: [
+        { do: 'read', from: 'file', as: 'csv' },
+        { do: 'keep', where: [{ field: 'date', is: '>=', value: { input: 'since' } }] },
+        { do: 'group', by: ['group'], count: 'rows', sum: { total: 'amount' } },
+        { do: 'sort', by: ['total'], order: 'down' },
+      ],
+      output: { as: 'table', empty: 'No row to add up.' },
+      examples: [
+        { title: 'all rows', input: { file: 'examples/export.csv' }, expect: { rows: [{ group: 'north', rows: 2, total: 30.3 }, { group: 'south', rows: 1, total: 12 }] } },
+        { title: 'since a day', input: { file: 'examples/export.csv', since: '2026-02-01' }, expect: { rows: [{ group: 'north', rows: 1, total: 20.2 }] } },
+      ],
+    }, null, 2)}\n`);
+    out.set('recipes/examples/export.csv', 'group,date,amount\nnorth,2026-01-10,10.1\nsouth,2026-01-20,12\nnorth,2026-02-03,20.2\n');
   }
   if (kinds.includes('branding')) {
     contributes.branding = 'branding/';

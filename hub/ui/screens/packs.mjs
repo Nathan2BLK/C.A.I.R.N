@@ -52,7 +52,7 @@ function Loading() {
   </div>`;
 }
 
-/** The small counts row of a card: agents (on of all), skills, modes, MCP servers. */
+/** The small counts row of a card: agents (on of all), skills, modes, MCP servers, recipes. */
 function Counts({ c }) {
   if (!c) return html`<p class="pk-counts faint small">Holds what you accept in Improvements.</p>`;
   const items = [
@@ -60,6 +60,7 @@ function Counts({ c }) {
     c.skills ? { icon: 'spark', text: plural(c.skills, 'skill') } : null,
     c.modes ? { icon: 'route', text: plural(c.modes, 'mode') } : null,
     c.mcp ? { icon: 'terminal', text: plural(c.mcp, 'MCP server') } : null,
+    c.recipes ? { icon: 'check', text: plural(c.recipes, 'recipe') } : null,
   ].filter(Boolean);
   if (!items.length) return html`<p class="pk-counts faint small">Rules and settings only.</p>`;
   return html`<ul class="pk-counts" aria-label="What it holds">${items.map((it) => html`<li key=${it.icon}><${Icon} name=${it.icon} size=${13} /><span>${it.text}</span></li>`)}</ul>`;

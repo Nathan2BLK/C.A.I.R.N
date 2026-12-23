@@ -1,15 +1,20 @@
 // `cairn brain sync`: a brain's git backup state, and push / pull / fetch it on request.
 //   cairn brain sync [--brain <id>|--all] [--json]          state only, no network
-//   cairn brain sync --push [-m <message>] [--keep-private-local] [--yes]
+//   cairn brain sync --push [-m <message>] [--keep-private-local | --encrypted] [--yes]
 //                                                           preview, then commit and push with --yes
 //   cairn brain sync --pull | --fetch                        bring the remote's commits | refresh only
 // When both sides have new commits, a pull and a push merge them note by note (core/brain/merge-brain.mjs).
+//   cairn brain sync --mode shared|solo                      several people write in this brain, or one
 // Without --yes a push only prints what it would send; the checks (secrets, key files, privacy-red
 // notes that would leave in clear for anyone to read) run in both cases and a finding refuses it.
+// --encrypted is your word that a sops, age or other label is true: Cairn cannot check it (this push only).
 // --keep-private-local pushes the rest and keeps privacy-red notes on this computer (never committed).
-import { findVault } from '../../core/brain/config.mjs';
+import { setCollaboration, sharedRefusal, shareHere } from '../../core/brain/collaboration.mjs';
+import { COLLABORATIONS, findVault } from '../../core/brain/config.mjs';
 import { knownBrains, OWN_BRAIN } from '../../core/brain/route.mjs';
 import { applyPull, applyPush, brainGitState, describeMerge, fetchBrain, pullPlan, pushPlan, syncSummary } from '../../core/brain/sync.mjs';
+import { cairnHome } from '../../core/install/state.mjs';
+import { writeMaintenanceJob } from '../../core/hub/maintenance.mjs';
 
 const WORD = {
   clean: 'saved', changes: 'changes not saved', ahead: 'commits not pushed', behind: 'remote is ahead', diverged: 'diverged',
@@ -17,16 +22,20 @@ const WORD = {
 };
 
 function parse(options) {
-  const parsed = { brain: null, all: false, op: null, message: undefined, yes: false, json: false, keepPrivateLocal: false };
+  const parsed = { brain: null, all: false, op: null, message: undefined, yes: false, json: false, keepPrivateLocal: false, trustEncryption: false, mode: null };
   for (let index = 0; index < options.length; index += 1) {
     const option = options[index];
     if (option === '--json') parsed.json = true;
     else if (option === '--all') parsed.all = true;
     else if (option === '--yes' || option === '-y') parsed.yes = true;
     else if (option === '--keep-private-local') parsed.keepPrivateLocal = true;
+    else if (option === '--encrypted') parsed.trustEncryption = true;
     else if (option === '--push' || option === '--pull' || option === '--fetch') {
       if (parsed.op) throw new Error('Use one of --push, --pull or --fetch');
       parsed.op = option.slice(2);
+    } else if (option === '--mode') {
+      parsed.mode = options[++index];
+      if (!COLLABORATIONS.includes(parsed.mode)) throw new Error(`--mode must be ${COLLABORATIONS.join(' or ')}`);
     } else if (option === '--brain') {
       parsed.brain = options[++index];
       if (!parsed.brain || parsed.brain.startsWith('--')) throw new Error('--brain requires a brain id');
@@ -36,6 +45,7 @@ function parse(options) {
     } else throw new Error(`Unknown brain sync option: ${option}`);
   }
   if (parsed.all && (parsed.op || parsed.brain)) throw new Error('--all only lists the state of every brain');
+  if (parsed.mode && (parsed.op || parsed.all)) throw new Error('--mode only changes the setting: use it alone, with --brain when needed');
   return parsed;
 }
 
@@ -83,6 +93,19 @@ function syncCommand(options) {
   if (!vault) throw new Error('No vault found. Set CAIRN_BRAIN or run inside a v2 vault.');
   const out = (value) => { process.stdout.write(parsed.json ? `${JSON.stringify(value, null, 2)}\n` : `${value.join('\n')}\n`); return 0; };
 
+  if (parsed.mode) {
+    const brain = brainFor(vault, parsed.brain);
+    const refused = sharedRefusal(brain);
+    if (refused) throw new Error(`Refused: ${refused}.`);
+    const changed = setCollaboration(brain.path, parsed.mode);
+    shareHere(cairnHome(), brain.path, parsed.mode === 'shared');
+    if (parsed.mode === 'shared') writeMaintenanceJob(cairnHome(), 'brains-share', { enabled: true });
+    if (parsed.json) return out({ id: brain.id, collaboration: parsed.mode, changed });
+    return out([`${brain.id}: ${changed ? 'now' : 'already'} ${parsed.mode}.`, ...(parsed.mode === 'shared' ? [
+      'Each person gets a journal of their own per day. While the hub runs, Cairn saves your notes under your name every hour, merges those of the others and pushes. Every file in the folder is sent, pictures and PDFs included, except privacy-red notes and ignored files. To stop on this computer: the Settings tab of the brain in cairn hub.',
+      'Everyone else runs the same command once on their computer, after a pull.'] : ['One journal per day, and nothing is sent by itself.'])]);
+  }
+
   if (!parsed.op) {
     const brains = parsed.all ? knownBrains(vault).filter((brain) => brain.state?.reachable && brain.path && !brain.url) : [brainFor(vault, parsed.brain)];
     const states = brains.map((brain) => ({ id: brain.id, ...brainGitState(brain.path), summary: undefined }))
@@ -102,7 +125,7 @@ function syncCommand(options) {
     const result = applyPull(brain);
     return parsed.json ? out(result) : out([`${brain.id}: ${result.pulled ? `${result.pulled} commit(s) pulled` : 'already up to date'}.`, ...describeMerge(result.merge)]);
   }
-  const plan = pushPlan(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal });
+  const plan = pushPlan(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal, trustEncryption: parsed.trustEncryption });
   if (!parsed.yes || plan.blocked) {
     if (parsed.json) out({ preview: true, ...plan });
     else {
@@ -110,11 +133,11 @@ function syncCommand(options) {
         ...describe(brain.id, plan.state),
         ...(plan.problems.length ? ['', 'Must not leave this computer:', ...plan.problems.map((p) => `  ${p.message}`)] : []),
         ...plan.notes.map((n) => `Note: ${n}`),
-        ...(plan.blocked ? ['', `Refused: ${plan.blocked}.`, ...(plan.privateNotes?.canKeepLocal ? ['To push everything else and keep the private notes on this computer: add --keep-private-local.'] : [])] : ['', `Would commit ${plan.files.length} file(s) as "${plan.message}" and push to ${plan.target}.`, `Checked ${plan.checked} file(s). Run again with --yes to do it.`]),
+        ...(plan.blocked ? ['', `Refused: ${plan.blocked}.`, ...(plan.privateNotes?.canKeepLocal ? ['To push everything else and keep the private notes on this computer: add --keep-private-local.'] : []), ...(plan.privateNotes?.canTrustEncryption ? [`If you know this brain is really encrypted on the remote (${plan.privateNotes.encryption.label}): add --encrypted.`] : [])] : ['', `Would commit ${plan.files.length} file(s) as "${plan.message}" and push to ${plan.target}.`, `Checked ${plan.checked} file(s). Run again with --yes to do it.`]),
       ]);
     }
     return plan.blocked ? 2 : 0;
   }
-  const result = applyPush(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal });
+  const result = applyPush(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal, trustEncryption: parsed.trustEncryption });
   return parsed.json ? out(result) : out([`${brain.id}: ${result.commits} commit(s) pushed to ${result.target}.${result.keptLocal?.length ? ` ${result.keptLocal.length} private note(s) kept on this computer.` : ''}`, ...describeMerge(result.merge)]);
 }

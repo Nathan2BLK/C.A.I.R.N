@@ -130,7 +130,7 @@ export function packCardFindings(draft, { existing = null } = {}) {
   if (missing.length) add('info', 'card-incomplete', missing[0][0], `Say ${missing.map(([, what]) => what).join(' and ')}: people read this card before they turn the pack on.`);
   const { counts, loadedWords, hosts, needs } = card.measured;
   const said = card.declared;
-  const held = [['agent', counts.agents], ['skill', counts.skills], ['mode', counts.modes], ['MCP server', counts.mcp]].filter(([, count]) => count).map(([word, count]) => `${count} ${word}${count > 1 ? 's' : ''}`);
+  const held = [['agent', counts.agents], ['skill', counts.skills], ['mode', counts.modes], ['MCP server', counts.mcp], ['recipe', counts.recipes]].filter(([, count]) => count).map(([word, count]) => `${count} ${word}${count > 1 ? 's' : ''}`);
   const contacts = [...new Set([...(said?.network ?? []), ...hosts])];
   const rows = [
     { label: 'For', value: said?.audience || 'not said' },

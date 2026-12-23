@@ -2,6 +2,7 @@ import {
   existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { PRIVACY_LEVELS, readCard } from './cards.mjs';
@@ -288,6 +289,18 @@ function timestamp(now = new Date()) {
   return now.toTimeString().slice(0, 5);
 }
 
+/**
+ * Who writes, for the journal of a shared brain: the name git signs this person's commits with, else the
+ * session name of the computer. Null in a brain of one person: its journal stays one note per day.
+ */
+export function journalAuthor(vault, config = loadVaultConfig(vault)) {
+  if (config.collaboration !== 'shared') return null;
+  let name = '';
+  try { name = String(safeGit(vault, ['config', '--get', 'user.name'])).trim(); } catch { /* not set, or not a git folder */ }
+  if (!name) { try { name = userInfo().username; } catch { /* no account name */ } }
+  try { return safeName(name.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 60)).replace(/^[. ]+/, '') || 'someone'; } catch { return 'someone'; }
+}
+
 function appendLogPlan(vault, plans, message, now = new Date()) {
   const day = localDate(now);
   const config = loadVaultConfig(vault);
@@ -297,7 +310,8 @@ function appendLogPlan(vault, plans, message, now = new Date()) {
   const logText = `${logFormat.text.replace(/\s*$/, '')}${logFormat.text.trim() ? '\n' : ''}- [${timestamp(now)}] ${message}`;
   plans.push({ path: logPath, before: logBefore, after: encoded(logFormat, `${logText}\n`) });
 
-  const journalPath = join(vault, config.roles.journal, `${day}.md`);
+  const author = journalAuthor(vault, config);
+  const journalPath = join(vault, config.roles.journal, `${day}${author ? ` ${author}` : ''}.md`);
   const journalBefore = existsSync(journalPath) ? readFileSync(journalPath) : null;
   if (journalBefore) {
     const format = fileFormat(journalBefore);
@@ -310,7 +324,8 @@ function appendLogPlan(vault, plans, message, now = new Date()) {
     const props = {
       id: uuidv7(),
       type: 'daily',
-      summary: `Daily activity log for ${day}, recording completed work and curation.`,
+      summary: `Daily activity log ${author ? `of ${author} ` : ''}for ${day}, recording completed work and curation.`,
+      ...(author ? { author } : {}),
       owner: config.owner,
       origin: config.vault_id,
       visibility: 'personal',
@@ -319,7 +334,7 @@ function appendLogPlan(vault, plans, message, now = new Date()) {
       created: day,
       updated: day,
     };
-    const body = `# ${day}\n\n## Log\n\n- ${timestamp(now)} ${message}\n`;
+    const body = `# ${day}${author ? ` ${author}` : ''}\n\n## Log\n\n- ${timestamp(now)} ${message}\n`;
     plans.push({
       path: journalPath,
       before: null,

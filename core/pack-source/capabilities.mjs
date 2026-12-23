@@ -7,9 +7,11 @@
 // - skills: skills whose front matter pre-approves tools (`allowed-tools`), declares `hooks`, or whose body
 //   uses Claude Code's !`command` syntax (a shell command run when the skill loads).
 // - agents: agents and the tools they ask for.
+// - recipes: fixed steps Cairn carries out when asked, and the kinds of file each may read.
 // Each capability is also one plain sentence (`facts`): the diff between two versions is the set difference.
 import { readFileSync } from 'node:fs';
 import { readPackFolder } from '../packs.mjs';
+import { readsFiles } from '../recipes/model.mjs';
 
 const FRONT_MATTER = /^﻿?---\r?\n([\s\S]*?)\r?\n---\s*(?:\r?\n|$)/;
 // Claude Code runs !`command` in a skill (or command) body when it is loaded, before the model reads it.
@@ -63,7 +65,11 @@ export function capabilitiesOf(artifacts = {}) {
   });
   const agents = (artifacts.agents ?? []).filter((agent) => Array.isArray(agent.tools) && agent.tools.length)
     .map((agent) => ({ name: agent.name, tools: agent.tools.map(String) }));
-  const capabilities = { mcp, autoApprove, skills, agents };
+  const recipes = (artifacts.recipes ?? []).map((recipe) => ({
+    name: recipe.name,
+    reads: readsFiles(recipe) ? [...new Set(Object.values(recipe.input).flatMap((input) => (input.type === 'file' ? input.extensions : [])))].sort() : [],
+  }));
+  const capabilities = { mcp, autoApprove, skills, agents, recipes };
   return { ...capabilities, facts: capabilityFacts(capabilities) };
 }
 
@@ -78,7 +84,7 @@ export function packCapabilities(dir) {
 }
 
 /** Each capability as one plain sentence, sorted. */
-export function capabilityFacts({ mcp = [], autoApprove = [], skills = [], agents = [] } = {}) {
+export function capabilityFacts({ mcp = [], autoApprove = [], skills = [], agents = [], recipes = [] } = {}) {
   const facts = [
     ...mcp.map((server) => (server.url ? `MCP server "${server.name}" connects to ${server.url}` : `MCP server "${server.name}" runs: ${server.command}`)),
     ...autoApprove.flatMap(({ server, tools }) => tools.map((tool) => `MCP server "${server}" asks to run tool "${tool}" without a prompt`)),
@@ -88,6 +94,7 @@ export function capabilityFacts({ mcp = [], autoApprove = [], skills = [], agent
       ...(skill.shell ? [`skill "${skill.name}" runs a shell command when loaded (${skill.shell})`] : []),
     ]),
     ...agents.flatMap(({ name, tools }) => tools.map((tool) => `agent "${name}" may use tool "${tool}"`)),
+    ...recipes.map(({ name, reads }) => (reads.length ? `recipe "${name}" reads files you name (${reads.join(', ')}) in the work folder` : `recipe "${name}" works only on what it is given`)),
   ];
   return [...new Set(facts)].sort();
 }

@@ -373,7 +373,7 @@ List, enable or disable packs; search the pack index; create, validate, add, upd
 
 ```text
 cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
-cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
+cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding,recipes]
 cairn pack validate [<folder>] [--strict] [--json] [--org]
 cairn pack card <name | folder> [--check] [--json] [--org] [--home <dir>]
 cairn pack review <name | folder> [--json] [--home <dir>]
@@ -448,5 +448,9 @@ Lines of `cairn help` that do not belong to a listed command are kept here rathe
 
 ```text
 cairn --version
+cairn recipe list [--pack <folder>] [--json] [--home <dir>]
+cairn recipe show <name> [--pack <folder>] [--json] [--home <dir>]
+cairn recipe run <name> [<input>=<value>]... [--folder <dir>] [--pack <folder>] [--json] [--home <dir>]
+cairn recipe test [<name>] [--pack <folder>] [--json] [--home <dir>]
 Global options: --home <dir> (the Cairn home, default ~/.cairn), --vault <dir> and --json go after the command, or before it; --name=value is the same as --name value.
 ```

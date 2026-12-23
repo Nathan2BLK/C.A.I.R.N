@@ -20,6 +20,7 @@ import { runNew } from '../commands/new.mjs';
 import { runPreset } from '../commands/preset.mjs';
 import { runPolicy } from '../commands/policy.mjs';
 import { runCompat } from '../commands/compat.mjs';
+import { runRecipeCommand } from '../commands/recipe.mjs';
 import { runTeam } from '../commands/team.mjs';
 import { runSecurity } from '../commands/security.mjs';
 import { runLint } from '../commands/lint.mjs';
@@ -48,7 +49,7 @@ import { errorInfo, logEvent } from '../../core/log/events.mjs';
 export const COMMANDS = Object.freeze([
   'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
   'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
-  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'preset', 'policy', 'compat', 'team', 'hook', 'logs',
+  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'recipe', 'preset', 'policy', 'compat', 'team', 'hook', 'logs',
 ]);
 
 function helpText() {
@@ -98,7 +99,7 @@ Usage:
   cairn new remove <skill|agent|mode|rule|brain-template> <name> [--pack <id> | --personal] [--dry-run] [--home <dir>]
   cairn new guide [<kind>] [--json]
   cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
-  cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
+  cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding,recipes]
   cairn pack validate [<folder>] [--strict] [--json] [--org]
   cairn pack card <name | folder> [--check] [--json] [--org] [--home <dir>]
   cairn pack review <name | folder> [--json] [--home <dir>]
@@ -110,6 +111,10 @@ Usage:
   cairn pack search [terms] [--index <file|https URL>] [--json]
   cairn pack sync [--dry-run] [--home <dir>]
   cairn pack remove <name> [--dry-run] [--home <dir>]
+  cairn recipe list [--pack <folder>] [--json] [--home <dir>]
+  cairn recipe show <name> [--pack <folder>] [--json] [--home <dir>]
+  cairn recipe run <name> [<input>=<value>]... [--folder <dir>] [--pack <folder>] [--json] [--home <dir>]
+  cairn recipe test [<name>] [--pack <folder>] [--json] [--home <dir>]
   cairn preset <list|show <id>> [--json] [--home <dir>]
   cairn preset apply <id> [--apply] [--json] [--home <dir>]
   cairn preset revert [--dry-run] [--json] [--home <dir>]
@@ -402,6 +407,7 @@ async function run(args) {
   if (command === 'preset') return await runPreset(rest);
   if (command === 'policy') return runPolicy(rest);
   if (command === 'compat') return runCompat(rest);
+  if (command === 'recipe') return runRecipeCommand(rest);
   if (command === 'team') return await runTeam(rest);
   if (command === 'hook') return await runHook(rest);
   if (command === 'lint') return runLint(rest);

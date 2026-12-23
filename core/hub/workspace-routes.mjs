@@ -47,7 +47,7 @@ const asHub = (error) => (error instanceof WorkspaceError || error instanceof Si
 export function createWorkspaceRoutes({ home, userHome, env = process.env, manager: given, toolsSeam, openSeam = openPath, signin: givenSignin } = {}) {
   let manager = given ?? null;
   const ensure = () => (manager ??= new WorkspaceManager({ cairnHome: home, ...(userHome ? { userHome } : {}), env }));
-  const tools = toolsSeam ?? (() => workspaceTools({ cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
+  const tools = toolsSeam ?? (() => workspaceTools({ versionWaitMs: 300, cairnHome: home, ...(userHome ? { home: userHome } : {}), env }));
 
   const only = (method, wanted, path) => { if (method !== wanted) throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`); };
 
