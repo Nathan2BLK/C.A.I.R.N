@@ -40,6 +40,8 @@ async function call(method, path, body) {
 
 /** Processes whose program file is under `folder`. */
 const running = (folder) => processes((exe) => exe.startsWith(folder));
+/** The supervisor of a hub, not a passing `cairn service status`. */
+const supervises = (pid) => { try { return /\0service\0run(\0|$)/.test(readFileSync(`/proc/${pid}/cmdline`, 'utf8')); } catch { return false; } };
 const appProcesses = () => processes((exe) => exe.endsWith('/usr/bin/Cairn'));
 
 const deb = extname(to) === '.deb';
@@ -126,7 +128,7 @@ try {
   execFileSync(cairn, ['init', '--vault', brain, '--owner', 'Smoke']);
   tool = await aiTool(cairn, brain);
   const old = appProcesses();
-  const debHub = () => running('/usr/lib/Cairn/').filter((pid) => pid !== tool.pid);
+  const debHub = () => running('/usr/lib/Cairn/').filter(supervises);
   const oldHub = deb ? debHub() : [];
   const click = (action) => call('POST', `${at}/execute/sync`, { script: `document.querySelector('[data-action=${action}]').click()`, args: [] });
   await click('install');
@@ -147,7 +149,7 @@ try {
   await waitFor(`the ${deb ? '.deb' : 'AppImage file'} is the new version`, 120, isNew);
   accessSync(app, constants.X_OK);
   await waitFor('the app came back by itself', 60, () => appProcesses().some((pid) => !old.includes(pid)));
-  const newHub = () => (deb ? debHub() : running(join(runtimes, version))).filter((pid) => !oldHub.includes(pid));
+  const newHub = () => (deb ? debHub() : running(join(runtimes, version)).filter(supervises)).filter((pid) => !oldHub.includes(pid));
   const hub = await waitFor('the hub runs from the new version', 90, () => newHub().length && newHub());
   if (deb) await waitFor('the old hub is gone', 30, () => !oldHub.some((pid) => existsSync(`/proc/${pid}`)));
   else await waitFor('the old copy is gone', 30, () => !existsSync(join(runtimes, before)));

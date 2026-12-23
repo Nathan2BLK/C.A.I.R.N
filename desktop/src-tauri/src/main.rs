@@ -396,20 +396,41 @@ fn boot(app: AppHandle) {
 
 /// Starts the background supervisor unless it already runs, then waits until the hub answers.
 fn ensure_running(cairn: &cairn::Cairn) -> Result<(), String> {
-    let first = cairn::status(cairn)?;
+    start_and_wait(
+        || cairn::status(cairn),
+        || cairn.spawn_supervisor(),
+        // The first start builds the brain index and can take a while on a large brain.
+        std::time::Duration::from_secs(60),
+        std::time::Duration::from_millis(500),
+    )
+}
+
+fn start_and_wait(
+    status: impl Fn() -> Result<cairn::ServiceStatus, String>,
+    mut spawn: impl FnMut() -> Result<(), String>,
+    limit: std::time::Duration,
+    pause: std::time::Duration,
+) -> Result<(), String> {
+    let first = status()?;
     if first.running {
         return Ok(());
     }
     // A supervisor that is alive is already starting the hub (sign-in start, a second click): wait for it.
-    if first.supervisor != Some(true) {
-        cairn.spawn_supervisor()?;
+    let mut spawned = first.supervisor != Some(true);
+    if spawned {
+        spawn()?;
     }
-    // The first start builds the brain index and can take a while on a large brain.
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let until = std::time::Instant::now() + limit;
     while std::time::Instant::now() < until {
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        if cairn::status(cairn)?.running {
+        std::thread::sleep(pause);
+        let now = status()?;
+        if now.running {
             return Ok(());
+        }
+        // It was not starting, it was leaving (the Cairn an update has just replaced): start ours.
+        if !spawned && now.supervisor != Some(true) {
+            spawn()?;
+            spawned = true;
         }
     }
     Err(format!(
@@ -1211,6 +1232,51 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Plays a list of (running, supervisor alive) and counts the starts.
+    fn starts(seen: &[(bool, bool)]) -> (Result<(), String>, usize) {
+        let at = std::cell::Cell::new(0);
+        let mut spawned = 0;
+        let ended = start_and_wait(
+            || {
+                let (running, supervisor) = seen[at.get().min(seen.len() - 1)];
+                at.set(at.get() + 1);
+                Ok(cairn::ServiceStatus {
+                    running,
+                    supervisor: Some(supervisor),
+                    ..Default::default()
+                })
+            },
+            || {
+                spawned += 1;
+                Ok(())
+            },
+            std::time::Duration::from_millis(200),
+            std::time::Duration::from_millis(1),
+        );
+        (ended, spawned)
+    }
+
+    #[test]
+    fn cairn_is_started_once_even_when_the_one_found_was_leaving() {
+        assert_eq!(starts(&[(true, true)]), (Ok(()), 0));
+        assert_eq!(
+            starts(&[(false, false), (false, false), (true, true)]),
+            (Ok(()), 1)
+        );
+        assert_eq!(
+            starts(&[(false, true), (false, true), (true, true)]),
+            (Ok(()), 0)
+        );
+        // An update stopped the old Cairn, which is still ending when the new app looks.
+        assert_eq!(
+            starts(&[(false, true), (false, false), (false, false), (true, true)]),
+            (Ok(()), 1)
+        );
+        let (ended, spawned) = starts(&[(false, false)]);
+        assert!(ended.is_err());
+        assert_eq!(spawned, 1);
+    }
 
     #[test]
     fn closing_hides_only_a_window_that_can_come_back() {
