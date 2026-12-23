@@ -20,7 +20,7 @@ import { Icon } from '../components/icons.mjs';
 import { BackgroundCard } from '../components/background.mjs';
 import { DiagnosticsRow } from '../components/diagnostics.mjs';
 import { ForecastDays } from '../components/forecast-days.mjs';
-import { features, featureIsOn, setFeature } from '../lib/features.mjs';
+import { features, setFeature } from '../lib/features.mjs';
 
 const DEFAULTS = { theme: 'system', density: 'comfortable', accent: 'sky', look: { ...DEFAULT_LOOK }, preset: 'overview', home: presetLayout('overview'), showRestricted: false, showCommands: false };
 
@@ -163,8 +163,7 @@ export function SettingsScreen({ route } = {}) {
   const s = useStore(settings);
   const feats = useStore(features);
   const early = feats.list;
-  const canForecastDays = featureIsOn(feats, 'forecast-calendar');
-  const SECTIONS = ALL_SECTIONS.filter(([id]) => (id !== 'forecast' || canForecastDays) && (id !== 'early' || early.length > 0));
+  const SECTIONS = ALL_SECTIONS.filter(([id]) => id !== 'early' || early.length > 0);
   const { state, save, retry } = useSave();
   const [confirmReset, setConfirmReset] = useState(false);
   const [report, setReport] = useState(null);
@@ -255,14 +254,14 @@ export function SettingsScreen({ route } = {}) {
             </${Setting}>
           </div>
         </section>
-        ${canForecastDays ? html`<section class="set-section" id="set-forecast" aria-labelledby="set-forecast-h">
+        <section class="set-section" id="set-forecast" aria-labelledby="set-forecast-h">
           <h2 class="set-h" id="set-forecast-h">Usage forecast</h2>
           <div class="settings-rows">
             <${Setting} title="Days you do not work" body="The quota forecast on Usage counts only the other days: the pace is per working day, and only working days before the reset add to the projection. Changes apply at once, no new scan needed. Weekends alone move it little when you rarely work then (fewer days ahead, but a higher pace per working day); a holiday before the next reset lowers it. Usage shows the forecast both ways.">
               <${ForecastDays} value=${s.forecastDays} onChange=${(forecastDays) => save({ forecastDays }, ['/api/usage'])} />
             </${Setting}>
           </div>
-        </section>` : null}
+        </section>
         <section class="set-section" id="set-privacy" aria-labelledby="set-privacy-h">
           <h2 class="set-h" id="set-privacy-h">Privacy and data</h2>
           <div class="settings-rows">
