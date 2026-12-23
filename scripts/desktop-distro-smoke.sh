@@ -13,7 +13,10 @@ echo "--- $PRETTY_NAME"
 if command -v apt-get > /dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq --no-install-recommends xvfb xauth dbus-x11 webkit2gtk-driver > /dev/null
+  # Its newer name first; the older one is a package without a candidate there.
+  driver=webkitgtk-webdriver
+  apt-cache show "$driver" > /dev/null 2>&1 || driver=webkit2gtk-driver
+  apt-get install -y -qq --no-install-recommends xvfb xauth dbus-x11 "$driver" > /dev/null
   apt-get install -y -qq --no-install-recommends "$packages"/*.deb > /dev/null
   dpkg-query -W cairn libwebkit2gtk-4.1-0
   app=/usr/bin/Cairn
