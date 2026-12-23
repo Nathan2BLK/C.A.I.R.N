@@ -1,7 +1,7 @@
 // Control: one place to see what the agents do, what they may do, which models they ask for and what it
 // costs, and to go and set each of them. The tiles of other parts of Cairn come from panels/index.mjs; a panel
 // with a page of its own opens at #/control/<id>.
-import { html, useEffect } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useRef } from '../vendor/preact-htm.mjs';
 import { useResource, useStore } from '../lib/hooks.mjs';
 import { href } from '../lib/router.mjs';
 import { nowModel, rightsModel, modelsModel, haltTargets } from '../lib/model-control.mjs';
@@ -22,14 +22,14 @@ import { Questions } from '../components/ws-overview.mjs';
 import { HoldButton } from '../components/controls.mjs';
 import { useControlSignals, haltAll } from '../components/control-live.mjs';
 
-function NowTile({ ws }) {
+function NowTile({ ws, onHoldStart }) {
   const n = nowModel(ws.data);
   const inTurn = haltTargets(ws.data).length;
   return html`<${ControlTile} id="now" title="Now" icon="pulse" href=${href('workspace')} open="Open the Workspace"
     lede="The sessions that run on this computer, and what each one does."
     foot=${inTurn ? html`<span class="ctl-halt-text">${plural(inTurn, 'session')} ${inTurn === 1 ? 'is' : 'are'} in a turn. Stopping keeps the session and its work; it waits for your next message.</span>
-      <${HoldButton} label=${inTurn === 1 ? 'Stop it' : `Stop all ${inTurn}`} icon="close" hint="Press and hold to stop the turn of every running session"
-        onConfirm=${() => haltAll(ws.data, { onDone: ws.reload })} />` : null}>
+      <span class="ctl-halt-hold" onPointerDown=${onHoldStart}><${HoldButton} label=${inTurn === 1 ? 'Stop it' : `Stop all ${inTurn}`} icon="close" hint="Press and hold to stop the turn of every running session"
+        onConfirm=${() => haltAll(ws.data, { onDone: ws.reload })} /></span>` : null}>
     ${ws.status === 'loading' && !ws.data ? html`<${Skeleton} lines=${3} />` : html`
       <${ReadoutRow} label="Sessions now">
         <${Readout} label="Running" value=${String(n.active)} hint=${n.limit ? `of ${n.limit} at once` : null} />
@@ -135,9 +135,20 @@ export function ControlScreen({ route }) {
       <${EmptyState} icon="route" title="This panel is not here" body="It may wait for a later version of Cairn, or its switch is off in Settings." action=${{ label: 'Back to Control', href: href('control') }} /></div>`;
   }
   const sessions = (ws.data && ws.data.sessions) || [];
+  // While the stop button is held, the block above keeps its height: an answered question that folds away then
+  // would move the button from under the pointer and cancel the hold.
+  const needs = useRef(null);
+  const steady = () => {
+    const box = needs.current;
+    if (!box) return;
+    box.style.minHeight = `${box.offsetHeight}px`;
+    const free = () => { box.style.minHeight = ''; removeEventListener('pointerup', free); removeEventListener('pointercancel', free); };
+    addEventListener('pointerup', free);
+    addEventListener('pointercancel', free);
+  };
   return html`<div class="page ctl-page">
     <${PageHeader} title="Control" lede="What your agents do, what they may do, which models they use and what it costs. See it, answer it and set it from one place." />
-    <section class="ctl-needs" aria-labelledby="ctl-needs-title">
+    <section ref=${needs} class="ctl-needs" aria-labelledby="ctl-needs-title">
       <h2 id="ctl-needs-title" class="ctl-needs-title">${signals.length ? 'Needs you' : 'All clear'}${signals.length ? html`<span class="card-count num">${signals.length}</span>` : null}</h2>
       ${loading && !signals.length ? html`<${Skeleton} lines=${1} />` : html`<${SignalList} signals=${signals} />`}
       <${Boundary} what="the questions of your sessions" compact resetKey=${sessions.length}>
@@ -145,7 +156,7 @@ export function ControlScreen({ route }) {
       </${Boundary}>
     </section>
     <div class="ctl-grid">
-      <${NowTile} ws=${ws} />
+      <${NowTile} ws=${ws} onHoldStart=${steady} />
       <${RightsTile} ws=${ws} />
       <${ModelsTile} />
       <${SpendTile} meters=${meters} loading=${usageLoading} />
