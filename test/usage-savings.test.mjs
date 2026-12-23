@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { recordRetrieval, retrievalSavings, SAVINGS_SCHEMA, sourceSizes } from '../core/brain/retrieval-usage.mjs';
+import { recordRetrieval, retrievalSavings, SAVINGS_SCHEMA, sourceSizes, useKey } from '../core/brain/retrieval-usage.mjs';
 import { estimateTokens } from '../core/brain/text.mjs';
 import { createHub } from '../core/hub/server.mjs';
 import { callBrainTool } from '../core/mcp/tools.mjs';
@@ -73,12 +73,12 @@ test('usage savings: source sizes count each note once, whole file, and never le
   const sizes = sourceSizes([
     { path: 'Knowledge/a.md' }, { path: 'Knowledge/a.md' }, { path: 'Knowledge/gone.md' }, { path: '../outside.md' }, { title: 'no path' },
   ], () => root);
-  assert.deepEqual(sizes, { notes: 1, tokens: estimateTokens(a), missing: 3 });
+  assert.deepEqual(sizes, { notes: 1, tokens: estimateTokens(a), missing: 3, keys: [useKey('Knowledge/a.md')] });
   const env = { CAIRN_RETRIEVAL_LEDGER: join(root, 'r.jsonl') };
   const written = recordRetrieval({ op: 'ask', surface: 'cli', answer: 12, results: 1, sources: sizes }, { env, now: NOW });
   assert.equal(written.status, 'written');
   assert.deepEqual(JSON.parse(readFileSync(env.CAIRN_RETRIEVAL_LEDGER, 'utf8')), {
-    ts: NOW.toISOString(), op: 'ask', surface: 'cli', brain: 'own', tokens: 12, results: 1, source_tokens: estimateTokens(a), source_notes: 1, source_missing: 3,
+    ts: NOW.toISOString(), op: 'ask', surface: 'cli', brain: 'own', tokens: 12, results: 1, source_tokens: estimateTokens(a), source_notes: 1, source_missing: 3, notes: [useKey('Knowledge/a.md')],
   });
 });
 
