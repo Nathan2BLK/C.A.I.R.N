@@ -7,7 +7,9 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { action as postAction } from '../lib/api.mjs';
 import { useResource } from '../lib/hooks.mjs';
 import { BRAIN_KIND, BRAIN_POLICY, brainAddPreview, brainAddProblem, brainTemplatesModel } from '../lib/model-brain.mjs';
+import { GithubConnect, makeGithubBackup, RepoPicker, useGithub } from './github-connect.mjs';
 import { Dialog } from './overlay.mjs';
+import { toast } from './toast.mjs';
 import { Badge } from './badge.mjs';
 import { Button, CommandHint, Segmented } from './controls.mjs';
 import { Icon, Waymark } from './icons.mjs';
@@ -75,12 +77,14 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
   const [check, setCheck] = useState({ status: 'idle' });
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
+  const toGithub = mode === 'create' && !!form.github;
+  const github = useGithub({ skip: !open || !toGithub });
 
   useEffect(() => {
     if (!open) return;
     const m0 = MODES.some((x) => x.value === startMode) ? startMode : 'clone';
     setMode(m0);
-    setForm({ id: m0 === 'create' ? 'life' : '', path: '', template: 'life', kind: 'own', policy: m0 === 'create' ? 'confirm' : 'auto', git: false, repo: '', url: startUrl || '', ref: '', use: 'edit', format: 'auto', treat: '' });
+    setForm({ id: m0 === 'create' ? 'life' : '', path: '', template: 'life', kind: 'own', policy: m0 === 'create' ? 'confirm' : 'auto', git: false, github: false, repo: '', url: startUrl || '', ref: '', use: 'edit', format: 'auto', treat: '' });
     setCheck({ status: 'idle' }); setApplying(false); setApplyError(null);
   }, [open]);
 
@@ -92,7 +96,7 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
   const pickMode = (value) => {
     setMode(value);
     setForm((f) => ({
-      ...f, policy: value === 'create' && f.template === 'life' ? 'confirm' : 'auto', git: false,
+      ...f, policy: value === 'create' && f.template === 'life' ? 'confirm' : 'auto', git: false, github: false,
       ...(value === 'clone' ? { kind: f.use === 'read' ? 'team' : 'own', id: f.id === 'life' ? '' : f.id } : {}),
     }));
     setCheck({ status: 'idle' });
@@ -104,11 +108,11 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
     ...(mode === 'clone' ? { source: 'git', url: (form.url || '').trim(), ...((form.ref || '').trim() ? { ref: form.ref.trim() } : {}), ...(form.use === 'edit' ? { access: 'write' } : {}) } : { path: (form.path || '').trim() }),
     kind: form.kind || 'own',
     policy: form.policy || 'auto',
-    ...(mode === 'create' ? { template: form.template, ...(form.git ? { git: true } : {}) } : {}),
+    ...(mode === 'create' ? { template: form.template, ...(form.git || form.github ? { git: true } : {}) } : {}),
     ...(mode !== 'create' && form.format && form.format !== 'auto' ? { format: form.format } : {}),
     ...(mode !== 'create' && treat.privacyCeiling ? { privacyCeiling: treat.privacyCeiling } : {}),
     ...(mode !== 'create' && form.format !== 'cairn' && treat.classification ? { classification: treat.classification } : {}),
-    ...(mode !== 'clone' && (form.repo || '').trim() ? { repo: form.repo.trim() } : {}),
+    ...(mode !== 'clone' && !form.github && (form.repo || '').trim() ? { repo: form.repo.trim() } : {}),
   });
 
   const runCheck = async (e) => {
@@ -128,7 +132,10 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
     try {
       const env = await postAction('brain-add', check.asked);
       setApplying(false);
-      onAdded(env.data && env.data.result, env.notes || []);
+      const result = env.data && env.data.result;
+      onAdded(result, env.notes || []);
+      // The brain exists; its repository is a second step, with its own preview and confirmation.
+      if (toGithub && result) makeGithubBackup(result.id).catch((error) => toast({ tone: 'error', title: 'The brain is there, its repository is not made yet', body: `${error.message} You can make it later from the brain’s Backup tab.` }));
     } catch (error) { setApplying(false); setApplyError(error); }
   };
 
@@ -164,6 +171,7 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
         <label class="field-label" for="brain-add-url">Repository</label>
         <input id="brain-add-url" class="input code" type="text" value=${form.url} spellcheck="false" autocomplete="off" maxlength="1024"
           placeholder="you/life-brain  or  https://github.com/your-team/team-brain" onInput=${set('url')} aria-describedby="brain-add-url-help" />
+        <${RepoPicker} onPick=${(r) => { setForm((f) => ({ ...f, url: r.name, ...(r.tags.includes('Read only') || r.tags.includes('Archived') ? { use: 'read', kind: 'team' } : {}) })); setCheck({ status: 'idle' }); document.getElementById('brain-add-url')?.focus(); }} />
         <p id="brain-add-url-help" class="faint small">owner/name on GitHub, or the https address for another host. A private repository works when git on this computer is signed in; Cairn checks access first and keeps no password.</p>
         <${Segmented} label="How you use it" value=${form.use} options=${CLONE_USES} onChange=${(v) => { setForm((f) => ({ ...f, use: v, kind: v === 'read' ? 'team' : 'own' })); setCheck({ status: 'idle' }); }} size="sm" />
         <p class="faint small">${form.use === 'edit'
@@ -174,7 +182,10 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
         placeholder=${examplePath(PLATFORM, mode === 'create' ? 'Documents/life-brain' : 'Documents/team-brain')} onInput=${set('path')} aria-describedby="brain-add-path-help" />
       <p id="brain-add-path-help" class="faint small">${mode === 'create'
         ? 'The full path of an empty folder, or of one to create (its parent must exist). Not inside your main vault.'
-        : 'The full path of a brain already on this computer, for example a git clone: a Cairn brain, an Obsidian vault, or a folder of Markdown pages in another format.'}</p>`}
+        : 'The full path of a brain already on this computer, for example a git clone: a Cairn brain, an Obsidian vault, or a folder of Markdown pages in another format.'}</p>
+      ${mode === 'create' ? html`<label class="pack-org small"><input type="checkbox" checked=${form.github} onChange=${set('github')} />
+        <span><strong>Back it up to a private GitHub repository</strong>: once the brain is made, Cairn shows the repository it would make in your account and waits for your yes.</span></label>
+        ${toGithub ? html`<div class="gh-panel"><${GithubConnect} g=${github} /></div>` : null}` : null}`}
 
       <details class="brain-add-options">
         <summary>Options <span class="faint small">${mode === 'clone' ? 'branch, short name, privacy, when it opens' : 'privacy, whose it is, when it opens'}</span></summary>
@@ -216,9 +227,9 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
             <p class="faint small">${(BRAIN_POLICY[form.policy] || BRAIN_POLICY.auto).hint}</p>
           </div>
         </div>
-        ${mode === 'create' ? html`<label class="pack-org small"><input type="checkbox" checked=${form.git} onChange=${set('git')} />
+        ${mode === 'create' && !form.github ? html`<label class="pack-org small"><input type="checkbox" checked=${form.git} onChange=${set('git')} />
           <span><strong>Keep it in git</strong>: start a git repository in the new folder, so you can push it to a private repository of yours.</span></label>` : null}
-        ${(mode === 'register' && form.format !== 'foreign') || form.git ? html`
+        ${(mode === 'register' && form.format !== 'foreign') || (form.git && !form.github) ? html`
           <label class="field-label" for="brain-add-repo">Private repository address <span class="faint">(optional)</span></label>
           <input id="brain-add-repo" class="input code" type="text" value=${form.repo} spellcheck="false" autocomplete="off" maxlength="1024"
             placeholder="https://github.com/you/life-brain.git" onInput=${set('repo')} aria-describedby="brain-add-repo-help" />

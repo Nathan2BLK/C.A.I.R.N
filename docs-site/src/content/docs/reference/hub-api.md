@@ -37,6 +37,10 @@ editUrl: false
 - [GET /api/settings and PUT /api/settings](#get-apisettings-and-put-apisettings)
 - [GET /api/health](#get-apihealth)
 - [GET /api/github](#get-apigithub)
+- [GET /api/github/repos](#get-apigithubrepos)
+- [GET /api/github/signin](#get-apigithubsignin)
+- [POST /api/github/signin](#post-apigithubsignin)
+- [POST /api/github/signin/cancel](#post-apigithubsignincancel)
 - [GET /api/features](#get-apifeatures)
 - [GET /api/guarantees](#get-apiguarantees)
 - [GET /api/diagnostics](#get-apidiagnostics)
@@ -62,7 +66,7 @@ cairn hub [--port 4777] [--no-open] [--browser] [--home <dir>] [--vault <dir>]
 - Paths without an extension that are not files return `index.html`, so client-side routes work. A missing asset returns 404. Dot segments, backslashes, NUL bytes and links leading outside `hub/ui/` are refused.
 - Opens the default browser unless you pass `--no-open`. Ctrl+C stops the server and any running jobs.
 - The vault is resolved in this order: `--vault`, then `CAIRN_BRAIN`, then `vault` in the Cairn config, then the current directory.
-- The server makes no outbound network call of its own, with exceptions you trigger yourself: once you allow it (`usage-quota-access`), it reads the Copilot quota from `https://api.github.com/copilot_internal/user` on an explicit refresh or at most every 15 minutes (off by default; see [Copilot quota from GitHub](#copilot-quota-from-github-opt-in)); and `pack-add` or `pack-update` with a git source runs `git fetch` on the https address you typed, only when you press **Check the pack** or confirm (see [Packs from a repository](#packs-from-a-repository)); `pack-check` (Setup › Packs › **Check for updates**) runs `git ls-remote` on the address of each pack you added; `brain-remote` with `create: true` and `GET /api/github` start the GitHub CLI you already signed in (`gh api` to `github.com`, see [`GET /api/github`](#get-apigithub)); and `update-check` with `fetch: true` (Setup › Updates › **Check for updates**) runs `git fetch` on the upstream of the Cairn clone. Without `fetch`, `update-check` compares with the upstream as last fetched, and `update-apply` never fetches.
+- The server makes no outbound network call of its own, with exceptions you trigger yourself: once you allow it (`usage-quota-access`), it reads the Copilot quota from `https://api.github.com/copilot_internal/user` on an explicit refresh or at most every 15 minutes (off by default; see [Copilot quota from GitHub](#copilot-quota-from-github-opt-in)); and `pack-add` or `pack-update` with a git source runs `git fetch` on the https address you typed, only when you press **Check the pack** or confirm (see [Packs from a repository](#packs-from-a-repository)); `pack-check` (Setup › Packs › **Check for updates**) runs `git ls-remote` on the address of each pack you added; `brain-remote` with `create: true`, `GET /api/github` and `GET /api/github/repos` start the GitHub CLI of this computer (`gh api` to `github.com`, see [`GET /api/github`](#get-apigithub)), and `POST /api/github/signin` starts its own sign-in; and `update-check` with `fetch: true` (Setup › Updates › **Check for updates**) runs `git fetch` on the upstream of the Cairn clone. Without `fetch`, `update-check` compares with the upstream as last fetched, and `update-apply` never fetches.
 
 ## Packs from a repository
 
@@ -622,7 +626,23 @@ The running hub process: `version` (the code it runs), `installedVersion` (the c
 
 ### `GET /api/github`
 
-Needs `X-Cairn-Token` (it names your GitHub account). Which GitHub account the GitHub CLI on this computer is signed in to, read with `gh api --hostname github.com user` (the CLI found on `PATH`, current folder skipped, no shell, no prompt, 15 s limit; no token is read or returned): `gh` (`installed`, `signedIn`, `login`, `host`, `hint`: what to do next when it is missing or signed out; `unreachable` when GitHub could not be asked) and `links` (`newRepo`: GitHub's new-repository page with Private selected, `install`). Never an error for a missing or signed-out CLI: that is the answer. The guided setup uses it to offer **Make it for me…**.
+Needs `X-Cairn-Token` (it names your GitHub account). Which GitHub account the GitHub CLI on this computer is signed in to, read with `gh api --hostname github.com user` (the CLI found on `PATH`, current folder skipped, no shell, no prompt, 15 s limit; no token is read or returned): `gh` (`installed`, `signedIn`, `login`, `host`, `hint`: what to do next when it is missing or signed out; `unreachable` when GitHub could not be asked) and `links` (`newRepo`: GitHub's new-repository page with Private selected, `install`). Never an error for a missing or signed-out CLI: that is the answer. The guided setup, **Brain › Add** and a brain's Backup tab use it to offer **Make it for me…**.
+
+### `GET /api/github/repos`
+
+Needs `X-Cairn-Token`. The repositories that account can use, last changed first, for **Choose from my GitHub** when adding a brain: one read of `user/repos` through the GitHub CLI, made only when the person opens the list. `repos[]`: `name` (`owner/name`), `private`, `pushedAt`, `canPush`, `archived`; `more` is `true` when GitHub holds older ones than these 100. Not cached, logged or written. 409 `gh_missing` or `gh_signed_out`, 502 `gh_network`, `gh_timeout` or `gh_failed`.
+
+### `GET /api/github/signin`
+
+Needs `X-Cairn-Token`. The GitHub sign-in started from Cairn: `signin` is `null` or `{ state, url, code, message }`, `state` being `waiting`, `done`, `failed` or `cancelled`. While it waits, `code` is the one-time code the GitHub CLI printed and `url` GitHub's own page to type it on (always `https://github.com/login/device`). Both are kept in memory only and dropped when it ends.
+
+### `POST /api/github/signin`
+
+Starts it: Cairn runs `gh auth login --hostname github.com --git-protocol https --web` (fixed arguments, no shell). The GitHub CLI keeps the sign-in; Cairn never receives the token. The body is `{}`: any argument is refused (400). A second call joins the sign-in under way; it stops after 10 minutes or when the hub stops. 409 `gh_missing`, or `gh_env_token` when `GH_TOKEN` or `GITHUB_TOKEN` is set on the computer, since the GitHub CLI then uses that variable.
+
+### `POST /api/github/signin/cancel`
+
+Stops a sign-in under way. The body is `{}`.
 
 ### `GET /api/features`
 
