@@ -20,6 +20,5 @@
 .cp-guarantees-tests code, .cp-guarantees-facts code, .cp-guarantees-foot code { font-family: var(--font-code); font-size: var(--p-text-xs); }
 .cp-guarantees-foot { margin: 0; color: var(--text-3); font-size: var(--p-text-sm); }
 .cp-guarantees-tile { display: flex; flex-direction: column; gap: var(--p-space-2); margin: 0; }
-.cp-guarantees-tile-line, .cp-guarantees-tile-detail { margin: 0; }
-.cp-guarantees-tile-detail { color: var(--text-2); font-size: var(--p-text-sm); }
+.cp-guarantees-tile-detail { margin: 0; color: var(--text-2); font-size: var(--p-text-sm); }
 @media (max-width: 1000px) { .cp-guarantees-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .cp-guarantees-facts dd { margin-bottom: var(--p-space-2); } }
