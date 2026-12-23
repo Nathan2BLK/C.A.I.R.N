@@ -6,7 +6,7 @@ import { blockHash, replaceMarkedBlock } from './blocks.mjs';
 import { checkDrift } from './drift.mjs';
 import { userHome, vscodeUserDirectory } from './paths.mjs';
 import { cairnHome, readJson, sha256 } from './state.mjs';
-import { installPackNames, packFindings, selectedMcpServers, selectedPackAgents, withPacksHome } from '../packs.mjs';
+import { installPackNames, packFindings, selectedMcpServers, selectedPackAgents, withPackReads, withPacksHome } from '../packs.mjs';
 import { passthroughReport, readPassthrough } from '../config/passthrough.mjs';
 import { planPackLock } from './lock.mjs';
 import { MCP_HARNESSES } from '../mcp/declarations.mjs';
@@ -162,7 +162,7 @@ function nextBytes(original, entry, recorded) {
 // adapter reads itself from ~/.cairn/config.json (core/config/models.mjs).
 // The plan is computed with `home` as the Cairn home external packs are read from, for every adapter.
 export async function planInstall(options = {}) {
-  return withPacksHome(cairnHome(options.home), () => planInstallIn(options));
+  return withPacksHome(cairnHome(options.home), () => withPackReads(() => planInstallIn(options)));
 }
 
 async function planInstallIn({ home, adapters, force = false, packs: selection, models } = {}) {

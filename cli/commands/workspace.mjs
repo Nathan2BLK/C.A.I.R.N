@@ -153,7 +153,7 @@ export async function runWorkspace(args = [], {
     if (!rows.length) { write('No separate copy on this computer.\n'); return 0; }
     for (const row of rows) {
       const holds = !row.exists ? 'folder missing' : !row.known ? 'could not be read' : row.unrecovered ? `${row.unrecovered} changed ${row.unrecovered === 1 ? 'file' : 'files'} not brought back` : row.changed ? 'work brought back' : 'no change';
-      const only = row.ignored ? `, ${row.ignored} ignored ${row.ignored === 1 ? 'file or folder' : 'files or folders'} only on the copy` : '';
+      const only = row.ignored ? `, ${row.ignored} ${row.ignored === 1 ? 'file or folder' : 'files or folders'} only on the copy, left out by bringing back` : '';
       write(`${row.id}  ${holds}${only}\n  copy of ${row.source}\n  at ${row.path}\n`);
     }
     return 0;

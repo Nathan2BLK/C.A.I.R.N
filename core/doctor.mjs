@@ -18,7 +18,7 @@ import { manifestVersionWarning } from './install/install.mjs';
 import { userHome, vscodeConfigDirectory } from './install/paths.mjs';
 import { cairnHome, envCairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
-import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPacksHome } from './packs.mjs';
+import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPackReads, withPacksHome } from './packs.mjs';
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
 import { policyReport } from './policy/org.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
@@ -294,7 +294,7 @@ function engineReport({ root, names, all, platform, detect }) {
  * @returns {Promise<{adapters: Array<{id: string, changed: string[], removed: string[]}>, total: number}>}
  */
 export async function previewWithoutUserLayer(options) {
-  return withPacksHome(cairnHome(options.home), () => previewWithoutUserLayerIn(options));
+  return withPacksHome(cairnHome(options.home), () => withPackReads(() => previewWithoutUserLayerIn(options)));
 }
 
 async function previewWithoutUserLayerIn({ home, adapters }) {
@@ -378,7 +378,7 @@ export function doctorKeepingEngines({ engines = {}, detectEngine = findEngine, 
 }
 
 export function doctorReport(options = {}) {
-  return withPacksHome(cairnHome(options.home), () => doctorReportIn(options));
+  return withPacksHome(cairnHome(options.home), () => withPackReads(() => doctorReportIn(options)));
 }
 
 function doctorReportIn({ timings = null, home, vault: explicitVault, env = process.env, disableUserLayer = false, allEngines = false, detectEngine, detectTools: detectToolsSeam, platform = process.platform } = {}) {

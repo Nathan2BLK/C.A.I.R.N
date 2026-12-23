@@ -92,9 +92,12 @@ export function fileCache() {
  * returns { value: null, pending: true }.
  */
 export class Snapshot {
-  constructor(compute, { ttl = 60000, background = false } = {}) {
+  // `waitStale`: past its ttl, a value is read again before it is served, waiting at most this many ms (then the old
+  // one is served). Without it the old value is served at once, however old, and only the next get() sees the new one.
+  constructor(compute, { ttl = 60000, background = false, waitStale = 0 } = {}) {
     this.compute = compute;
     this.ttl = ttl;
+    this.waitStale = waitStale;
     this.background = background;
     this.value = null;
     this.error = null;
@@ -139,7 +142,14 @@ export class Snapshot {
       if (this.background) this.schedule();
       // Invalidated again while computing: compute again, a few times at most, so the answer is the new state.
       else for (let tries = 0; this.at === null && tries < 3; tries += 1) await this.refresh();
-    } else if (Date.now() - this.at.getTime() > this.ttl) this.schedule();
+    } else if (Date.now() - this.at.getTime() > this.ttl) {
+      if (!this.waitStale) this.schedule();
+      else {
+        let timer;
+        await Promise.race([this.refresh(), new Promise((done) => { timer = setTimeout(done, this.waitStale); })]);
+        clearTimeout(timer);
+      }
+    }
     return { value: this.value, error: this.error, at: this.at?.toISOString() ?? null, pending: this.at === null };
   }
 }
