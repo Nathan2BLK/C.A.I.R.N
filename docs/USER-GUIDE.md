@@ -910,9 +910,10 @@ A need is `Name [program|service|app|account]: why (https address)`; write `Name
 
 ## Workspace
 
-The **Workspace** starts and follows sessions of Claude Code, GitHub Copilot CLI, Kiro CLI and Codex (through its ACP adapter), using each tool's own command line, sign-in and models. Write in the box and press Enter; a folder is optional. Approvals are **Ask me**, **Accept edits** or **Plan only**: nothing is approved without your click or your choice.
+The **Workspace** starts and follows sessions of Claude Code, GitHub Copilot CLI, Kiro CLI and Codex (through its ACP adapter), using each tool's own command line, sign-in and models. Write in the box and press Enter; a folder is optional. Approvals start on **Controlled** (every request is yours to answer); **Accept edits**, **Assisted**, **Full trust** (one hour at most) and **Plan only** are yours to choose, and each request shows its risk ([how much agents do alone](howto/workspace.md#how-much-the-agents-do-alone)).
 
 - **Its own window.** In the app, **Open the Workspace** opens a window with only the Workspace (**Control board** goes back, **Use it here instead** keeps it in the board). In a browser, **Own window** opens it in a tab. Closing the window does not stop sessions. `Ctrl N` (in that window) starts a chat; `Alt ↑` / `Alt ↓` move between sessions.
+- **Where it works.** With a project folder, choose your folder or a [separate copy](howto/workspace.md#where-the-session-works) (git), then **Bring back to my folder**. A copy is not a locked room.
 - **Change tool** mid-conversation with the **Tool** chip: you see what the new tool will receive (messages, changed files, plan, secrets masked) before you send.
 - **Cairn team or not.** Each session says whether the Cairn coordinator leads it.
 - **Sign in.** A signed-out tool shows **Sign in**, then **Send my message again**. Cairn runs the tool's own login and never reads its credentials. In a terminal: `cairn workspace signin [tool]`.

@@ -47,6 +47,10 @@ Yes. On the **Packs** screen, turn packs on or off and switch single agents off.
 
 Yes, on the **Create** screen, with `/create` in a chat with the coordinator, or with `cairn new`. See [Create your own](/docs/reference/user-guide/#create-your-own-agents-skills-modes-rules-and-brain-templates).
 
+### Can several people write in the same brain?
+
+Yes, through a git repository you all have. Set the brain to *Shared with a team* and choose, on each computer, whether it is sent every hour. When two people rewrote the same passage, both versions are kept for you to settle. See [shared mode](/docs/reference/user-guide/#cairn-brain-sync-save-a-brain-to-its-remote).
+
 ### Can Cairn run things on its own?
 
 Only what you turn on, on the **Scheduled** screen, and only while Cairn runs. See [how to schedule tasks](/docs/use/tools/schedule/).

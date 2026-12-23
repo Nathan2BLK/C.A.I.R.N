@@ -44,7 +44,14 @@ test('machine: each system gives the same rows, and a tree adds what a tool star
   const rows = await processes({ platform: 'linux', proc: { list: () => ['7', '8', '9', 'self'], read: (p) => { if (!files[p]) throw new Error('gone'); return files[p]; } } });
   assert.deepEqual(rows, [{ pid: 7, parent: 1, bytes: 10240 }, { pid: 8, parent: 2, bytes: 0 }]);
   const failing = (_file, _args, _options, done) => done(new Error('blocked'));
-  assert.deepEqual(await processes({ platform: 'win32', exec: failing }), [], 'a system that does not say gives nothing, not an error');
+  assert.deepEqual(await processes({ platform: 'win32', exec: failing, find: () => 'C:\\ps.exe' }), [], 'a system that does not say gives nothing, not an error');
+  // The system's own tool is started by its full path; without one, nothing is started.
+  const started = [];
+  const exec = (file, _args, _options, done) => { started.push(file); done(null, '1 0 10\n'); };
+  assert.equal((await processes({ platform: 'darwin', exec, find: (name) => `/bin/${name}` })).length, 1);
+  await processes({ platform: 'win32', exec, find: (name) => `C:\\Windows\\${name}.exe` });
+  assert.deepEqual(await processes({ platform: 'win32', exec, find: () => null }), []);
+  assert.deepEqual(started, ['/bin/ps', 'C:\\Windows\\powershell.exe']);
 
   const tree = [{ pid: 10, parent: 1, bytes: 5 }, { pid: 11, parent: 10, bytes: 7 }, { pid: 12, parent: 11, bytes: 1 }, { pid: 30, parent: 1, bytes: 90 }];
   assert.deepEqual([...weigh(tree, [10, 99])], [[10, { bytes: 13, programs: 3 }]]);

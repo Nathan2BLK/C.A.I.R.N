@@ -65,6 +65,7 @@ const NOT_RUN = {
   'eval compare': 'needs two result files; same writer as eval replay',
   'eval baseline': 'needs recorded sessions',
   'eval profile': 'prints cairn.eval-profile/1, checked in test/eval-profile.test.mjs',
+  'eval check': 'prints cairn.eval-check/1, checked in test/eval-check.test.mjs',
   'eval run': 'spends model credits; its --json plan and result carry schema ids, checked in test/eval-run.test.mjs',
   'pack card': 'its --json carries cairn.pack-card/1, checked in test/pack-card.test.mjs',
   'recipe show': 'an early feature; its --json is checked in test/recipes.test.mjs',

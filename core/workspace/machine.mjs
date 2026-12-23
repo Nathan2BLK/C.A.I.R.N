@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { freemem, totalmem } from 'node:os';
 import { childEnv } from '../security/child-env.mjs';
+import { resolveExecutable } from '../security/executable.mjs';
 
 const KB = 1024;
 
@@ -38,14 +39,15 @@ function linuxProcesses({ list = () => readdirSync('/proc'), read = (path) => re
 }
 
 const ask = (file, args, exec) => new Promise((resolve) => {
+  if (!file) { resolve(''); return; }
   exec(file, args, { timeout: 8000, windowsHide: true, encoding: 'utf8', maxBuffer: 8 * KB * KB, env: childEnv() }, (error, stdout) => resolve(error ? '' : stdout));
 });
 
 /** Every process of this computer: `[{ pid, parent, bytes }]`, or an empty list when the system does not say. */
-export async function processes({ platform = process.platform, exec = execFile, proc } = {}) {
+export async function processes({ platform = process.platform, exec = execFile, proc, find = (name) => resolveExecutable(name, { platform }) } = {}) {
   if (platform === 'linux') { try { return linuxProcesses(proc); } catch { return []; } }
-  if (platform === 'win32') return parseWindows(await ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_QUERY], exec));
-  return parsePs(await ask('ps', ['-axo', 'pid=,ppid=,rss='], exec));
+  if (platform === 'win32') return parseWindows(await ask(find('powershell'), ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_QUERY], exec));
+  return parsePs(await ask(find('ps'), ['-axo', 'pid=,ppid=,rss='], exec));
 }
 
 /** Memory and number of programs under each root process, itself included: `Map(pid -> { bytes, programs })`. */
