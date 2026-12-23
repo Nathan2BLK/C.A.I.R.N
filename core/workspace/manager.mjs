@@ -544,7 +544,7 @@ export class WorkspaceManager {
       const meta = COPY_ID.test(String(copy)) ? getCopy(this.copiesDir, copy) : null;
       if (!meta || !existsSync(meta.path)) throw new WorkspaceError(409, 'copy_gone', 'That separate copy is no longer on this computer.');
       if ((realPathOf(meta.source) ?? meta.source) !== (realPathOf(source) ?? source)) throw new WorkspaceError(409, 'copy_mismatch', 'That copy was made from another folder.');
-      return { place: 'copy', copy: { id: meta.id, cwd: meta.cwd, existing: true }, notes: [`Works on the separate copy already made for this work (${meta.branch}).`] };
+      return { place: 'copy', copy: { id: meta.id, cwd: meta.cwd, existing: true }, notes: [`Works on the separate copy already made for this work.`] };
     }
     const inspected = inspectSource(source);
     if (!inspected.ok) throw new WorkspaceError(409, inspected.code, inspected.why);

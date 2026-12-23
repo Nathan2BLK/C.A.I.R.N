@@ -196,7 +196,7 @@ the usage ledger and quality checks once their transcripts are collected.
 | Place | State | What it really does |
 |---|---|---|
 | In my folder | Available | The tool's working folder is the person's folder. |
-| On a separate copy | Available, needs git and one commit | `git worktree add -b cairn/<session id>` into `<Cairn home>/workspace/copies/<session id>`, described by `<id>.json` beside it. The tool's working folder is the copy (the same subfolder when the person picked one inside a repository). |
+| On a separate copy | Available, needs git and one commit | `git worktree add --detach` into `<Cairn home>/workspace/copies/<session id>`, described by `<id>.json` beside it. The tool's working folder is the copy (the same subfolder when the person picked one inside a repository). No branch is made in the person's repository, so `git push --all` publishes nothing of Cairn's; only `git push --mirror` would send the `refs/cairn/` below. |
 | In a closed room | Listed, never available | Nothing. The server refuses it (409 `place_unavailable`) whatever a screen sends. |
 
 **A copy is not a protection.** It keeps the person's files as they are and lets sessions work side by side. The tool

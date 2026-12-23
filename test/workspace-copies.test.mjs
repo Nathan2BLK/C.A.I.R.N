@@ -114,6 +114,30 @@ test('workspace copy: the preview says what a copy is and is not, and counts wha
   assert.equal(box.m.plan({ tool: 'kiro', cwd: box.project }).place, 'folder');
 });
 
+test('workspace copy: nothing of Cairn leaves with a push of every branch, and a copy made with a branch still goes whole', async (t) => {
+  const box = sandbox(t);
+  const session = await startOnCopy(box);
+  const copyDir = join(box.copies, session.id);
+  writeFileSync(join(copyDir, 'notes.md'), 'agent\n');
+  sh(copyDir, 'commit', '-q', '-am', 'agent commit');
+  box.m.bringBack(session.id);
+  const remote = join(box.project, '..', 'remote.git');
+  sh(box.project, 'init', '-q', '--bare', remote);
+  sh(box.project, 'push', '-q', '--all', remote);
+  assert.doesNotMatch(sh(remote, 'for-each-ref'), /cairn/);
+  // A git clean-up keeps what the agent committed on the copy.
+  sh(box.project, 'gc', '-q', '--prune=now');
+  assert.match(sh(copyDir, 'log', '-1', '--format=%s'), /agent commit/);
+
+  // Before 1.2.0 a copy had a branch: its description names it, and removing the copy removes it.
+  sh(copyDir, 'switch', '-q', '-c', `cairn/${session.id}`);
+  const file = join(box.copies, `${session.id}.json`);
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), branch: `cairn/${session.id}` }));
+  await stopped(box, session.id);
+  box.m.forget(session.id);
+  assert.equal(sh(box.project, 'branch', '--list', 'cairn/*').trim(), '');
+});
+
 test('workspace copy: the session works on a worktree, the folder is untouched, and the work comes back whole', async (t) => {
   const box = sandbox(t);
   const session = await startOnCopy(box);
@@ -123,7 +147,7 @@ test('workspace copy: the session works on a worktree, the folder is untouched, 
   assert.equal(real(got.summary.source), real(box.project));
   assert.equal(real(got.state.cwd), real(copyDir), 'the tool runs in the copy');
   assert.ok(existsSync(join(copyDir, 'notes.md')));
-  assert.match(sh(box.project, 'branch', '--list', 'cairn/*'), new RegExp(`cairn/${session.id}`));
+  assert.equal(sh(box.project, 'for-each-ref', '--format=%(refname)', 'refs/').trim().split('\n').length, 1, 'no branch or reference is added to the person\'s repository');
   assert.equal(folderLabel(got.summary), 'project', 'the session is named after the person\'s folder, not the copy');
   assert.equal(groupSessionsBy([got.summary], 'folder')[0].label, 'project');
 
@@ -160,13 +184,12 @@ test('workspace copy: the session works on a worktree, the folder is untouched, 
   assert.equal(box.m.bringBack(session.id).brought, 1);
   assert.equal(readFileSync(join(box.project, 'docs', 'guide.md'), 'utf8'), 'guide\nmore\n');
 
-  // Nothing left to lose: the session and its copy go together, branch included.
+  // Nothing left to lose: the session and its copy go together.
   await stopped(box, session.id);
   rmSync(join(copyDir, '.env')); // an ignored file made on the copy would hold the copy back (tested below)
   assert.deepEqual(box.m.forget(session.id), { id: session.id, forgotten: true });
   assert.equal(existsSync(copyDir), false);
   assert.equal(getCopy(box.copies, session.id), null);
-  assert.equal(sh(box.project, 'branch', '--list', 'cairn/*').trim(), '');
   assert.equal(sh(box.project, 'for-each-ref', 'refs/cairn/').trim(), '');
   assert.equal(readFileSync(join(box.project, 'docs', 'guide.md'), 'utf8'), 'guide\nmore\n', 'the work brought back stays');
 });

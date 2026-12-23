@@ -205,7 +205,8 @@ When a chat has a project folder, the **Works** chip next to it asks where the a
 A copy is **not** a protection: the agent can still reach other folders and the internet, within the approvals you
 chose. It needs a folder that uses git with at least one commit; it starts from your last commit, so changes you
 have not committed and files git ignores (installed dependencies, `.env`) are not in it. Copies live in
-`~/.cairn/workspace/copies/`, each on a branch named `cairn/<session id>` of your repository.
+`~/.cairn/workspace/copies/`. Cairn adds no branch to your repository, so pushing all your
+branches never sends anything of Cairn's. To keep the work as a branch, ask the agent for one, or run `git switch -c` in the copy.
 
 Before bringing back, Cairn points out the files that can run commands or change how your tools behave once in
 your folder (tool settings such as `.claude/` or `.vscode/`, CI workflows, hooks, `.env` files, `package.json`)

@@ -1,6 +1,6 @@
 // Where a session works: in the person's folder, or on a separate copy of it.
 //
-// A separate copy is a git worktree of the folder's repository, on a branch of its own, kept in Cairn's state
+// A separate copy is a git worktree of the folder's repository, on no branch, kept in Cairn's state
 // (~/.cairn/workspace/copies/<id>, described by <id>.json beside it). The agent edits the copy; the person's
 // folder stays as it is until they bring the work back, which applies the copy's changes to their folder as
 // ordinary uncommitted changes (all of them, or nothing when they no longer fit).
@@ -89,8 +89,8 @@ export function copyNotes(source) {
 }
 
 /**
- * Make the copy for session `id`: a worktree of the folder's repository at its current commit, on the new
- * branch cairn/<id>. `base` (a commit of that repository) starts it there instead: the copies of a comparison
+ * Make the copy for session `id`: a worktree of the folder's repository at its current commit, on no branch
+ * (git's detached HEAD), so that `git push --all` never publishes a trace of Cairn. `base` (a commit of that repository) starts it there instead: the copies of a comparison
  * all start from the same one, even when a commit lands in between. Returns the description kept beside it.
  */
 export function createCopy({ copiesDir, id, folder, base = null, now = () => new Date() }) {
@@ -102,9 +102,8 @@ export function createCopy({ copiesDir, id, folder, base = null, now = () => new
   mkdirSync(copiesDir, { recursive: true });
   const path = join(realPathOf(copiesDir) ?? copiesDir, id);
   if (existsSync(path) || existsSync(metaPath(copiesDir, id))) throw new CopyError(409, 'copy_exists', `A copy named ${id} exists already.`);
-  const branch = `cairn/${id}`;
   try {
-    git(source.root, ['worktree', 'add', '--quiet', '-b', branch, '--', path, from], { timeout: 300_000 });
+    git(source.root, ['worktree', 'add', '--quiet', '--detach', '--', path, from], { timeout: 300_000 });
   } catch (error) {
     throw new CopyError(409, 'copy_failed', `Cairn could not make the separate copy: ${firstLine(error) || 'git refused'}. Nothing was changed in your folder.`);
   }
@@ -112,7 +111,7 @@ export function createCopy({ copiesDir, id, folder, base = null, now = () => new
   const meta = {
     schema: 'cairn.workspace.copy/1', id, path: real, cwd: source.prefix ? join(real, source.prefix) : real,
     source: realPathOf(folder) ?? folder, root: source.root, prefix: source.prefix, base: from, fromBranch: source.branch,
-    branch, createdAt: now().toISOString(), sessions: [id], brought: null,
+    createdAt: now().toISOString(), sessions: [id], brought: null,
   };
   writeMeta(copiesDir, meta);
   return meta;
@@ -191,7 +190,7 @@ function ignoredOnCopy(meta) {
  * every caller must treat as "there may be work here".
  */
 export function copyStatus(meta) {
-  const base = { id: meta.id, path: meta.path, source: meta.source, branch: meta.branch, createdAt: meta.createdAt, sessions: meta.sessions ?? [], broughtAt: meta.brought?.at ?? null };
+  const base = { id: meta.id, path: meta.path, source: meta.source, branch: meta.branch ?? null, createdAt: meta.createdAt, sessions: meta.sessions ?? [], broughtAt: meta.brought?.at ?? null };
   if (!existsSync(meta.path)) return { ...base, exists: false, known: true, files: [], more: 0, changed: 0, unrecovered: 0, care: 0, ignored: 0, ignoredFiles: [] };
   try {
     const now = snapshotTree(meta);
@@ -213,7 +212,7 @@ export function copyStatus(meta) {
 export const safeToRemove = (status) => !status.exists || (status.known && status.unrecovered === 0 && !status.ignored);
 
 /**
- * Remove a copy: its folder, its branch and its description. Refused with `copy_has_work` while it holds work
+ * Remove a copy: its folder, its description (and its branch, for a copy made before 1.2.0). Refused with `copy_has_work` while it holds work
  * that was not brought back (or when Cairn cannot tell), unless `discard` is true: only a person's explicit
  * choice may pass that.
  */
@@ -240,7 +239,7 @@ export function removeCopy({ copiesDir, id, discard = false }) {
     if (existsSync(meta.path)) throw new CopyError(500, 'copy_remove_failed', `Cairn could not delete the copy's folder, which is still at ${meta.path}. Close any program that uses it and try again, or delete that folder yourself.`);
   }
   try { git(meta.root, ['worktree', 'prune']); } catch { /* repository gone */ }
-  try { git(meta.root, ['branch', '-D', '--', meta.branch]); } catch { /* gone already */ }
+  if (meta.branch) try { git(meta.root, ['branch', '-D', '--', meta.branch]); } catch { /* gone already */ }
   try { git(meta.root, ['update-ref', '-d', refOf(meta)]); } catch { /* none */ }
   rmSync(metaPath(copiesDir, meta.id), { force: true });
   return { id, removed: true, discarded: !safeToRemove(status) };
