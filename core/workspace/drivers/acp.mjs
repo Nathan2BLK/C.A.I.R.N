@@ -12,6 +12,7 @@ import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
 import { createCallNotes, onlyOpensPages } from '../pages.mjs';
+import { kiroContextPercent } from '../../../hub/ui/lib/context-model.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -243,7 +244,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     }
     const output = textOf(update.content) || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
     emit({ type: 'tool.update', id, status: STATUS[update.status] ?? undefined, title: update.title ?? undefined,
-      output: output ? output.slice(0, OUTPUT_CAP) : undefined, locations: pathsOf(update.locations) });
+      output: output ? output.slice(0, OUTPUT_CAP) : undefined, outputChars: output.length > OUTPUT_CAP ? output.length : undefined, locations: pathsOf(update.locations) });
     if (openAgents.has(id) && (update.status === 'completed' || update.status === 'failed')) {
       openAgents.delete(id);
       emit({ type: 'agent.ended', id, ok: update.status === 'completed' });
@@ -266,9 +267,12 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'current_mode_update':
         emit({ type: 'notice', level: 'info', text: `Mode: ${update.currentModeId}` });
         break;
-      case 'session_info_update':
+      case 'session_info_update': {
+        const percent = kiroContextPercent({ update });
+        if (percent !== null) emit({ type: 'usage', contextPercent: percent });
         if (typeof update.title === 'string' && update.title.trim()) emit({ type: 'session.info', toolTitle: update.title.trim().slice(0, 200) });
         break;
+      }
       case 'config_option_update':
         if (Array.isArray(update.configOptions)) setOptions(mapConfigOptions(update.configOptions));
         break;
@@ -338,6 +342,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     if (msg.method && msg.id !== undefined && msg.id !== null) return onRequest(msg);
     if (msg.method) {
       if (msg.method === 'session/update') onUpdate(msg.params?.update);
+      else {
+        const percent = loading ? null : kiroContextPercent(msg);
+        if (percent !== null) emit({ type: 'usage', contextPercent: percent });
+      }
       return;
     }
     const pending = waiting.get(msg.id);

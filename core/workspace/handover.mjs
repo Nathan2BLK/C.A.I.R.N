@@ -13,12 +13,13 @@ const quoted = (text) => String(text ?? '').replace(new RegExp(`</?${TAG}`, 'gi'
 
 /**
  * @param {object} state a session's folded state (hub/ui/lib/workspace-events.mjs)
- * @param {{ from: string, before?: { state: object, from: string }[], max?: number }} options `from`: the name of
- *   the tool the conversation was in; `before`: its earlier parts in other tools, oldest first
+ * @param {{ from: string, before?: { state: object, from: string }[], max?: number, fresh?: boolean }} options `from`: the name of
+ *   the tool the conversation was in; `before`: its earlier parts in other tools, oldest first;
+ *   `fresh`: the same tool goes on, with an empty context
  * @returns {{ text: string, messages: number, left: number, cut: number, files: number, plan: number }|null} the text, and
  *   what it holds (`left`: messages left out for length, `cut`: long ones shortened); null when nothing was said yet
  */
-export function handover(state, { from, before = [], max = MAX_BRIEF } = {}) {
+export function handover(state, { from, before = [], max = MAX_BRIEF, fresh = false } = {}) {
   const parts = [...before, { state, from }];
   const lines = parts.flatMap((part) => (part.state?.items ?? [])
     .filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && String(item.text ?? '').trim())
@@ -34,7 +35,8 @@ export function handover(state, { from, before = [], max = MAX_BRIEF } = {}) {
   }
   const left = lines.length - 1 - kept.length;
   const brief = [
-    `You are taking over a conversation the person had with ${from}. You work in the same folder; what ${from} changed there is already on disk.`,
+    fresh ? `This goes on from a conversation the person had with you (${from}). It was restarted to keep it short, so you do not remember it: this is what was said. You work in the same folder; what was changed there is already on disk.`
+      : `You are taking over a conversation the person had with ${from}. You work in the same folder; what ${from} changed there is already on disk.`,
     `<${TAG}>\n${[lines[0], ...(left ? [`[${left} earlier message${left === 1 ? '' : 's'} left out]`] : []), ...kept].join('\n\n')}\n</${TAG}>`,
   ];
   const files = [...new Set(parts.flatMap((part) => part.state.files ?? []))].slice(0, 40).map((path) => (state.cwd ? relative(state.cwd, path) || path : path));

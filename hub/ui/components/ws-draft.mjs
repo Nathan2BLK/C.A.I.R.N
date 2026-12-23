@@ -217,14 +217,16 @@ export function DraftChips({ draft, prefs, up = false }) {
 
 const LOCKED_START = 'Set when the session started. Start a new chat to change it.';
 
+const nextWords = (next) => (next ? `${next.fresh ? 'Fresh start in ' : ''}${next.label}, from your next message` : null);
+
 /** Change tool from the conversation: the choice waits for the next message, so nothing starts by a click. */
 function ToolChip({ state, tool, tools, next, onNext }) {
   const name = tool?.name || toolName(state.tool);
   const targets = switchTargets(state, tools);
-  if (!targets.length) return html`<${Chip} label="Tool" icon="terminal" quiet value=${name} locked="No other AI tool was found on this computer." />`;
+  if (!targets.length) return html`<${Chip} label="Tool" icon="terminal" quiet attention=${Boolean(next)} value=${nextWords(next) || name} locked="No other AI tool was found on this computer." />`;
   if (state.status === 'working' || state.status === 'needs-you') return html`<${Chip} label="Tool" icon="terminal" quiet value=${name} locked=${`Wait for ${name} to finish, or stop it, to change tool.`} />`;
-  return html`<${Chip} label="Tool" name="tool" icon="terminal" quiet attention=${Boolean(next)} value=${next ? `${next.label}, from your next message` : name} hint="Continue this conversation in another tool" wide up>
-    ${(close) => html`<${Choices} value=${next ? `${next.id}` : ''} onPick=${(id) => { onNext(targets.find((t) => t.id === id) || null); close(); }}
+  return html`<${Chip} label="Tool" name="tool" icon="terminal" quiet attention=${Boolean(next)} value=${nextWords(next) || name} hint="Continue this conversation in another tool" wide up>
+    ${(close) => html`<${Choices} value=${next && !next.fresh ? `${next.id}` : ''} onPick=${(id) => { onNext(targets.find((t) => t.id === id) || null); close(); }}
         options=${[{ value: '', label: name, hint: 'Where this conversation is now' },
           ...targets.map((t) => ({ value: t.id, label: t.label, hint: t.same ? 'A new session of the same tool, led by the Cairn coordinator' : t.team ? 'With the Cairn team' : 'With its own agent' }))]} />
       <p class="ws-chip-note">Nothing starts yet: you see what the new tool will be told before you send it. It goes to that tool's provider.</p>`}

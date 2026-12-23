@@ -98,6 +98,9 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     }
     if (text.includes('options?')) { update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `model=${config.model} effort=${config.effort} cwd=${process.cwd()}` } }); return out({ id, result: { stopReason: 'end_turn' } }); }
     if (text.includes('title')) update(s, { sessionUpdate: 'session_info_update', title: '  Fix the login bug  ', updatedAt: new Date().toISOString() });
+    // Kiro CLI says only how full its context is: version 2 as a notice of its own, version 3 inside session/update.
+    if (text.includes('kiro v2')) { out({ method: '_kiro.dev/metadata', params: { sessionId: s, credits: 0.4, contextUsagePercentage: 41.5 } }); return out({ id, result: { stopReason: 'end_turn' } }); }
+    if (text.includes('kiro v3')) { update(s, { sessionUpdate: 'session_info_update', _meta: { kiro: { kind: 'context_usage', usagePercentage: 63 } } }); return out({ id, result: { stopReason: 'end_turn' } }); }
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello' } });
     update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ' from ACP' } });
     update(s, { sessionUpdate: 'usage_update', used: 1200, size: 200000, cost: { amount: 0.02, currency: 'USD' } });

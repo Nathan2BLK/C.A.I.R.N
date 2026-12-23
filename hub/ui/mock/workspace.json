@@ -388,8 +388,8 @@
      "outputTokens": null,
      "cacheReadTokens": null,
      "cacheWriteTokens": null,
-     "contextUsed": null,
-     "contextSize": null
+     "contextUsed": 71400,
+     "contextSize": 200000
     },
     "live": true,
     "pending": 1,
@@ -439,7 +439,49 @@
      "in_progress",
      "pending"
     ],
-    "doing": null
+    "doing": null,
+    "context": {
+     "used": 71400,
+     "size": 200000,
+     "limit": 167000,
+     "percent": null,
+     "exact": true,
+     "model": "claude-sonnet-5-6",
+     "turns": [],
+     "calledAt": "@now(-5m)",
+     "cacheTtl": 3600,
+     "summaries": 0,
+     "since": 0,
+     "base": null,
+     "spent": null,
+     "parts": [
+      {
+       "id": "tool",
+       "tokens": 15700
+      },
+      {
+       "id": "memory",
+       "tokens": 1400
+      },
+      {
+       "id": "agents",
+       "tokens": 2600
+      },
+      {
+       "id": "skills",
+       "tokens": 7900
+      },
+      {
+       "id": "mcp",
+       "tokens": 600
+      },
+      {
+       "id": "messages",
+       "tokens": 43200
+      }
+     ],
+     "partsFrom": "tool"
+    }
    },
    {
     "id": "ws-mock-kiro",
@@ -467,8 +509,8 @@
      "outputTokens": null,
      "cacheReadTokens": null,
      "cacheWriteTokens": null,
-     "contextUsed": 38200,
-     "contextSize": 200000
+     "contextUsed": null,
+     "contextSize": null
     },
     "live": true,
     "pending": 0,
@@ -486,7 +528,24 @@
      "in_progress",
      "pending"
     ],
-    "doing": "Running npm test -- mileage"
+    "doing": "Running npm test -- mileage",
+    "context": {
+     "used": null,
+     "size": null,
+     "limit": null,
+     "percent": 19,
+     "exact": false,
+     "model": null,
+     "turns": [],
+     "calledAt": null,
+     "cacheTtl": null,
+     "summaries": 0,
+     "since": 0,
+     "base": null,
+     "spent": null,
+     "parts": [],
+     "partsFrom": null
+    }
    },
    {
     "id": "ws-mock-chat",
@@ -511,7 +570,7 @@
      "outputTokens": 310,
      "cacheReadTokens": 0,
      "cacheWriteTokens": 4100,
-     "contextUsed": 9600,
+     "contextUsed": 29900,
      "contextSize": 200000
     },
     "live": true,
@@ -523,7 +582,57 @@
     "canContinue": true,
     "scratch": true,
     "toolTitle": "Git worktrees in plain words",
-    "project": null
+    "project": null,
+    "context": {
+     "used": 29900,
+     "size": 200000,
+     "limit": 167000,
+     "percent": null,
+     "exact": true,
+     "model": "claude-sonnet-5-6",
+     "turns": [
+      {
+       "turn": 1,
+       "used": 29900,
+       "percent": null,
+       "costUsd": 0.021,
+       "summaries": 0
+      }
+     ],
+     "calledAt": "@now(-188m)",
+     "cacheTtl": 3600,
+     "summaries": 0,
+     "since": 0,
+     "base": null,
+     "spent": 0.021,
+     "parts": [
+      {
+       "id": "tool",
+       "tokens": 15700
+      },
+      {
+       "id": "memory",
+       "tokens": 1400
+      },
+      {
+       "id": "agents",
+       "tokens": 2600
+      },
+      {
+       "id": "skills",
+       "tokens": 7900
+      },
+      {
+       "id": "mcp",
+       "tokens": 600
+      },
+      {
+       "id": "messages",
+       "tokens": 1700
+      }
+     ],
+     "partsFrom": "tool"
+    }
    },
    {
     "id": "ws-mock-copilot",
@@ -548,8 +657,8 @@
      "outputTokens": null,
      "cacheReadTokens": null,
      "cacheWriteTokens": null,
-     "contextUsed": null,
-     "contextSize": null
+     "contextUsed": 24800,
+     "contextSize": 200000
     },
     "live": false,
     "pending": 0,
@@ -559,7 +668,53 @@
     "queued": 0,
     "canContinue": true,
     "scratch": false,
-    "project": "pr-1a2b3c4d5e03"
+    "project": "pr-1a2b3c4d5e03",
+    "context": {
+     "used": 24800,
+     "size": 200000,
+     "limit": null,
+     "percent": null,
+     "exact": true,
+     "model": null,
+     "turns": [
+      {
+       "turn": 1,
+       "used": 24800,
+       "percent": null,
+       "costUsd": null,
+       "summaries": 0
+      }
+     ],
+     "calledAt": null,
+     "cacheTtl": null,
+     "summaries": 0,
+     "since": 0,
+     "base": 23100,
+     "spent": null,
+     "parts": [
+      {
+       "id": "startup",
+       "tokens": 23100
+      },
+      {
+       "id": "yours",
+       "tokens": 15
+      },
+      {
+       "id": "answers",
+       "tokens": 39
+      },
+      {
+       "id": "outputs",
+       "tokens": 18
+      },
+      {
+       "id": "other",
+       "tokens": 1628
+      }
+     ],
+     "partsFrom": "cairn"
+    }
    }
   ],
   "levels": [

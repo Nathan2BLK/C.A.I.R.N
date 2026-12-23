@@ -637,7 +637,7 @@ export class WorkspaceManager {
     if (options.level === 'full') { this.#armTrust(rec, Date.now() + this.trustMs, 'ask'); options.until = new Date(rec.trustUntil).toISOString(); }
     this.sessions.set(id, rec);
     rec.driver = this.#driver(tool, launch, folder, options, rec);
-    if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief }); }
+    if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief, ...(carry.fresh ? { fresh: true } : {}) }); }
     rec.driver.start();
     this.#watchSleep();
     this.#sayUnreadable(rec);
@@ -657,20 +657,25 @@ export class WorkspaceManager {
   /**
    * Carry a conversation on in another tool: a new session in the same folder, told what was said so far
    * (handover.mjs), with the person's next message. Same approvals.
+   * `fresh`: the same tool and agent with an empty context, when the conversation has grown too long to be worth
+   * sending again. It keeps the model and settings chosen here; `option` changes one of those the tool offered.
    */
-  switchTool(id, { tool: toolId, text, agent, preview = false } = {}) {
+  switchTool(id, { tool: toolId, text, agent, preview = false, fresh = false, option = null } = {}) {
     const rec = this.#record(id);
     const { state } = rec;
-    const tool = toolById(toolId);
+    const tool = toolById(fresh ? toolId ?? state.tool : toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${String(toolId).slice(0, 40)}.`);
     if (!preview && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
-    const as = agent === undefined ? defaultAgent(tool, { home: this.home }) : agent;
-    if (tool.id === state.tool && as === state.agentName && state.agentActive !== false) throw new WorkspaceError(400, 'same_tool', `This conversation is already in ${tool.name}, with the same agent.`);
-    if (state.turnOpen) throw new WorkspaceError(409, 'working', `${toolById(state.tool)?.name ?? 'The agent'} is still working: let it finish or stop it, then switch.`);
+    if (fresh && tool.id !== state.tool) throw new WorkspaceError(400, 'not_fresh', 'A fresh start stays in the same tool. To change tools, leave fresh out.');
+    if (option !== null && !fresh) throw new WorkspaceError(400, 'invalid_option', 'option goes with fresh: true.');
+    const choices = fresh ? this.#freshChoices(rec, option) : null;
+    const as = agent !== undefined ? agent : fresh ? (state.agentActive === false ? null : state.agentName ?? null) : defaultAgent(tool, { home: this.home });
+    if (!fresh && tool.id === state.tool && as === state.agentName && state.agentActive !== false) throw new WorkspaceError(400, 'same_tool', `This conversation is already in ${tool.name}, with the same agent.`);
+    if (state.turnOpen) throw new WorkspaceError(409, 'working', `${toolById(state.tool)?.name ?? 'The agent'} is still working: let it finish or stop it, then ${fresh ? 'start fresh' : 'switch'}.`);
     const from = toolById(state.tool)?.name ?? state.tool;
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
-    const brief = handover(state, { from, before: this.#earlierParts(state) });
+    const brief = handover(state, { from, before: this.#earlierParts(state), fresh });
     // A conversation on a separate copy goes on in the other tool on the same copy, never in the person's folder.
     const onCopy = this.#isCopySession(rec);
     const where = onCopy ? { cwd: rec.meta.source ?? state.source, place: 'copy', copy: rec.meta.copy ?? state.id } : { cwd: state.cwd, place: 'folder', copy: null };
@@ -681,7 +686,21 @@ export class WorkspaceManager {
     return this.start({
       tool: tool.id, cwd: isChat ? null : where.cwd, text, level: state.mode === 'full' ? 'ask' : state.mode ?? 'ask',
       agent: as, place: where.place, copy: where.copy,
-    }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, seen: rec.meta.seen ?? {}, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
+      ...(fresh ? { model: choices.model, options: choices.options, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null } : {}),
+    }, { from: state.id, fresh, tool: state.tool, title: state.toolTitle ?? state.title, seen: rec.meta.seen ?? {}, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
+  }
+
+  /** The model and settings a fresh start keeps, with the one the person changes. Only what this session's tool offered. */
+  #freshChoices(rec, option) {
+    const kept = { ...(rec.meta.choices ?? {}) };
+    let model = rec.meta.model ?? null;
+    if (option !== null) {
+      const known = rec.state.options.find((o) => o.id === option?.id);
+      if (!known || !known.choices.some((choice) => choice.value === option.value)) throw new WorkspaceError(400, 'invalid_option', 'Send option as { id, value }, with a value this session\'s tool offers.');
+      kept[known.id] = option.value;
+      if (known.category === 'model') model = null; // a model typed by hand at the start would win over the choice
+    }
+    return { model, options: Object.keys(kept).length ? kept : null };
   }
 
   /**

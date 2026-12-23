@@ -30,6 +30,7 @@
 //                                                        | settings { level, option: { id, value } }: change approvals or one of the
 //                                                          tool's own options (model, effort, speed, mode) mid-session
 //                                                        | switch { tool, text, agent }: carry the conversation on in another tool
+//                                                        | switch { fresh: true, text, option }: again in the same tool, with an empty context
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { FULL_TRUST_MINUTES } from '../workspace/autonomy.mjs';
 import { normalizeRules, rulesProblem } from '../../hub/ui/lib/autonomy-rules.mjs';
@@ -225,8 +226,8 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
                 : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null, confirm: body.confirm === true })
-                  : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
-                  : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
+                  : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, fresh: body.fresh === true, option: body.option ?? null, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
+                  : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, fresh: body.fresh === true, option: body.option ?? null, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
                     : m.forget(id, { discard: body.discard === true });
       envelope(res, `workspace/${verb}`, { data });
       return true;
