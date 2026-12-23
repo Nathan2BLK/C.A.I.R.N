@@ -32,8 +32,8 @@ function ChecksSummary({ model }) {
   const seen = c.pass + c.fail;
   return html`<div class="checks-summary">
     <p class="checks-line">
-      <span class="num checks-big">${c.pass} of ${seen}</span>
-      <span class="muted">rules always followed</span>
+      ${seen ? html`<span class="num checks-big">${c.pass} of ${seen}</span>
+      <span class="muted">rules always followed</span>` : html`<span class="muted">None of the rules has come up in your sessions yet.</span>`}
     </p>
     <p class="checks-counts small">
       ${c.fail - often ? html`<span class="tone-warn"><${Icon} name="alert" size=${12} /> ${c.fail - often} mostly followed</span>` : null}

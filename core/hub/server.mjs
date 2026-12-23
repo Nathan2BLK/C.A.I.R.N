@@ -40,6 +40,8 @@ export const HUB_HOST = '127.0.0.1';
 export const DEFAULT_PORT = 4777;
 export const PORT_ATTEMPTS = 6; // the port asked for and the next 5
 export const MAX_BODY = 64 * 1024;
+/** A Workspace message may be 100,000 characters (a pasted log), up to 6 bytes each once written as JSON. */
+export const MAX_WORKSPACE_BODY = 1024 * 1024;
 export const DEFAULT_UI_DIR = fileURLToPath(new URL('../../hub/ui/', import.meta.url));
 
 export const SECURITY_HEADERS = Object.freeze({
@@ -203,7 +205,7 @@ export function createHub({
 
   // An oversized body is refused with 413; the rest is drained (up to 1 MB, then the socket is dropped)
   // so the client still reads the answer.
-  function readBody(req) {
+  function readBody(req, max = MAX_BODY) {
     return new Promise((resolvePromise, reject) => {
       const tooLarge = () => {
         let drained = 0;
@@ -213,10 +215,10 @@ export function createHub({
           if (drained > 1024 * 1024) req.destroy();
         });
         req.resume();
-        reject(new HubError(413, 'body_too_large', `JSON body is limited to ${MAX_BODY} bytes`, {}, { close: true }));
+        reject(new HubError(413, 'body_too_large', `JSON body is limited to ${max} bytes`, {}, { close: true }));
       };
       const declared = Number(req.headers['content-length']);
-      if (Number.isFinite(declared) && declared > MAX_BODY) {
+      if (Number.isFinite(declared) && declared > max) {
         tooLarge();
         return;
       }
@@ -226,7 +228,7 @@ export function createHub({
       req.on('data', (chunk) => {
         if (refused) return;
         size += chunk.length;
-        if (size > MAX_BODY) {
+        if (size > max) {
           refused = true;
           tooLarge();
           return;
@@ -252,7 +254,7 @@ export function createHub({
   const read = (resource, action) => async ({ params, match, res }) => envelope(res, resource, await action(params, match));
   const days = (params, fallback, max, min = 1) => intParam(params.get('days'), 'days', { min, max, fallback });
   const limit = (params, fallback) => intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback });
-  const workspaceRoute = ({ path, method, params, req, res }) => workspace.handle({ path, method, params, req, res, readBody, envelope });
+  const workspaceRoute = ({ path, method, params, req, res }) => workspace.handle({ path, method, params, req, res, readBody: (from) => readBody(from, MAX_WORKSPACE_BODY), envelope });
 
   // Every API route and who may call it. A request that matches no row is 404 (405 when only the method
   // differs); the guard decision lives here, so a route cannot ship without one (test/hub-guard.test.mjs).
