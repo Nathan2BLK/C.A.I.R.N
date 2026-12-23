@@ -1,5 +1,5 @@
 // `cairn doctor --report`: a support bundle a person can read, then send to whoever helps them.
-// One JSON file: versions, the doctor report, the install state, enabled packs, a brain registry
+// One JSON file: a few plain lines first (summary.mjs), versions, the doctor report, the install state, enabled packs, a brain registry
 // summary (aliased ids, kinds, counts; never note titles or bodies), the diagnostic journal (findings LOG-xx and
 // the last 7 days of events) and the last log lines. Everything
 // goes through redaction before it is written (home folder, user and machine names, emails,
@@ -18,6 +18,7 @@ import { scanText } from '../security/scan.mjs';
 import { lockPath } from '../spec/lock.mjs';
 import { serviceLogPath } from '../service/state.mjs';
 import { currentVersion } from '../version.mjs';
+import { reportSummary, shortLines } from './summary.mjs';
 import { logEvent, logStatus, privateAlias, readEvents } from '../log/events.mjs';
 import { summarizeEvents } from '../log/summary.mjs';
 
@@ -277,9 +278,7 @@ export function supportBundle({
     omitted.push({ part: 'journal', reason: error.message });
   }
   const packs = packRecords(root, doctor);
-  const raw = {
-    schema: SUPPORT_SCHEMA,
-    generated: now.toISOString(),
+  const parts = {
     versions: { cairn: currentVersion(), node: process.version, os: { platform: osPlatform(), release: release(), arch: arch() } },
     findings: journal?.summary.findings ?? [],
     install: installSummary(root, doctor),
@@ -290,11 +289,13 @@ export function supportBundle({
     doctor,
     omitted,
   };
+  const raw = { schema: SUPPORT_SCHEMA, generated: now.toISOString(), summary: reportSummary(parts), ...parts };
   let registry = [];
   try { registry = loadBrains(vault ?? undefined).brains; } catch { registry = []; }
   const names = privateNames(root, { vault, brains: registry, packs });
   const redactor = createRedactor({ userHome, cairnHome: root, username, machine, platform, names });
-  const bundle = redactor.redact(raw);
+  const redacted = redactor.redact(raw);
+  const bundle = { ...redacted, summary: shortLines(redacted.summary) };
   const redaction = {
     counts: { ...redactor.counts },
     categories: [...redactor.categories].sort(),
