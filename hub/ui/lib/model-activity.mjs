@@ -13,6 +13,7 @@ export const JOB_META = {
   'brains-pull': { label: 'Brain sync', done: 'Brains synced from their remotes', href: '#/brain', see: 'Open brain' },
   'brains-share': { label: 'Team brains', done: 'Team brains shared', href: '#/brain', see: 'Open brain' },
   'brains-index': { label: 'Brain indexes', done: 'Brain indexes refreshed', href: '#/brain', see: 'Open brain' },
+  'learn-sessions': { label: 'Reading your sessions', done: 'Sessions read', href: '#/control/learning', see: 'See what waits' },
   'architecture-check': { label: 'Setup checks', done: 'Setup checked', href: '#/setup/health', see: 'See health' },
   'packs-update': { label: 'Pack update check', done: 'Packs checked for updates', href: '#/setup/packs', see: 'See packs' },
   'packs-apply': { label: 'Pack updates', done: 'Packs updated', href: '#/setup/packs', see: 'See packs' },

@@ -6,6 +6,8 @@ import { DATA_NOTICE, instructionSignals } from '../../core/brain/injection.mjs'
 import { parseNote } from '../../core/brain/frontmatter.mjs';
 import { lintNoteFile } from '../../core/brain/lint.mjs';
 import { findSecretCategory } from '../../core/brain/secrets.mjs';
+import { cairnHome } from '../../core/install/state.mjs';
+import { remindersFor } from '../../core/learn/learn.mjs';
 import { latestHandoff } from '../../core/brain/handoff.mjs';
 import { isRed } from '../../core/brain/labels.mjs';
 import { isEligibleNote } from '../../core/brain/retrieval.mjs';
@@ -95,6 +97,10 @@ function digest(vault, cwd) {
       next: handoff.next.filter((step) => !step.done).slice(0, 3).map(({ step }) => safeText(step, 120)),
     };
   }
+  // What the person asked to be reminded of (core/learn): agreed to on this computer, from their own brain only.
+  let reminders = [];
+  try { reminders = remindersFor({ home: cairnHome(), vault, cwd }).map((text) => safeText(text, 200)); } catch { reminders = []; }
+  if (reminders.length) result.reminders = { about: 'What the person asked to keep in mind in every session', list: reminders };
   // The same treatment the MCP tools give brain text (core/mcp/tools.mjs): flags for instruction-like
   // text and the data notice, so a note never reads as Cairn's own instructions.
   const flags = instructionSignals([
@@ -109,6 +115,8 @@ function digest(vault, cwd) {
   }
   while (JSON.stringify(result).length > MAX_DIGEST_LENGTH && result.handoff?.next.length) result.handoff.next.pop();
   while (JSON.stringify(result).length > MAX_DIGEST_LENGTH && result.recent.length > 0) result.recent.pop();
+  // Said once and forgotten is what reminders are against: they leave last, the least repeated first.
+  while (JSON.stringify(result).length > MAX_DIGEST_LENGTH && result.reminders?.list.length) result.reminders.list.pop();
   return result;
 }
 

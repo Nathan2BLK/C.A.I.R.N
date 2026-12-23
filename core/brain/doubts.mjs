@@ -187,6 +187,16 @@ function readCorpus(vault, { mcp, audience }) {
   return notes;
 }
 
+/** Every note of a brain that a newer one seems to have overtaken, for a screen: private notes left out. */
+export function staleNotes(vault, { now = new Date(), days = DEFAULT_OPEN_CLAIM_DAYS } = {}) {
+  if (!days) return [];
+  const notes = readCorpus(vault, { mcp: true, audience: null });
+  const titles = new Map(notes.map(({ path, title }) => [path, title]));
+  const seen = new Set();
+  return findOpenClaims(notes, { now, days }).filter(({ path, newer }) => newer && !seen.has(path) && seen.add(path))
+    .map((doubt) => ({ ...doubt, title: titles.get(doubt.path) }));
+}
+
 /** Above this many notes an answer is not held back to look for doubts; `brain garden` still does. */
 export const MAX_LIVE_NOTES = 3_000;
 const CORPUS_MS = 10 * 60_000;
