@@ -12,3 +12,6 @@
 
 ### Changed
 - After `g`, the next key counts for 3 seconds instead of 1.2.
+
+### Fixed
+- **The top bar stays in view in a narrow window.** Below 720 px of width (a 1,440 px window zoomed to 200%, for example) its buttons went off the right edge on every screen. The clock and the key caps now leave first, and every button stays reachable down to 320 px.

@@ -6,7 +6,7 @@
 /* What needs you: one band, one line per thing, each a link to where it is answered. */
 .ctl-needs { margin-bottom: var(--grid-gap); padding: var(--p-space-4) var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
 .ctl-needs-title { display: flex; align-items: center; gap: var(--p-space-2); margin: 0 0 var(--p-space-2); font-size: var(--p-text-md); }
-.ctl-signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--p-space-2); margin: 0; padding: 0; list-style: none; }
+.ctl-signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--p-space-2); margin: 0; padding: 0; list-style: none; }
 .ctl-signals.is-clear { display: flex; align-items: center; gap: var(--p-space-2); color: var(--text-2); }
 .ctl-signals.is-clear .wm { color: var(--ok); }
 .ctl-signal { display: flex; align-items: center; gap: var(--p-space-2); min-height: 40px; padding: var(--p-space-2) var(--p-space-3); border-radius: var(--p-radius-md); background: var(--surface-2); color: var(--text); text-decoration: none; transition: background var(--dur-tap) var(--ease-shift), transform var(--dur-shift) var(--ease-shift); }
