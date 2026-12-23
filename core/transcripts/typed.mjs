@@ -3,7 +3,7 @@
 // summary Cairn sends when a conversation moves to another tool, a script that calls the tool. Each reader below
 // keeps a line only when it is a person's, and a session nobody typed in is left out whole.
 // Read from the session files at the moment it is asked for; nothing is stored or logged here.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { parseJson } from '../fs/json.mjs';
@@ -12,7 +12,7 @@ import { parseJsonLines, userText } from './copilot.mjs';
 import { subagentRunId } from './kiro-handoffs.mjs';
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
-// core/schedule/run.mjs and core/workspace/handover.mjs write these openings (test/transcripts-typed.test.mjs holds them together).
+// core/schedule/run.mjs and core/workspace/handover.mjs write these openings (test/learn.test.mjs holds them together).
 const SCHEDULED = /^Scheduled task: /;
 const HANDED_OVER = /^You are taking over a conversation the person had with /;
 const HANDED_OVER_END = "The person's next message:";
@@ -37,14 +37,19 @@ export function ownWords(text) {
 
 /** The lines of a session file written to since `since`; none when it is older, too large, gone or unreadable. */
 function lines(file, options) {
+  let fd = null;
   try {
-    const { mtime, size } = statSync(file);
-    if (options.since && mtime < options.since) return [];
-    if (size > MAX_FILE_BYTES) { options.unreadable += 1; return []; }
-    return parseJsonLines(readFileSync(file, 'utf8')).events;
+    // One open handle: the age and the size checked are those of the very file read, and an old one is never read.
+    fd = openSync(file, 'r');
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || (options.since && stat.mtime < options.since)) return [];
+    if (stat.size > MAX_FILE_BYTES) { options.unreadable += 1; return []; }
+    return parseJsonLines(readFileSync(fd, 'utf8')).events;
   } catch (error) {
     if (error.code !== 'ENOENT') options.unreadable += 1;
     return [];
+  } finally {
+    if (fd !== null) closeSync(fd);
   }
 }
 
