@@ -4,7 +4,8 @@
     "targets": ["deb", "appimage"],
     "linux": {
       "deb": {
-        "depends": ["libayatana-appindicator3-1"]
+        "depends": ["libayatana-appindicator3-1"],
+        "recommends": ["pkexec | policykit-1"]
       }
     }
   }

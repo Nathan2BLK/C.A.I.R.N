@@ -23,7 +23,7 @@ export function previousVersion(changelog, version) {
   return older[0]?.version ?? null;
 }
 
-export function githubReleaseNotes(changelog, version, { repository = null, storiesDir = STORIES_DIR } = {}) {
+export function githubReleaseNotes(changelog, version, { repository = null, storiesDir = STORIES_DIR, linux = false } = {}) {
   const text = versionSection(changelog, version);
   if (text === null) throw new Error(`CHANGELOG.md has no section for ${version}`);
   const repoUrl = repository ? `https://github.com/${repository}` : REPOSITORY_URL;
@@ -93,7 +93,7 @@ export function githubReleaseNotes(changelog, version, { repository = null, stor
 
   lines.push('---', '');
   if (!prerelease) {
-    lines.push('**Install**: download `Cairn-setup-x64.exe` below and run it (no admin rights). Installed apps propose this version with these notes; nothing installs without your OK. Every older version stays on this page if you prefer to stay on one or go back.', '');
+    lines.push(`**Install**: download \`Cairn-setup-x64.exe\` below and run it (no admin rights).${linux ? ' On Linux: `Cairn-linux-x64.deb` (Ubuntu, Debian) or `Cairn-linux-x64.AppImage` (one file to run).' : ''} Installed apps propose this version with these notes; nothing installs without your OK. Every older version stays on this page if you prefer to stay on one or go back.`, '');
   }
   const previous = previousVersion(changelog, version);
   const links = [

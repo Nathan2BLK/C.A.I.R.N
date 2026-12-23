@@ -19,6 +19,8 @@
 
 mod cairn;
 mod cli_shim;
+#[cfg(all(feature = "updater", target_os = "linux"))]
+mod deb;
 mod journal;
 #[cfg(feature = "updater")]
 mod updates;
@@ -1006,12 +1008,18 @@ fn with_browser_args<'a>(
     builder
 }
 
-/// Run by the uninstaller (not for updates): stop Cairn, turn sign-in start off, remove the
+/// Run by the uninstaller (not for updates), and by hand on Linux before removing the app: stop Cairn, turn sign-in start off, remove the
 /// terminal command. Your Cairn home (~/.cairn) and brains are kept.
 fn uninstall_cleanup() {
-    let resources = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|p| p.to_path_buf()));
+    let resources = std::env::current_exe().ok().and_then(|exe| {
+        let folder = exe.parent()?;
+        // On Linux the program is in usr/bin and its files in usr/lib/Cairn (.deb and AppImage).
+        Some(if cfg!(target_os = "linux") {
+            folder.parent()?.join("lib").join("Cairn")
+        } else {
+            folder.to_path_buf()
+        })
+    });
     if let Ok(cairn) = cairn::locate(resources.as_deref()) {
         let _ = cairn.call(&["service", "autostart", "off"]);
         let _ = cairn.call(&["service", "stop"]);

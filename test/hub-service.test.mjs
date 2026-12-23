@@ -118,6 +118,7 @@ test('autostart from the desktop app: sign-in starts the app in the tray (CAIRN_
   assert.equal(linux.kind, 'xdg-autostart', 'the desktop app starts at sign-in through an XDG autostart entry, not a systemd unit');
   assert.equal(linux.file, '/home/n/.config/autostart/dev.cairn.hub.desktop');
   assert.match(linux.content, /^Exec="\/opt\/cairn\/cairn-desktop" --background$/m);
+  assert.match(linux.content, /^TryExec=\/opt\/cairn\/cairn-desktop$/m, 'nothing starts at sign-in once the app is removed');
   assert.match(linux.content, /^X-GNOME-Autostart-enabled=true$/m);
   const odd = autostartPlan({ home: '/h', platform: 'linux', node: '/n', cli: '/c', env: { CAIRN_APP_EXE: '/opt/My "App"/$x/100%/Cairn.AppImage' }, userHome: '/home/n' });
   assert.match(odd.content, /^Exec="\/opt\/My \\"App\\"\/\\\$x\/100%%\/Cairn.AppImage" --background$/m);

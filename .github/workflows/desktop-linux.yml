@@ -1,7 +1,11 @@
-# The Cairn desktop app on Linux (spike, not released): builds the .deb and the AppImage, installs the
-# .deb on a clean Ubuntu, starts the app like a person does (real WebKitGTK window under a virtual
-# screen), and keeps a screenshot of the Home screen. Nothing here publishes or signs anything.
+# The Cairn desktop app on Linux: builds the .deb and the AppImage, installs the .deb on a clean Ubuntu,
+# starts the app like a person does (real WebKitGTK window under a virtual screen), keeps a screenshot of
+# the Home screen, and updates an older version of each package. Nothing here publishes or signs anything.
 # Read-only token, no secret: pull requests reach this workflow. Runs on drafts too.
+#
+# `release: true` builds what a release ships: the version as it is, signed updates on, no cache. The
+# Desktop app workflow calls it that way on a version tag, once the repository variable
+# CAIRN_LINUX_RELEASES is `true`; by hand (Run workflow) it only rehearses that build.
 name: Desktop app (Linux)
 
 on:
@@ -17,6 +21,16 @@ on:
       - 'core/service/autostart.mjs'
       - 'scripts/rust-notices.mjs'
   workflow_dispatch:
+    inputs:
+      release:
+        description: Build what a release would ship (nothing is published)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -43,7 +57,9 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] spike: no artifact of this job is signed or published
+      # Not for a release: what gets signed is built from a clean state.
+      - if: ${{ !inputs.release }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] skipped for a release (the `if` above)
         with:
           path: |
             ~/.cargo/registry
@@ -60,16 +76,29 @@ jobs:
         env:
           RUN: ${{ github.run_number }}
           PR: ${{ github.event.pull_request.number || 'main' }}
+          RELEASE: ${{ inputs.release }}
+          UPDATER_PUBKEY: ${{ vars.CAIRN_UPDATER_PUBKEY }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          base=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
-          version=$(node scripts/preview-channel.mjs version --base "$base" --run "$RUN" --pr "$PR")
+          version=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
+          if [ "$RELEASE" = true ]; then
+            [ -n "$UPDATER_PUBKEY" ] || { echo 'Release refused: signed self-updates are off (CAIRN_UPDATER_PUBKEY variable missing)'; exit 1; }
+            node scripts/desktop-stage.mjs --platform linux-x64 --updater-pubkey "$UPDATER_PUBKEY" --updater-endpoint "https://github.com/$REPOSITORY/releases/latest/download/latest.json"
+            echo "features=updater" >> "$GITHUB_OUTPUT"
+          else
+            version=$(node scripts/preview-channel.mjs version --base "$version" --run "$RUN" --pr "$PR")
+            node scripts/desktop-stage.mjs --platform linux-x64 --version "$version"
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          node scripts/desktop-stage.mjs --platform linux-x64 --version "$version"
       - name: Install the Tauri CLI (exact version, no install scripts)
         run: npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$TAURI_CLI_VERSION"
       - name: Build the .deb and the AppImage
         working-directory: desktop
-        run: node "$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --bundles deb,appimage --config src-tauri/bundle-stage/tauri.bundle.json
+        env:
+          FEATURES: ${{ steps.stage.outputs.features }}
+          # Public, built in: on the Preview channel the app is also offered release candidates.
+          CAIRN_PREVIEW_PUBKEY: ${{ vars.CAIRN_PREVIEW_PUBKEY }}
+        run: node "$RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --bundles deb,appimage ${FEATURES:+--features "$FEATURES"} --config src-tauri/bundle-stage/tauri.bundle.json
       - name: Find the packages
         id: built
         env:
@@ -135,15 +164,21 @@ jobs:
           head -3 "$shim"
           HOME="$RUNNER_TEMP/profile-window" "$shim" --version
           HOME="$RUNNER_TEMP/profile-window" "$RUNNER_TEMP/profile-window/.local/bin/brain" --help
-      - name: Keep the screenshot and the packages
+      - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cairn-desktop-linux-spike
-          path: |
-            smoke/*
-            packages/*
+          name: cairn-desktop-linux-screenshot
+          path: smoke/*
           if-no-files-found: ignore
+          retention-days: 14
+      # The packages as built and tested: the `sign` job of the Desktop app workflow signs them for a release.
+      - name: Keep the unsigned packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cairn-desktop-linux-unsigned
+          path: packages/*
+          if-no-files-found: error
           retention-days: 14
 
   # The packages are built on Ubuntu 22.04 (an old glibc runs everywhere), but the .deb uses the WebKitGTK
@@ -165,12 +200,12 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: cairn-desktop-linux-spike
-          path: spike
+          name: cairn-desktop-linux-unsigned
+          path: packages
       - name: Install the .deb and the test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 webkit2gtk-driver weston ./spike/packages/*.deb
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 webkit2gtk-driver weston ./packages/*.deb
           dpkg-query -W libwebkit2gtk-4.1-0
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION"
@@ -230,10 +265,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # An AppImage updates itself: two versions of this pull request, signed with a key made here and thrown
-  # away, the older one opened, updated by its own window, then checked (scripts/desktop-update-smoke.mjs).
+  # The app updates itself: two versions of this code, signed with a key made here and thrown away, the
+  # older one opened, updated from its own window, then checked (scripts/desktop-update-smoke.mjs).
   update:
-    name: desktop / linux AppImage update
+    name: desktop / linux updates
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     permissions:
@@ -251,7 +286,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] no artifact of this job is signed for release or published
+      - if: ${{ !inputs.release }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning] no artifact of this job is signed for release or published
         with:
           path: |
             ~/.cargo/registry
@@ -262,7 +298,7 @@ jobs:
       - name: System libraries and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver libfuse2 imagemagick
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver pkexec polkitd imagemagick
       - name: Install the Tauri CLI and tauri-driver (exact versions)
         run: |
           npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$TAURI_CLI_VERSION"
@@ -279,19 +315,27 @@ jobs:
               const [version, pubkey] = process.argv.slice(1);
               console.log(JSON.stringify({ version, plugins: { updater: { pubkey, endpoints: ["http://127.0.0.1:8099/latest.json"], dangerousInsecureTransportProtocol: true, requireSignedVersion: true } } }));
             ' "$version" "$(cat "$RUNNER_TEMP/test.key.pub")" > "$RUNNER_TEMP/update.json"
-            node "$tauri" build --bundles appimage --features updater --config src-tauri/bundle-stage/tauri.bundle.json --config "$RUNNER_TEMP/update.json"
-            cp "src-tauri/target/release/bundle/appimage/Cairn_${version}_amd64.AppImage" "$RUNNER_TEMP/update/"
+            node "$tauri" build --bundles deb,appimage --features updater --config src-tauri/bundle-stage/tauri.bundle.json --config "$RUNNER_TEMP/update.json"
+            cp src-tauri/target/release/bundle/{deb,appimage}/Cairn_"${version}"_amd64.* "$RUNNER_TEMP/update/"
           done
-          node "$tauri" signer sign -f "$RUNNER_TEMP/test.key" -p "" --app-version 90.0.1 "$RUNNER_TEMP/update/Cairn_90.0.1_amd64.AppImage" > /dev/null
-      - name: Update the running AppImage from its own window
-        timeout-minutes: 8
+          for package in "$RUNNER_TEMP"/update/Cairn_90.0.1_amd64.{deb,AppImage}; do
+            node "$tauri" signer sign -f "$RUNNER_TEMP/test.key" -p "" --app-version 90.0.1 "$package" > /dev/null
+          done
+      - name: Update the running app from its own window (AppImage, then .deb)
+        timeout-minutes: 12
         run: |
-          mkdir -p "$RUNNER_TEMP/home" smoke
-          export HOME="$RUNNER_TEMP/home" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
-          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- bash -c '
-            tauri-driver & driver=$!
-            node scripts/desktop-update-smoke.mjs --from "$RUNNER_TEMP/update/Cairn_90.0.0_amd64.AppImage" --to "$RUNNER_TEMP/update/Cairn_90.0.1_amd64.AppImage" --version 90.0.1 --shot smoke/update.png; code=$?
-            kill $driver; exit $code' || { tail -40 "$HOME/.cairn/hub/service.log"; exit 1; }
+          mkdir -p smoke
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          for kind in AppImage deb; do
+            export KIND="$kind" HOME="$RUNNER_TEMP/home-$kind"
+            mkdir -p "$HOME"
+            echo "--- $kind"
+            xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- bash -c '
+              tauri-driver --port 4444 & driver=$!
+              node scripts/desktop-update-smoke.mjs --from "$RUNNER_TEMP/update/Cairn_90.0.0_amd64.$KIND" --to "$RUNNER_TEMP/update/Cairn_90.0.1_amd64.$KIND" --version 90.0.1 --shot "smoke/update-$KIND.png"; code=$?
+              kill $driver; exit $code' || { tail -40 "$HOME/.cairn/hub/service.log"; exit 1; }
+            sleep 5
+          done
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
