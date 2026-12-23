@@ -74,8 +74,8 @@ action really does: no AI judges it, and what the agent says about itself never 
 
 Good to know: this is not a closed room. An allowed command runs with your rights. An action that a tool's own
 settings already allow is not asked to Cairn (Claude Code takes your *Ask me* and *Never* rules over its settings,
-its connected services included; the other tools do not), so changing those settings always asks you. Cairn reads commands by their words, so a disguised command can look harmless: use *Never*
-and *Controlled* where a mistake would cost you.
+its connected services included; the other tools do not), so changing those settings always asks you. Cairn reads commands by their words, so a disguised command can look harmless, and a search
+through the whole folder reads the `.env` files in it: use *Never* and *Controlled* where a mistake would cost you.
 
 ## Sign in to a tool again
 
