@@ -15,28 +15,7 @@
 // `CAIRN_FEATURES` (a list, `all` or `none`) wins over the config: tests and CI use it.
 import { loadConfig, updateConfig } from './config.mjs';
 
-export const FEATURES = Object.freeze({
-  'brain-map': Object.freeze({
-    target: '1.2.0',
-    title: 'Brain map',
-    summary: 'The Map tab of each brain: notes as stones, the links between them, zones, paths and a time-lapse.',
-  }),
-  'brain-adaptation': Object.freeze({
-    target: '1.2.0',
-    title: 'Adaptation card for outside brains',
-    summary: 'How Cairn reads a brain that does not follow its format: the tool it comes from, which of its fields hold the title, summary, type, tags and date, and what is not read (`cairn brain adaptation`).',
-  }),
-  'pack-recipes': Object.freeze({
-    target: '1.2.0',
-    title: 'Recipes in packs',
-    summary: 'Tasks a pack writes as fixed steps and Cairn carries out itself, without a model: count, sum, compare and look up in your files, with the same answer every time (`cairn recipe`).',
-  }),
-  'forecast-calendar': Object.freeze({
-    target: '1.2.0',
-    title: 'Forecast without days off',
-    summary: 'Leave weekends and holidays out of the usage forecast (Settings › Usage forecast).',
-  }),
-});
+export const FEATURES = Object.freeze({});
 
 export const FEATURE_NAMES = Object.freeze(Object.keys(FEATURES));
 export const EARLY_FEATURES_KEY = 'earlyFeatures';

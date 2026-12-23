@@ -44,6 +44,7 @@ People read a pack's card before they turn it on. Cairn measures what the pack h
 2. Agree on an empty folder outside any repository, then run `cairn init --template <id> --vault <folder>` on their yes.
 3. Their first brain: `cairn config set vault <folder>`. Another one: `cairn brain add <id> --kind own --path <folder> --access write`.
 4. Show its card and offer to correct it: `cairn brain card`, with `--brain <id>` for another brain.
+5. They already have notes in another tool: `cairn brain adaptation <folder>` shows how Cairn reads them. Add the folder with step 3, then correct a field with `cairn brain adaptation <id> --map title=<field> --write`.
 
 ## Rules
 
