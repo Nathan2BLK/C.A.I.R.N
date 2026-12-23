@@ -151,7 +151,7 @@ test('check: a tool that cannot be isolated, and an unknown tool, are refused wi
   const codex = await runCheck({ tool: 'codex', home: b.home }, setup(b, { rows: rowsOf('codex') }).seams);
   assert.equal(codex.code, 1);
   assert.equal(byId(codex.report, 'codex', 'isolation').status, 'failing');
-  assert.match(byId(codex.report, 'codex', 'isolation').detail, /has no Cairn render/);
+  assert.match(byId(codex.report, 'codex', 'isolation').detail, /has no `cairn` arm/);
   const unknown = setup(b);
   assert.equal((await runCheck({ tool: 'vim', home: b.home }, unknown.seams)).code, 1);
   assert.match(unknown.errors.join(''), /Unknown tool "vim"/);
@@ -251,7 +251,7 @@ test('cli: `cairn eval check` refuses a tool that cannot be isolated', (t) => {
   const run = (env, ...args) => spawnSync(process.execPath, [CLI, 'eval', 'check', '--home', b.home, ...args], { encoding: 'utf8', env: { ...process.env, CAIRN_HOME: '', ...env }, timeout: 120_000 });
   const codex = run({}, '--tool', 'codex', '--json');
   assert.equal(codex.status, 1, codex.stderr);
-  assert.match(codex.stderr + codex.stdout, /Codex|has no Cairn render|not found/);
+  assert.match(codex.stderr + codex.stdout, /Codex|has no `cairn` arm|not found/);
   const flag = run({}, '--nope');
   assert.equal(flag.status, 1);
   assert.match(flag.stderr, /Unknown eval option: --nope/);

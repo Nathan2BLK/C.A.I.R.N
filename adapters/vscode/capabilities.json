@@ -49,6 +49,10 @@
         "confidence": "high",
         "note": "false hides the agent from the agents dropdown; defaults to true"
       },
+      "include-custom-instructions": {
+        "confidence": "low",
+        "note": "written for Copilot CLI (same file); not on the VS Code pages read"
+      },
       "model": {
         "confidence": "high",
         "note": "string or list; the first available model is used"
@@ -157,7 +161,7 @@
   },
   "hooks": {
     "rendered": false,
-    "note": "Cairn installs no VS Code hook",
+    "note": "Cairn installs no hook for VS Code itself; VS Code reads the hook folder of Copilot CLI (~/.copilot/hooks), its page does not say how it uses the text of a sessionStart hook",
     "confidence": "high"
   }
 }

@@ -16,6 +16,7 @@ Observed behaviour per tool, from real sessions (screen recordings, 2026-12-03/0
 | VS Code, Agents window | `~/.copilot` (same as the desktop app) | nothing of its own |
 | VS Code, classic chat | `~/.copilot` (same as the desktop app) | nothing of its own |
 | Kiro | `~/.kiro` | `steering/cairn*.md`, `agents/cairn-coordinator.json`, `skills/` (same set as Copilot), `settings/mcp.json` entry `cairn`, hooks |
+| Codex | `~/.codex`, `~/.agents/skills` | only when `~/.codex` exists: `cairn.config.toml` (profile), `agents/cairn-*.toml`, a block in `AGENTS.md`, `~/.agents/skills/` |
 
 Run `cairn doctor` after `cairn install --apply` to see which tools are configured, which MCP servers the enabled agents need per tool (`configured`, `missing`, `provided`), and which `brain` command is on PATH.
 
@@ -116,11 +117,29 @@ Checked in a live session (2026-12-04).
 - Kiro validates MCP results strictly: `structuredContent` must be an object. A bare array was rejected ("expected record, received array"); lists are now sent as `{ results: [...] }`. After this fix `brain_search` works in Kiro.
 - Usage tokens are not reported by Kiro (the usage ledger shows zero).
 
+## Codex
+
+Tried with Codex CLI 0.180.0 on Linux, on a stand-in model (`cairn portability check codex`, 2026-12-23). The Codex app, the IDE extension, Windows and macOS are **unverified**.
+
+- **Profile, not `config.toml`.** Codex rewrites `~/.codex/config.toml` (a trusted folder, `codex mcp add`) and puts new tables before the comment that ends the file. A Cairn block at its end would swallow them, and the next install would delete them. So the brain server, the hook and the coordinator live in `~/.codex/cairn.config.toml`, which `codex --profile cairn` layers over your settings.
+- **Hooks need your trust.** Codex runs a hook only after `/hooks`. Before, it is skipped.
+- **Sub-agents.** Codex tells its model to start one only when asked, so the coordinator's note says the user asks. A started agent has no tool to start another (seen). An agent file cannot limit tools: a read-only role was offered the shell and all brain tools (seen).
+- **Skills kept for you.** Codex ignores `disable-model-invocation`: it offered those skills to the model (seen). Cairn writes `agents/openai.yaml` with `allow_implicit_invocation: false` next to them, after which they were no longer offered (seen).
+
+## Copilot CLI, seen in a real run
+
+Copilot CLI 1.0.129 on Linux, on a stand-in model (`cairn portability check copilot`, 2026-12-23).
+
+- **Specialists had no rules.** An agent started with `task` does not receive `copilot-instructions.md`. With `include-custom-instructions: true` in its file it does. Cairn writes that key for every specialist since 1.2.0.
+- The `task` tool also offers Copilot's own agents and the coordinator itself; no setting limits the list.
+- `~/.copilot/hooks/cairn.json` runs at the start of a session and its `additionalContext` reaches the model.
+- The MCP server works without the `tools` field the reference calls required.
+
 ## What Cairn assumes about each tool, and since when
 
-Every adapter has a dated record of what it relies on: `adapters/<tool>/capabilities.json` for `copilot`, `vscode`, `kiro` and `claude-code`. Each lists where the tool reads agent files and in which format, the front matter keys or agent fields Cairn writes, what the `tools` field means and which values are used, where the MCP config lives and which server fields it takes, hooks, how a sub-agent is started and the `model` field, with the official documentation pages it was checked against, the check date and a review period (90 days). Each fact carries a confidence: `high` when the cited page states it, `medium` when it comes from a neighbouring page or an earlier check, `low` when it was not found (for example Kiro's `@builtin/todo_list` tool name).
+Every adapter has a dated record of what it relies on: `adapters/<tool>/capabilities.json` for `copilot`, `vscode`, `kiro`, `claude-code` and `codex`. Each lists where the tool reads agent files and in which format, the front matter keys or agent fields Cairn writes, what the `tools` field means and which values are used, where the MCP config lives and which server fields it takes, hooks, how a sub-agent is started and the `model` field, with the official documentation pages it was checked against, the check date and a review period (90 days). Each fact carries a confidence: `high` when the cited page states it, `medium` when it comes from a neighbouring page or an earlier check, `low` when it was not found (for example Kiro's `@builtin/todo_list` tool name).
 
-A conformance test per adapter (`test/adapter-capabilities.test.mjs`, and `test/claude-code-adapter.test.mjs` for Claude Code) renders every shipped pack with every model tier mapped and fails when a rendered key, tool value, file location, MCP field, hook trigger or steering key is not declared in the record, so a rename in a tool or a new key in an adapter is caught before release. A field the documentation marks required but Cairn does not write must be listed under `knownGaps` with the reason, or the test fails: today Copilot CLI's per-server `tools` field (`["*"]`), which Cairn leaves out of `~/.copilot/mcp-config.json`.
+A conformance test per adapter (`test/adapter-capabilities.test.mjs`, `test/claude-code-adapter.test.mjs` for Claude Code and `test/codex-adapter.test.mjs` for Codex) renders every shipped pack with every model tier mapped and fails when a rendered key, tool value, file location, MCP field, hook trigger or steering key is not declared in the record, so a rename in a tool or a new key in an adapter is caught before release. A field the documentation marks required but Cairn does not write must be listed under `knownGaps` with the reason, or the test fails: today Copilot CLI's per-server `tools` field (`["*"]`), which Cairn leaves out of `~/.copilot/mcp-config.json`.
 
 VS Code renders nothing of its own: its record checks the Copilot output in `~/.copilot` against what VS Code documents for its Copilot harness.
 

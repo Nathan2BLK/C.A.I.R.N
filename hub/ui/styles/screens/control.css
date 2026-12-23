@@ -1,0 +1,76 @@
+/* Control: what needs the person on top, then a grid of tiles (classes ctl-). Building blocks: components/control-panel.mjs. */
+.ctl-page .page-head { margin-bottom: var(--p-space-5); }
+.ctl-crumb { margin: var(--p-space-2) 0 0; }
+.ctl-crumb .card-link { gap: 4px; }
+
+/* What needs you: one band, one line per thing, each a link to where it is answered. */
+.ctl-needs { margin-bottom: var(--grid-gap); padding: var(--p-space-4) var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
+.ctl-needs-title { display: flex; align-items: center; gap: var(--p-space-2); margin: 0 0 var(--p-space-2); font-size: var(--p-text-md); }
+.ctl-signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--p-space-2); margin: 0; padding: 0; list-style: none; }
+.ctl-signals.is-clear { display: flex; align-items: center; gap: var(--p-space-2); color: var(--text-2); }
+.ctl-signals.is-clear .wm { color: var(--ok); }
+.ctl-signal { display: flex; align-items: center; gap: var(--p-space-2); min-height: 40px; padding: var(--p-space-2) var(--p-space-3); border-radius: var(--p-radius-md); background: var(--surface-2); color: var(--text); text-decoration: none; transition: background var(--dur-tap) var(--ease-shift), transform var(--dur-shift) var(--ease-shift); }
+.ctl-signal:hover { background: var(--surface-3); }
+.ctl-signal > .icon { margin-left: auto; color: var(--text-3); transition: transform var(--dur-shift) var(--ease-shift); }
+.ctl-signal:hover > .icon { transform: translateX(3px); color: var(--text); }
+.ctl-signal-text { font-weight: 500; }
+.ctl-signal-glyph { display: grid; place-items: center; flex: none; }
+.ctl-signal.tone-attention .ctl-signal-glyph { color: var(--attention); }
+.ctl-signal.tone-warn .ctl-signal-glyph { color: var(--warn); }
+.ctl-signal.tone-error .ctl-signal-glyph { color: var(--error); }
+
+.ctl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--grid-gap); align-items: stretch; }
+@media (max-width: 1100px) { .ctl-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* A tile: head (what, the way further), one sentence, then the body. */
+.ctl-tile-head { align-items: center; }
+.ctl-tile-head .card-title { display: flex; align-items: center; gap: var(--p-space-2); }
+.ctl-tile-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--p-radius-md); background: var(--surface-2); color: var(--text-2); }
+.ctl-tile-open .icon { transition: transform var(--dur-shift) var(--ease-shift); }
+.ctl-tile-open:hover .icon { transform: translateX(3px); }
+.ctl-tile-body { display: flex; flex-direction: column; gap: var(--p-space-3); padding-bottom: var(--card-pad); }
+.ctl-tile-lede { margin: 0; color: var(--text-2); font-size: var(--p-text-sm); max-width: 62ch; }
+.ctl-quiet, .ctl-note, .ctl-more, .ctl-trusted { margin: 0; color: var(--text-2); font-size: var(--p-text-sm); }
+
+.ctl-readouts { display: flex; flex-wrap: wrap; gap: var(--p-space-2) var(--p-space-8); }
+.ctl-readout { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ctl-readout-label { font-size: var(--p-text-xs); color: var(--text-2); font-weight: 500; }
+.ctl-readout-value { display: flex; align-items: baseline; gap: 6px; }
+.ctl-readout-glyph { align-self: center; display: grid; place-items: center; }
+.ctl-readout-glyph.tone-attention { color: var(--attention); } .ctl-readout-glyph.tone-warn { color: var(--warn); }
+.ctl-readout-glyph.tone-error { color: var(--error); } .ctl-readout-glyph.tone-ok { color: var(--ok); }
+.ctl-readout-hint { font-size: var(--p-text-xs); color: var(--text-3); }
+
+/* Rows of running sessions: the lead agent's face, the name and what it does, the state. */
+.ctl-rows, .ctl-levels, .ctl-meters { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ctl-rows > li + li { border-top: 1px solid var(--line); }
+.ctl-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--p-space-3); padding: var(--p-space-2) var(--p-space-2); margin-inline: calc(-1 * var(--p-space-2)); border-radius: var(--p-radius-md); color: inherit; text-decoration: none; transition: background var(--dur-tap) var(--ease-shift); }
+.ctl-row:hover { background: var(--surface-2); }
+.ctl-row-main, .ctl-row-side { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ctl-row-side { align-items: flex-end; }
+.ctl-row-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctl-row-line, .ctl-row-meta { font-size: var(--p-text-xs); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ctl-levels { gap: var(--p-space-2); }
+.ctl-level { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: baseline; gap: var(--p-space-3); color: var(--text-3); }
+.ctl-level.is-used { color: var(--text); }
+.ctl-level-count { font-size: var(--p-text-lg); font-weight: 600; text-align: right; }
+.ctl-level-text { display: flex; flex-direction: column; }
+.ctl-level-name { font-weight: 600; }
+.ctl-level-hint { font-size: var(--p-text-xs); color: var(--text-2); }
+.ctl-level:not(.is-used) .ctl-level-hint { color: var(--text-3); }
+
+.ctl-table { width: 100%; border-collapse: collapse; font-size: var(--p-text-sm); }
+.ctl-table th, .ctl-table td { padding: 6px var(--p-space-3) 6px 0; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--line); }
+.ctl-table thead th { font-size: var(--p-text-xs); font-weight: 500; color: var(--text-2); }
+.ctl-table tbody th { font-weight: 600; }
+.ctl-table .is-num { text-align: right; padding-right: var(--p-space-5); }
+.ctl-table code { font-size: var(--p-text-xs); overflow-wrap: anywhere; }
+
+.ctl-meters { gap: var(--p-space-4); }
+.ctl-meter { display: flex; flex-direction: column; gap: 6px; }
+.ctl-meter-head { display: flex; align-items: baseline; gap: var(--p-space-2); }
+.ctl-meter-head .swatch { align-self: center; }
+.ctl-meter-name { font-weight: 600; }
+.ctl-meter-figure { margin-left: auto; font-size: var(--p-text-sm); }
+.ctl-meter-foot { font-size: var(--p-text-xs); color: var(--text-2); }

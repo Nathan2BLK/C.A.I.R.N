@@ -13,7 +13,7 @@ Cairn is a local, dependency-free CLI and MCP server for a Markdown knowledge br
 - Get going: [Start and install](#start-and-install), [The app, screen by screen](#the-app-screen-by-screen)
 - Your brain: [Daily brain use](#daily-brain-use), [Today brief](#today-brief), [Brain templates](#brain-templates), [Multiple brains](#multiple-brains)
 - Your team: [Start from a profile](#start-from-a-profile), [Packs and usage](#packs-and-usage), [Create your own](#create-your-own-agents-skills-modes-rules-and-brain-templates)
-- Work and follow up: [Workspace](#workspace), [Scheduled tasks](#scheduled-tasks), [Improve and Quality](#improve-and-quality)
+- Work and follow up: [Control](#control), [Workspace](#workspace), [Scheduled tasks](#scheduled-tasks), [Improve and Quality](#improve-and-quality)
 - Show and share: [Brands](#brands-and-creative-tools), [Diagrams](#diagrams-of-your-team-and-your-brain), [Share](#share), [Brains from a repository](#brains-from-a-repository-and-brains-in-another-format), [Ingest](#ingest)
 - Look after it: [Update and recover](#update-and-recover), [Send feedback](#send-feedback-without-leaking-anything), [Uninstall](#uninstall), [Agent and MCP tools](#agent-and-mcp-tools)
 
@@ -77,16 +77,16 @@ cairn logs --level error    # the local diagnostic journal (see Troubleshooting)
 
 ```powershell
 cairn verify              # every installed tool
-cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
+cairn verify kiro --json  # one tool: copilot, vscode, kiro, claude-code or codex
 ```
 
 `cairn verify` proves, without starting any tool or calling any model, that each tool where Cairn is installed sees what Cairn installed. Per tool it prints one row per check, `ok`, `warn` or `fail`, with a fix:
 
 | Check | What it proves |
 |---|---|
-| `agents` | Every enabled agent (pack agents included) is rendered where the tool reads it (`~/.copilot/agents`, `~/.kiro/agents/cairn-<role>.json`, `~/.claude/skills/cairn/agents`) and parses, with the right name. |
+| `agents` | Every enabled agent (pack agents included) is rendered where the tool reads it (`~/.copilot/agents`, `~/.kiro/agents/cairn-<role>.json`, `~/.claude/skills/cairn/agents`, `~/.codex/agents`) and parses, with the right name. |
 | `stale-agents` | No Cairn agent file (marked `cairn:managed-file`) is left over from a pack that is no longer enabled (warn). |
-| `dispatch` | The coordinator's dispatch list matches the rendered roster: the `## Team` list (Copilot, VS Code), the `subagent/<name>` tools (Kiro), the `Agent(...)` tool (Claude Code); each role it names has its file. |
+| `dispatch` | The coordinator's dispatch list matches the rendered roster: the `## Team` list (Copilot, VS Code, Codex), the `subagent/<name>` tools (Kiro), the `Agent(...)` tool (Claude Code); each role it names has its file. |
 | `mcp` | The MCP servers the enabled packs need (the `cairn` brain server) are in the tool's config, and their command exists: an absolute path must exist, a bare `cairn` must be on PATH (warn otherwise). |
 | `models` | Each rendered agent's model is the one its tier resolves to for that tool (warn: the tiers changed since install). |
 | `drift` | The installed files and entries are unchanged since install (from the install manifest hashes): edited is warn, missing is fail. |
@@ -94,6 +94,33 @@ cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
 VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
 
 `cairn verify` never starts a tool. `cairn verify --live claude-code` does: it runs `claude -p` once on the light-tier model and passes only when the transcript shows a real call to the cairn `brain_search` tool. It spends model credits, so without `--yes` it only prints the exact command, the model and the estimated cost (about $0.02 to $0.10 on Haiku, capped at $0.50) and exits 2; it never runs in CI. Failures are named (`not-signed-in`, `tool-not-called`, `timeout`...) with a fix, and the cost and tokens of the run are reported. Copilot CLI, VS Code and Kiro say *not supported yet*: Copilot CLI has a non-interactive mode, but its JSON events are not documented, so a tool call cannot be proven from them. Details: [Claude Code](/docs/use/tools/claude-code/).
+
+### What each tool really applies
+
+```powershell
+cairn portability                 # what holds in each AI tool of this computer
+cairn portability codex --all     # one tool, every line
+cairn portability check           # start the real tools once and look (free)
+cairn portability check copilot   # one of them: claude-code, codex or copilot
+```
+
+The same team in every tool is only true when the tool applies a rule itself. `cairn portability` starts nothing and gives, for each promise (your rules reach every agent, the coordinator starts only its team, a specialist only has the tools of its role, the brain tools are there...), one word per tool:
+
+- **yes**: the tool applies it. The model cannot do otherwise.
+- **asked**: it is written in the instructions, and the tool would let the model do otherwise.
+- **no**: this tool has no such thing, or Cairn does not install it there yet.
+
+Each answer comes from the tool's documentation until you check it. `cairn portability check` starts the program you installed, once, in a temporary home folder with a fresh Cairn install and an invented note, and points it at a stand-in model that Cairn runs on `127.0.0.1`. The stand-in follows a fixed script: read the brain once, start the planner once, stop. What the tool sent it is the evidence. It needs no account, spends no credits, takes a few seconds, reads nothing of yours, and deletes the folder. Only variables a program needs to start are passed on, so no token of your terminal reaches it.
+
+Good to know:
+
+- The program that runs is the real one. Cairn turns off its updates and telemetry where the tool documents a switch, but cannot promise that it never contacts its maker.
+- Run it again after a tool update. `cairn portability` says when a tool is no longer the one you checked, and the check lists what got worse or better since. Exit code 1 when a tool applies less than it documents, or when the check failed.
+- Kiro and VS Code cannot be checked this way: Kiro needs its own service and your account, VS Code has no command that runs a chat.
+- Some promises do not show in one short session (the model of each agent, the summary after a compaction, the check of an edited note). They stay marked as read in the documentation.
+- The results are kept in `~/.cairn/portability/checks.json`: levels, versions and dates, never what the tool sent.
+
+It also warns when `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME` or `KIRO_HOME` points a tool at another folder than the one Cairn installs in: that tool then sees nothing of your team, without a word.
 
 ### Leave a tool alone
 
@@ -112,6 +139,7 @@ The desktop app and `cairn hub` show the same screens. They are listed here in t
 | Screen | Keys | What you do there |
 |---|---|---|
 | **Home** | `g h` | The week at a glance and what needs you |
+| **Control** | `g k` | What your agents do now, what they may do, which models they use and what it costs: see [Control](#control) |
 | **Improvements** (*Improve*) | `g i` | Fix what the checks find: see [Improve and Quality](#improve-and-quality) |
 | **Brain** | `g b` | Your brains, their notes and backup: see [The Brains screen](#the-brains-screen) |
 | **Packs** | `g p` | Turn packs and their agents on or off: see [Packs and usage](#packs-and-usage) |
@@ -930,6 +958,19 @@ cairn workspace list                   # past sessions
 ```
 
 Details: [How to run agent sessions](/docs/use/tools/workspace/).
+
+## Control
+
+**Control** gathers on one screen what you otherwise look for on four. At the top, **Needs you** lists what waits for you, one line each: a session that asks a question, a session that acts without asking, improvements to review, a tool on the way to its limit. Each line takes you where you answer it. When nothing waits, it says **All clear**.
+
+Under it, one tile per subject, each with a way further:
+
+- **Now**: the sessions that run on this computer, what each one does, with its tool and its level of autonomy. A click opens the session.
+- **Rights**: how many running sessions are on each level of autonomy, and which ones act alone for a while. You change a level in the session itself.
+- **Models**: which model each tool uses for light, standard and deep work, and how many agents ask for each. You change them in **Team › Models**.
+- **Spend**: what each tool used of its plan, in its own unit, with the forecast at reset. The detail is in **Usage**.
+
+Other parts of Cairn add their own tile here as they arrive; a tile that has more to show opens on a page of its own, with a way back to Control.
 
 ## Scheduled tasks
 

@@ -237,8 +237,8 @@ hooks, env files, `package.json`) and links are marked `care` in the status; `br
 (`copy_needs_look`, names in the message) until `confirm: true`, sent after the person saw the list.
 
 **Never losing work.** `removeCopy` refuses (`copy_has_work`) while the copy's tree differs from what was brought
-back, while the copy holds files git ignores (`ignored`: made there, never brought back, so they exist nowhere
-else), and when git cannot tell (`known: false`). A copy is reported removed only when its folder is gone: when
+back, while the copy holds files git ignores or git projects of their own (`ignored`: made there, never brought
+back, so they exist nowhere else), and when git cannot tell (`known: false`). A copy is reported removed only when its folder is gone: when
 git cannot remove it Cairn deletes the folder itself, only at its own path under the copies folder, and otherwise
 keeps the description and answers `copy_remove_failed`. Only `discard: true`, sent after a second explicit click or typed
 by the person, passes. Forgetting a session follows the same rule and deletes nothing when refused. Old sessions
