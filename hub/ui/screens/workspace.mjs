@@ -28,6 +28,7 @@ import { Conversation, MessageBox, PlanLine } from '../components/ws-conversatio
 import { SignInNotice } from '../components/ws-signin.mjs';
 import { TrustBanner } from '../components/ws-autonomy.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
+import { ThisComputer } from '../components/ws-machine.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
 import { CopyBar } from '../components/ws-copy.mjs';
@@ -183,7 +184,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
     ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}
     ${ws.status === 'ready' && found.length ? html`<div ref=${grid} class=${`ws-shell ${showList ? 'has-list' : ''} ${showSide ? 'has-side' : ''} ${current || wide ? 'has-current' : ''}`}>
-      ${showList ? html`<${SessionList} sessions=${sessions} projects=${projects} at=${at} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} />
+      ${showList ? html`<${SessionList} sessions=${sessions} projects=${projects} at=${at} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} onChanged=${ws.reload} />
         <${Resizer} panel="list" value=${prefs.listWidth} limits=${LIST_WIDTH} label="Width of the sessions list"
           onLive=${(px) => applyWidth('--ws-list-w', px)} onDone=${(px) => setPrefs({ listWidth: px })} />` : null}
       ${current
@@ -229,7 +230,7 @@ function PanelButton({ panel, shown, onPrefs }) {
     label=${`${shown ? 'Hide' : 'Show'} ${what} (Ctrl ${panel === 'list' ? 'B' : '.'})`} onClick=${() => onPrefs((p) => withPanel(p, panel, !shown))} />`;
 }
 
-function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, onPrefs }) {
+function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, onPrefs, onChanged }) {
   const [query, setQuery] = useState('');
   const shown = filterSessions(sessions, query);
   const groups = groupSessionsBy(shown, prefs.groupBy, prefs.pinned, projects);
@@ -275,6 +276,7 @@ function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, 
         </ul>
       </section>`)}
     </div>
+    <${ThisComputer} open=${sessions.filter((s) => s.live).length} prefs=${prefs} onPrefs=${onPrefs} onChanged=${onChanged} />
   </nav>`;
 }
 
@@ -475,7 +477,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const placeholder = next ? `Write the next message; ${next.label} takes over with this conversation.`
     : !can ? (targets.length ? 'This session has ended and its tool cannot reopen it. Pick another tool below to go on.' : 'This session has ended and its tool cannot reopen it. Start a new chat.')
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
-      : 'Write a message to continue this session…';
+      : state.status === 'asleep' ? 'Asleep, using no memory. Your next message wakes it…'
+        : 'Write a message to continue this session…';
   const many = state.agents.length > 1;
   // One dial: the three levels of detail, then the trace when several agents worked. Ctrl O walks the levels.
   const stops = dialStops(DETAILS, { trace: many });

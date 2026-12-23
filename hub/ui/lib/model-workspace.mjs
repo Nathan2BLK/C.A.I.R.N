@@ -9,6 +9,7 @@ export const STATE_META = {
   working: { word: 'Working', waymark: 'info', tone: 'info' },
   starting: { word: 'Starting', waymark: 'pending', tone: 'neutral' },
   ready: { word: 'Your turn', waymark: 'ok', tone: 'ok' },
+  asleep: { word: 'Asleep', waymark: 'pending', tone: 'neutral' },
   ended: { word: 'Ended', waymark: 'pending', tone: 'neutral' },
   stopped: { word: 'Stopped', waymark: 'pending', tone: 'neutral' },
   failed: { word: 'Failed', waymark: 'problem', tone: 'error' },
@@ -19,6 +20,7 @@ const GROUPS = [
   { id: 'needs', label: 'Needs you', states: ['needs-you'] },
   { id: 'working', label: 'Working', states: ['working', 'starting'] },
   { id: 'ready', label: 'Your turn', states: ['ready'] },
+  { id: 'asleep', label: 'Asleep', states: ['asleep'] },
   { id: 'ended', label: 'Ended', states: ['ended', 'stopped', 'failed'] },
 ];
 
@@ -40,6 +42,26 @@ export const LEVELS = [
 ];
 /** A level to start another session with: Full trust is given to one session, never carried over. */
 export const carriedLevel = (value) => (value === 'full' ? 'ask' : value);
+/** Memory in the unit people see in their system's own tools. */
+export const fmtMemory = (bytes) => (!Number.isFinite(bytes) ? null : bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`);
+
+/** The "This computer" panel: the memory bar in parts of 100, and one row per open session, heaviest first. */
+export function machineModel(data, now = new Date()) {
+  const { memory: { total, free, cairn }, sessions, limit } = data;
+  const agents = sessions.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
+  const used = Math.max(0, total - free);
+  const part = (bytes) => Math.min(100, Math.max(0, (bytes / total) * 100));
+  const mine = Math.min(used, agents + cairn);
+  const rows = [...sessions].sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0)).map((s) => {
+    const quiet = s.status === 'ready' && s.updatedAt ? Math.floor((now.getTime() - Date.parse(s.updatedAt)) / 60000) : null;
+    return { id: s.id, name: sessionName(s), tool: toolName(s.tool), status: s.status, state: quiet !== null && quiet >= 1 ? `Your turn for ${quiet >= 60 ? `${Math.floor(quiet / 60)} h` : `${quiet} min`}` : stateMeta(s.status).word, memory: fmtMemory(s.bytes), programs: s.programs, canSleep: s.canSleep };
+  });
+  return {
+    bar: { mine: part(mine), other: part(used - mine) }, total: fmtMemory(total), free: fmtMemory(free), agents: fmtMemory(agents), cairn: fmtMemory(cairn),
+    measured: !sessions.length || sessions.some((s) => s.bytes !== null), tight: free / total < 0.1, open: sessions.length, limit, full: sessions.length >= limit, rows, sleepable: rows.filter((r) => r.canSleep),
+  };
+}
+
 /** Whole minutes until `until`, or null when there is none. */
 export const minutesLeft = (until, now = new Date()) => (until && Number.isFinite(Date.parse(until)) ? Math.max(0, Math.ceil((Date.parse(until) - now.getTime()) / 60000)) : null);
 export const levelLabel = (value) => (LEVELS.find((l) => l.value === value) || LEVELS[0]).label;

@@ -44,7 +44,7 @@ import { PROJECT_ID } from '../workspace/projects.mjs';
 import { SignInError, SignInService } from '../workspace/signin.mjs';
 import { HubError } from './util.mjs';
 
-const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'settings', 'switch']);
+const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'sleep', 'settings', 'switch']);
 const ID = /^ws-[a-z0-9-]{4,40}$/;
 
 const asHub = (error) => (error instanceof WorkspaceError || error instanceof SignInError ? new HubError(error.status, error.code, error.message) : error);
@@ -136,6 +136,11 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace/folders', { data: ensure().folders(params.get('path')) });
         return true;
       }
+      if (path === '/api/workspace/machine') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        envelope(res, 'workspace/machine', { data: await ensure().machine() });
+        return true;
+      }
       if (path === '/api/workspace/rules') {
         if (method === 'POST') {
           const body = await readBody(req);
@@ -215,9 +220,10 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
       if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
       const body = await readBody(req);
       const m = ensure();
-      const data = verb === 'prompt' ? m.prompt(id, body.text)
+      const data = verb === 'prompt' ? await m.prompt(id, body.text)
         : verb === 'answer' ? m.answer(id, body.request, body.option)
           : verb === 'interrupt' ? m.interrupt(id)
+            : verb === 'sleep' ? m.sleep(id)
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
                 : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null, confirm: body.confirm === true })
