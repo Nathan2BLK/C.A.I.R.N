@@ -20,7 +20,8 @@ import { validAgent, validModel, validOptionValue, validToolSessionId } from './
 import { rememberToolOptions } from './options.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
-import { bringBack, COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, workPlaces } from './copies.mjs';
+import { COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, workPlaces } from './copies.mjs';
+import { bringBack, land, lastLandingOf, landingView, putBackLanding, undoLanding } from './landings.mjs';
 import { ProjectStore, PROJECT_COLORS, PROJECT_ID, cleanName, projectFolder, projectId } from './projects.mjs';
 import { CreationIndex } from './creations.mjs';
 
@@ -151,6 +152,8 @@ export class WorkspaceManager {
     this.chatsDir = join(this.cairnHome, 'workspace', 'chats');
     // Sessions that work on a separate copy of a folder: one git worktree each, described beside it.
     this.copiesDir = join(this.cairnHome, 'workspace', 'copies');
+    // What was brought from a copy into the person's folder, kept so it can be undone (landings.mjs).
+    this.landingsDir = join(this.cairnHome, 'workspace', 'landings');
     this.sessions = new Map(); // id -> record
     this.index = this.#readIndex();
     this.#closeLost();
@@ -776,7 +779,7 @@ export class WorkspaceManager {
   /** What a session's separate copy holds: files changed, and how many were not brought back yet. */
   copy(id) {
     const { copy } = this.#sessionCopy(id);
-    return { ...copyStatus(copy), busy: this.#busyOn(copy) };
+    return { ...copyStatus(copy), busy: this.#busyOn(copy), landing: landingView(lastLandingOf(this.landingsDir, copy.id)) };
   }
 
   /**
@@ -786,9 +789,24 @@ export class WorkspaceManager {
   bringBack(id, { confirm = false } = {}) {
     const { copy } = this.#sessionCopy(id);
     if (this.#busyOn(copy)) throw new WorkspaceError(409, 'copy_busy', 'The agent is still working on the copy. Wait for it to finish its turn, or stop it, then bring the work back.');
-    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, id: copy.id, confirm: confirm === true, now: this.now }));
-    return { brought: result.brought, files: result.files, copy: { ...result.status, busy: false } };
+    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, id: copy.id, confirm: confirm === true, now: this.now }));
+    return { brought: result.brought, files: result.files, landing: result.landing, undoWhy: result.undoWhy, copy: { ...result.status, busy: false, landing: result.landing } };
   }
+
+  /** Bring some files, from one or more copies, in one go (landings.mjs). `parts`: [{ session, paths }]. */
+  bringParts(parts, { confirm = false } = {}) {
+    const from = parts.map(({ session, paths = null }) => ({ copy: this.#sessionCopy(session).copy, paths }));
+    if (from.some(({ copy }) => this.#busyOn(copy))) throw new WorkspaceError(409, 'copy_busy', 'An agent is still working on one of these copies. Wait for it to finish its turn, or stop it.');
+    const { statuses, ...result } = this.#copyCall(() => land({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, parts: from.map(({ copy, paths }) => ({ id: copy.id, paths })), confirm: confirm === true, now: this.now }));
+    return result;
+  }
+
+  /** The last thing brought from a session's copy, also when the copy or the history is gone. */
+  landingOf(id) { return COPY_ID.test(String(id)) ? landingView(lastLandingOf(this.landingsDir, this.sessions.get(id)?.meta?.copy ?? this.index.find((row) => row.id === id)?.meta?.copy ?? id)) : null; }
+
+  /** Take what was brought out of the person's folder again, or put it back. Only those changes, all or nothing. */
+  undoLanding(id) { return this.#copyCall(() => undoLanding({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, id, now: this.now })); }
+  putBackLanding(id) { return this.#copyCall(() => putBackLanding({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, id })); }
 
   /**
    * Remove a session's copy and keep its history. Refused while a session runs on it, and while it holds work
