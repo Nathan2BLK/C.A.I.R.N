@@ -1,18 +1,36 @@
 {
   "schema": "cairn.release-story/1",
   "version": "next",
-  "headline": "Decide how much your agents do alone, and see all they made",
-  "summary": "Pick how much agents do alone and where they work. Every session, question and document sits on one page. Tasks run on a schedule, a team can share one brain, and you make your own agents and packs.",
+  "headline": "See what your agents did, what it cost, and whether it is really done",
+  "summary": "A Control screen shows what waits for you. Cairn checks an agent's \"done\" against what the session shows, compares tools on the same task, and proves its own promises on your computer.",
   "highlights": [
     {
-      "id": "autonomy",
-      "title": "You choose how much they do alone, and where",
-      "pitch": "Controlled asks you each time. Assisted lets low-risk work go ahead and says why it asks for the rest. Full trust lasts an hour at most. Work on a separate copy and your own files stay as they are until you click Bring back to my folder. A copy is not a locked room, and Cairn says so.",
+      "id": "control",
+      "title": "One screen to stay in charge",
+      "pitch": "Control puts what waits for you on top, one line each, and you answer or stop your agents from there. Under it: the sessions running now, how much each may do alone, the model each tool uses and what is left of each plan. Every tile takes you to the place where you change it.",
       "image": {
-        "name": "autonomy",
-        "alt": "The Workspace: a session working on a separate copy, with the files changed there and the button to bring them back.",
+        "name": "control",
+        "alt": "The Control screen: what needs you on top, then tiles for the sessions running now, their rights, the models and the spend.",
         "shot": {
-          "route": "#/workspace/ws-mock-kiro",
+          "route": "#/control",
+          "wait": 1600
+        }
+      },
+      "try": {
+        "label": "Open Control",
+        "href": "#/control"
+      },
+      "docs": "docs/USER-GUIDE.md#control"
+    },
+    {
+      "id": "proof",
+      "title": "\"Done, the tests pass\": is it true?",
+      "pitch": "Under the agent's last words, the Workspace says Proved, Not verified or Contradicted, with the reason in plain words. Fixed rules read the commands that ran, how they ended and the files changed after. No model is asked, and Cairn runs nothing for it.",
+      "image": {
+        "name": "proof",
+        "alt": "The Workspace: under the agent's answer, the line that says whether the session backs what it claims.",
+        "shot": {
+          "route": "#/workspace/ws-mock-proof",
           "wait": 1600
         }
       },
@@ -20,35 +38,35 @@
         "label": "Open the Workspace",
         "href": "#/workspace"
       },
-      "docs": "docs/howto/workspace.md#how-much-the-agents-do-alone"
+      "docs": "docs/howto/workspace.md"
     },
     {
-      "id": "projects",
-      "title": "Every session, question and document on one page",
-      "pitch": "All sessions puts what your agents ask first, and you answer right there. Work is sorted by project: a folder and everything your sessions did in it. Creations shows what they made: documents, tables, pictures and code, ready to open.",
+      "id": "compare",
+      "title": "Same task, several tools, you keep the best",
+      "pitch": "Give one request to two, three or four tools or models. Each works on its own copy of your project, and the results come side by side: time, files, use and answer. Keep one, or pieces of several, and undo if you change your mind.",
       "image": {
-        "name": "projects",
-        "alt": "All sessions: the questions waiting for you first, then the sessions of each project.",
+        "name": "compare",
+        "alt": "A comparison: the results of the same request in several tools, side by side.",
         "shot": {
-          "route": "#/workspace/all",
+          "route": "#/workspace/cmp-mock-distance",
           "wait": 1600
         }
       },
       "try": {
-        "label": "Open All sessions",
-        "href": "#/workspace/all"
+        "label": "Open Comparisons",
+        "href": "#/workspace/comparisons"
       },
-      "docs": "docs/howto/workspace.md#all-your-sessions-on-one-page"
+      "docs": "docs/howto/workspace.md#compare-tools-or-models"
     },
     {
-      "id": "workspace",
-      "title": "A Workspace of its own, and any AI tool in the same conversation",
-      "pitch": "The Workspace opens in its own window. Each agent has a face that shows whether it is working, waiting or done. Start in Copilot, carry on in Kiro or Claude Code from your next message. A signed-out tool signs in again from there.",
+      "id": "cost",
+      "title": "Know what a conversation costs before you send",
+      "pitch": "A gauge says how full the conversation is and what fills it. Cairn warns before the waste, and one click starts fresh with a summary. This computer shows the memory your sessions hold, and lets the idle ones sleep until your next message.",
       "image": {
-        "name": "workspace",
-        "alt": "The Workspace: a session with the agents' stone faces, the detail dial and the plan as a cairn in the title bar.",
+        "name": "cost",
+        "alt": "Conversations and cost: how full each open conversation is, and what fills it.",
         "shot": {
-          "route": "#/workspace/ws-mock-claude",
+          "route": "#/control/cost",
           "wait": 1600
         }
       },
@@ -56,62 +74,43 @@
         "label": "Open the Workspace",
         "href": "#/workspace"
       },
-      "docs": "docs/howto/workspace.md#make-it-yours"
+      "docs": "docs/howto/workspace.md#see-what-fills-a-conversation-and-what-the-next-message-costs"
     },
     {
-      "id": "scheduled",
-      "title": "Work that runs while you are away",
-      "pitch": "Give an AI tool or one of your scripts a time: every morning, on weekdays, or a real cron expression, always said in plain words. An AI task only reads, or edits one folder, and never runs a command. Limits on time and runs per day are set from the start, and a task that keeps failing turns itself off.",
+      "id": "guarantees",
+      "title": "Promises you can check yourself",
+      "pitch": "Cairn lists what it promises: it runs on your computer, goes online only when you say, keeps private notes private. Then it checks each promise on your own installation, and says which ones are only words. Every time Cairn goes online is written down for you.",
       "image": {
-        "name": "scheduled",
-        "alt": "The Scheduled screen: your own tasks and Cairn's jobs, each with its next run in plain words.",
+        "name": "guarantees",
+        "alt": "Guarantees: each promise with how it is held and the result of its check on this computer.",
         "shot": {
-          "route": "#/scheduled",
-          "wait": 1400
+          "route": "#/control/guarantees",
+          "wait": 1600
         }
       },
       "try": {
-        "label": "Open Scheduled",
-        "href": "#/scheduled"
+        "label": "Check the promises",
+        "href": "#/control/guarantees"
       },
-      "docs": "docs/howto/schedule.md"
+      "docs": "docs/USER-GUIDE.md"
     },
     {
-      "id": "shared-brain",
-      "title": "Several people, one brain",
-      "pitch": "Two people wrote in the same brain? Cairn brings the notes together one by one and loses nothing. When both rewrote the same passage, it keeps the two and shows you which to settle. Set a brain to Shared with a team and it can stay in step every hour.",
+      "id": "brain-map",
+      "title": "A brain that shows itself and stays true",
+      "pitch": "The Map draws every note as a stone, with its links, and finds a note by what it says. A note that stopped being true says so, and three notes a day are picked for you to look at, shared out in a team brain. Cairn can also notice what you keep telling your tools, if you turn that on.",
       "image": {
-        "name": "shared-brain",
-        "alt": "The settings of a brain, with who writes in it: only you, or a team.",
+        "name": "brain-map",
+        "alt": "The Map of a brain: notes as stones, linked by lines.",
         "shot": {
-          "route": "#/brain/own?tab=settings",
-          "wait": 1600,
-          "scroll": "[aria-label=\"Who writes in this brain\"]"
+          "route": "#/brain/own?tab=map",
+          "wait": 2500
         }
       },
       "try": {
         "label": "Open your brains",
         "href": "#/brain"
       },
-      "docs": "docs/USER-GUIDE.md#cairn-brain-sync-save-a-brain-to-its-remote"
-    },
-    {
-      "id": "create",
-      "title": "Make your own agents, skills and packs",
-      "pitch": "Say what you need in one sentence and the coach builds it with you, or fill a form step by step. Nothing is saved before you say yes. Packs have their own screen too: see what each one holds, needs and risks, and turn single agents off.",
-      "image": {
-        "name": "create",
-        "alt": "Team › Create: a box to say what you need, the coach's answer beside it, and the form to fill step by step.",
-        "shot": {
-          "route": "#/create",
-          "wait": 1400
-        }
-      },
-      "try": {
-        "label": "Open Create",
-        "href": "#/create"
-      },
-      "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
+      "docs": "docs/USER-GUIDE.md"
     }
   ]
 }
