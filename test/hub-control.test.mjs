@@ -10,10 +10,8 @@ import { ROUTES } from '../hub/ui/lib/router.mjs';
 const ui = fileURLToPath(new URL('../hub/ui/', import.meta.url));
 const read = (path) => readFileSync(join(ui, path), 'utf8');
 const mock = (name) => JSON.parse(read(`mock/${name}.json`).replace(/"@now\(([^)]*)\)"/g, '"2026-01-01T00:00:00Z"')).data;
-// panels/index.mjs imports no browser code, but a filled panel does: the registry is read as text, its helpers imported alone.
-globalThis.location ??= { search: '', hash: '' };
-globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-const { PANEL_SLOTS, panelProblem, cleanSignal } = await import('../hub/ui/panels/index.mjs');
+// A filled panel imports components that need a browser: the contract is read alone, the panels as text.
+const { PANEL_SLOTS, panelProblem, cleanSignal } = await import('../hub/ui/panels/contract.mjs');
 
 const session = (over) => ({ id: 's', tool: 'claude-code', status: 'working', live: true, mode: 'ask', title: 'Fix the export', updatedAt: '2026-01-01T10:00:00Z', ...over });
 
@@ -68,12 +66,13 @@ test('control: Needs you gathers the lines, each with where it is answered', () 
 
 test('control: every slot has its file and its stylesheet, and a filled one keeps the contract', async () => {
   const html = read('index.html');
-  assert.deepEqual([...PANEL_SLOTS].sort(), readdirSync(join(ui, 'panels')).filter((f) => f !== 'index.mjs').map((f) => f.replace(/\.mjs$/, '')).sort(), 'one file per slot, no other file');
+  assert.deepEqual([...PANEL_SLOTS].sort(), readdirSync(join(ui, 'panels')).filter((f) => f !== 'index.mjs' && f !== 'contract.mjs').map((f) => f.replace(/\.mjs$/, '')).sort(), 'one file per slot, no other file');
   for (const slot of PANEL_SLOTS) {
     assert.ok(existsSync(join(ui, `styles/panels/${slot}.css`)), `styles/panels/${slot}.css`);
     assert.ok(html.includes(`href="styles/panels/${slot}.css"`), `${slot}.css is linked`);
     const source = read(`panels/${slot}.mjs`);
     assert.match(source, /export default /);
+    assert.match(read('panels/index.mjs'), new RegExp(`import ${slot} from './${slot}\\.mjs';`), `${slot} is read by the registry`);
     if (/export default null;/.test(source)) continue;
     assert.match(source, new RegExp(`id: '${slot}'`), `${slot}: id is the file's name`);
     for (const key of ['title', 'lede', 'Tile']) assert.match(source, new RegExp(`\\b${key}\\b`), `${slot}: ${key}`);
