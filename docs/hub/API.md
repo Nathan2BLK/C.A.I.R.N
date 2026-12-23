@@ -371,6 +371,10 @@ Returns the enabled packs and the available packs, the artifacts rendered per ha
 }
 ```
 
+### `GET /api/portability`
+
+Needs the token (it can name folders of this computer). What the team keeps in each AI tool, the same answer as `cairn portability --json` (`cairn.portability/1`): `tools[]` with `id`, `title`, `present`, `installed`, `start`, `check` (`state`: `current`, `changed`, `never` or `impossible`; `version`, `at`, `installedVersion`, `reason`), `documentedOn`, `counts`, `warnings[]` and `promises[]` (`id`, `title`, `level`: `applied`, `asked` or `missing`; `note`, `basis`: `seen`, `seen-before-update` or `documented`; `broken` and `expected` when the real tool applied less than it documents). Read-only: it starts no tool, and no route does. The check itself is a command: `cairn portability check`.
+
 ### `GET /api/packs/item?pack=&kind=&name=`
 
 One part of a pack, opened, whether the pack is on or off (`core/pack-item.mjs`). Needs the token: it returns text people wrote. `kind` is `agent`, `skill`, `mode`, `mcp`, `rules`, `preset`, `branding`, `templates`, `models` or `recipe`; `name` is the part's name in `contents` (empty for the kinds a pack holds once: `rules`, `branding`, `templates`, `models`). `data` has `pack`, `kind`, `name` and:

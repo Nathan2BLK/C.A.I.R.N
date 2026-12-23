@@ -261,7 +261,8 @@ export function readTestSummary(output) {
   const jest = lastMatch(text, /^\s*Tests:?\s+(.*(?:passed|failed|total).*)$/gm);
   if (jest) {
     const files = lastMatch(text, /^\s*Test (?:Suites|Files):?\s+(.*)$/gm);
-    return { passed: count(jest[1], /(\d+) passed/), failed: count(jest[1], /(\d+) failed/) + (files ? count(files[1], /(\d+) failed/) : 0), by: 'jest' };
+    // A file that could not load fails without a failed test: count the files only when no test is counted as failed.
+    return { passed: count(jest[1], /(\d+) passed/), failed: count(jest[1], /(\d+) failed/) || (files ? count(files[1], /(\d+) failed/) : 0), by: 'jest' };
   }
   // pytest: "==== 1 failed, 4 passed in 0.12s ===="
   const pytest = lastMatch(text, /^=+ (.*?) in [\d.]+ ?s(?:econds)?(?: \([^)]*\))? =+\s*$/gm);

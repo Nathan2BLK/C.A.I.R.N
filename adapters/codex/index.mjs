@@ -76,13 +76,14 @@ export const CODEX_HOOK_TIMEOUT_SECONDS = 10;
 // no hook the user has not trusted (`/hooks` in a session), whatever this file says.
 export const CODEX_HOOKS = Object.freeze([
   ['SessionStart', ['hook', 'session-start', '--harness', HARNESS]],
+  ['PostToolUse', ['hook', 'post-edit', '--harness', HARNESS], '^apply_patch$'],
 ]);
 
 function hookLines({ launcher, platform }) {
   const start = cairnLauncher(launcher);
-  return CODEX_HOOKS.flatMap(([event, words]) => {
+  return CODEX_HOOKS.flatMap(([event, words, matcher]) => {
     const command = shellCommand(start, words, { shell: hookShell(platform) });
-    return command ? [`[[hooks.${event}]]`, `[[hooks.${event}.hooks]]`, 'type = "command"', `command = ${tomlString(command)}`, `timeout = ${CODEX_HOOK_TIMEOUT_SECONDS}`, ''] : [];
+    return command ? [`[[hooks.${event}]]`, ...(matcher ? [`matcher = ${tomlString(matcher)}`] : []), `[[hooks.${event}.hooks]]`, 'type = "command"', `command = ${tomlString(command)}`, `timeout = ${CODEX_HOOK_TIMEOUT_SECONDS}`, ''] : [];
   });
 }
 

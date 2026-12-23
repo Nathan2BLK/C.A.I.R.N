@@ -48,19 +48,26 @@ ${agent.contract}
 `;
 }
 
-const START_HOOK = ['hook', 'session-start', '--harness', 'copilot'];
+// Event, words after the Cairn launcher, and the tools it follows (a regular expression over the tool's name).
+export const COPILOT_HOOKS = Object.freeze([
+  ['sessionStart', ['hook', 'session-start', '--harness', 'copilot']],
+  ['postToolUse', ['hook', 'post-edit', '--harness', 'copilot'], '^(create|edit|apply_patch)$'],
+]);
 export const COPILOT_HOOK_TIMEOUT_SECONDS = 10;
 
 /**
- * ~/.copilot/hooks/cairn.json, a file of Cairn's own: the brain digest at the start of a session, as Kiro and
- * Claude Code already have. Each shell gets its own command line; one it cannot take safely is left out.
+ * ~/.copilot/hooks/cairn.json, a file of Cairn's own: the brain digest at the start of a session and
+ * the check of a brain note after an edit, as Kiro and Claude Code already have. Each shell gets its own command line; one it cannot take safely is left out.
  */
 export function copilotHooks({ launcher } = {}) {
   const start = cairnLauncher(launcher);
-  const lines = Object.fromEntries([['bash', 'posix'], ['powershell', 'powershell']]
-    .map(([key, shell]) => [key, shellCommand(start, START_HOOK, { shell })]).filter(([, line]) => line));
-  if (Object.keys(lines).length === 0) return null;
-  return { version: 1, hooks: { sessionStart: [{ type: 'command', ...lines, timeoutSec: COPILOT_HOOK_TIMEOUT_SECONDS, comment: 'cairn:managed-file' }] } };
+  const hooks = {};
+  for (const [event, words, matcher] of COPILOT_HOOKS) {
+    const lines = Object.fromEntries([['bash', 'posix'], ['powershell', 'powershell']]
+      .map(([key, shell]) => [key, shellCommand(start, words, { shell })]).filter(([, line]) => line));
+    if (Object.keys(lines).length) hooks[event] = [{ type: 'command', ...(matcher ? { matcher } : {}), ...lines, timeoutSec: COPILOT_HOOK_TIMEOUT_SECONDS, comment: 'cairn:managed-file' }];
+  }
+  return Object.keys(hooks).length ? { version: 1, hooks } : null;
 }
 
 export const copilotAdapter = Object.freeze({

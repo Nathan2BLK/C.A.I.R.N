@@ -110,6 +110,8 @@ cairn portability check           # start the real tools once and look (free)
 cairn portability check copilot   # one of them: claude-code, codex or copilot
 ```
 
+In the app, **Control › Portability** shows the same table.
+
 The same team in every tool is only true when the tool applies a rule itself. `cairn portability` starts nothing and gives, for each promise (your rules reach every agent, the coordinator starts only its team, a specialist only has the tools of its role, the brain tools are there...), one word per tool:
 
 - **yes**: the tool applies it. The model cannot do otherwise.

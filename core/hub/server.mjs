@@ -26,6 +26,7 @@ import { featureStates } from '../features.mjs';
 import { guaranteesView } from '../guarantees/check.mjs';
 import { GithubSignIn } from '../github/signin.mjs';
 import { githubReposView, githubSignInView, githubView } from './github.mjs';
+import { portabilityReport } from '../portability/report.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchPage, launchUrl, sameLaunchKey } from './launch.mjs';
@@ -284,6 +285,9 @@ export function createHub({
     { method: 'GET', path: '/api/install', auth: 'open', handle: read('install', () => data.install()) },
     // A pack's part as written (an agent's contract, a skill's text): content, so it needs the token.
     { method: 'GET', path: '/api/packs/item', auth: 'token', handle: read('packs/item', (params) => data.packItem({ pack: params.get('pack') ?? '', kind: params.get('kind') ?? '', name: params.get('name') ?? '' })) },
+    // What the team keeps in each AI tool, from the saved checks. It names folders of this computer, so it needs
+    // the token. No route starts a check: it runs the real tools, so the person types it (cairn portability check).
+    { method: 'GET', path: '/api/portability', auth: 'token', handle: read('portability', () => ({ notes: [], data: portabilityReport({ home }) })) },
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
     { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
     // The feature switches (core/features.mjs): what this version shows, what waits for a later one.

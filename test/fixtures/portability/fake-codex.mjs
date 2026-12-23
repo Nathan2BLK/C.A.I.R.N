@@ -9,6 +9,8 @@ if (args[0] === '--cairn-fake') {
   if (args.includes('--version')) { console.log('codex-cli 9.8.7'); process.exit(0); }
   const home = process.env.CODEX_HOME;
   if (process.env.CAIRN_FAKE_SECRET || !home || home !== join(process.env.HOME, '.codex')) { console.error('not isolated'); process.exit(3); }
+  // Hooks run untrusted only in the folder the check made: never in one the person uses.
+  if (args.includes('--dangerously-bypass-hook-trust') && !/[\\/]cairn-portability-[^\\/]+[\\/]/.test(home)) { console.error('hook trust skipped outside the temporary home'); process.exit(3); }
   if (mode === 'silent') { console.error(`no model for ${home}`); process.exit(1); }
   const url = /base_url = "([^"]+)"/.exec(readFileSync(join(home, 'config.toml'), 'utf8'))[1];
   const profile = readFileSync(join(home, 'cairn.config.toml'), 'utf8');

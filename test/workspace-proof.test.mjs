@@ -104,7 +104,9 @@ test('proof: a test summary is read from whole lines only', () => {
   const table = [
     [NODE_PASS, 12, 0, 'node'], ['ℹ tests 5\nℹ pass 4\nℹ fail 1\n', 4, 1, 'node'], ['# pass 3\n# fail 0\n# cancelled 2\n', 3, 2, 'node'],
     ['Test Suites: 2 passed, 2 total\nTests:       12 passed, 12 total\n', 12, 0, 'jest'], ['Tests:       1 failed, 12 passed, 13 total', 12, 1, 'jest'],
-    [' Test Files  1 failed | 3 passed (4)\n      Tests  2 failed | 30 passed (32)\n', 30, 3, 'jest'],
+    [' Test Files  1 failed | 3 passed (4)\n      Tests  2 failed | 30 passed (32)\n', 30, 2, 'jest'],
+    ['Test Suites: 1 failed, 6 passed, 7 total\nTests:       1 failed, 23 passed, 24 total\n', 23, 1, 'jest'],
+    ['Test Suites: 1 failed, 2 passed, 3 total\nTests:       12 passed, 12 total\n', 12, 1, 'jest'],
     ['===== 5 passed in 0.12s =====', 5, 0, 'pytest'], ['=== 1 failed, 4 passed, 2 warnings in 1.50s ===', 4, 1, 'pytest'], ['=== 3 passed, 1 error in 0.4s ===', 3, 1, 'pytest'], ['===== no tests ran in 0.01s =====', 0, 0, 'pytest'],
     ['test result: ok. 5 passed; 0 failed; 0 ignored\n\ntest result: FAILED. 2 passed; 1 failed; 0 ignored\n', 7, 1, 'cargo'],
     ['  12 passing (40ms)\n  1 failing\n', 12, 1, 'mocha'], ['Passed!  - Failed:     0, Passed:    14, Skipped: 0', 14, 0, 'dotnet'],
@@ -386,6 +388,20 @@ test('proof: the tally counts last answers by verdict, leaves out sessions at wo
   assert.match(panel, /proofTally\(/);
   assert.doesNotMatch(panel, /workspaceRequest\([^)]*,/, 'no request with a body: the panel never writes');
   assert.match(panel, /verdict === 'contradicted'/, 'only a contradicted answer raises a line on Control');
+});
+
+test('proof: the sample sessions show the three verdicts, and each stored verdict is what the rules give', () => {
+  const mock = (name) => JSON.parse(readFileSync(new URL(`../hub/ui/mock/${name}.json`, import.meta.url), 'utf8')).data;
+  const rows = mock('workspace').sessions;
+  const seen = {};
+  for (const id of ['ws-mock-proof', 'ws-mock-proof-search', 'ws-mock-proof-list']) {
+    const { summary, state } = mock(`workspace-sessions-${id}`);
+    assert.deepEqual(summary.proof, proofSummary(state), `${id}: the stored verdict is the computed one`);
+    assert.deepEqual(rows.find((row) => row.id === id).proof, summary.proof, `${id}: the list says the same`);
+    seen[summary.proof.verdict] = id;
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ['contradicted', 'proved', 'unverified']);
+  assert.deepEqual(proofTally(rows).count, { proved: 1, unverified: 1, contradicted: 1 });
 });
 
 test('proof: the session keeps the end of a long output and the exit status the tool gives', () => {
