@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { upsertBrain } from '../core/brain/brains.mjs';
+import { callBrainTool } from '../core/mcp/tools.mjs';
+import { callRecipeTool } from '../core/recipes/mcp.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'cli', 'bin', 'cairn.mjs');
@@ -276,4 +278,20 @@ test('every brain tool description says what it does and when to use it (MCP des
     assert.match(description, /\b(Use|Prefer)\b/, `${name} gives no usage guidance`);
     assert.ok(description.length <= 420, `${name} description stays short: ${description.length}`);
   }
+});
+
+test('an argument a tool does not announce is refused by name, before anything is read or written', async () => {
+  const vault = mkdtempSync(join(tmpdir(), 'cairn-mcp-unknown-'));
+  cpSync(fixture, vault, { recursive: true });
+  const call = (name, args) => callBrainTool(vault, name, args);
+  await assert.rejects(call('brain_search', { query: 'failover', max: 3 }), /Invalid argument: brain_search does not know "max"\. It takes: query, type, limit, /);
+  await assert.rejects(call('brain_handoff_latest', { days: 3 }), /does not know "days"\. It takes no argument/);
+  await assert.rejects(call('brain_append', { note: 'Failover', section: 'Notes', text: 'x', dryRun: true, constructor: 1 }), /"dryRun", "constructor"/);
+  await assert.rejects(call('brain_search', { query: 'x', [`k${'y'.repeat(500)}`]: 1 }), (error) => error.message.length < 400);
+  assert.ok((await call('brain_search', { query: 'failover', limit: 3 })).results, 'known arguments still work');
+  rmSync(vault, { recursive: true, force: true });
+});
+
+test('recipe_run refuses an argument it does not announce', () => {
+  assert.throws(() => callRecipeTool({ name: 'total', file: 'a.csv' }), /recipe_run does not know "file"\. It takes: name, input/);
 });

@@ -9,6 +9,7 @@ export const STATE_META = {
   working: { word: 'Working', waymark: 'info', tone: 'info' },
   starting: { word: 'Starting', waymark: 'pending', tone: 'neutral' },
   ready: { word: 'Your turn', waymark: 'ok', tone: 'ok' },
+  asleep: { word: 'Asleep', waymark: 'pending', tone: 'neutral' },
   ended: { word: 'Ended', waymark: 'pending', tone: 'neutral' },
   stopped: { word: 'Stopped', waymark: 'pending', tone: 'neutral' },
   failed: { word: 'Failed', waymark: 'problem', tone: 'error' },
@@ -19,6 +20,7 @@ const GROUPS = [
   { id: 'needs', label: 'Needs you', states: ['needs-you'] },
   { id: 'working', label: 'Working', states: ['working', 'starting'] },
   { id: 'ready', label: 'Your turn', states: ['ready'] },
+  { id: 'asleep', label: 'Asleep', states: ['asleep'] },
   { id: 'ended', label: 'Ended', states: ['ended', 'stopped', 'failed'] },
 ];
 
@@ -40,11 +42,31 @@ export const LEVELS = [
 ];
 /** A level to start another session with: Full trust is given to one session, never carried over. */
 export const carriedLevel = (value) => (value === 'full' ? 'ask' : value);
+/** Memory in the unit people see in their system's own tools. */
+export const fmtMemory = (bytes) => (!Number.isFinite(bytes) ? null : bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`);
+
+/** The "This computer" panel: the memory bar in parts of 100, and one row per open session, heaviest first. */
+export function machineModel(data, now = new Date()) {
+  const { memory: { total, free, cairn }, sessions, limit } = data;
+  const agents = sessions.reduce((sum, s) => sum + (s.bytes ?? 0), 0);
+  const used = Math.max(0, total - free);
+  const part = (bytes) => Math.min(100, Math.max(0, (bytes / total) * 100));
+  const mine = Math.min(used, agents + cairn);
+  const rows = [...sessions].sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0)).map((s) => {
+    const quiet = s.status === 'ready' && s.updatedAt ? Math.floor((now.getTime() - Date.parse(s.updatedAt)) / 60000) : null;
+    return { id: s.id, name: sessionName(s), tool: toolName(s.tool), status: s.status, state: quiet !== null && quiet >= 1 ? `Your turn for ${quiet >= 60 ? `${Math.floor(quiet / 60)} h` : `${quiet} min`}` : stateMeta(s.status).word, memory: fmtMemory(s.bytes), programs: s.programs, canSleep: s.canSleep };
+  });
+  return {
+    bar: { mine: part(mine), other: part(used - mine) }, total: fmtMemory(total), free: fmtMemory(free), agents: fmtMemory(agents), cairn: fmtMemory(cairn),
+    measured: !sessions.length || sessions.some((s) => s.bytes !== null), tight: free / total < 0.1, open: sessions.length, limit, full: sessions.length >= limit, rows, sleepable: rows.filter((r) => r.canSleep),
+  };
+}
+
 /** Whole minutes until `until`, or null when there is none. */
 export const minutesLeft = (until, now = new Date()) => (until && Number.isFinite(Date.parse(until)) ? Math.max(0, Math.ceil((Date.parse(until) - now.getTime()) / 60000)) : null);
 export const levelLabel = (value) => (LEVELS.find((l) => l.value === value) || LEVELS[0]).label;
 
-const usd = (n) => (n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`);
+export const usd = (n) => (n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`);
 
 /**
  * Usage lines in the tool's own unit; never converted or summed across tools.
@@ -258,16 +280,12 @@ export const sessionName = (s) => s?.toolTitle || s?.title || 'New session';
 
 /**
  * One plain sentence saying what sending the first message will do, for the new-session draft.
- * @param {{ tools: Array<{ id, name }>, compare: boolean, level: string, agent: string|null, model: string|null, folder: string }} draft
+ * @param {{ tools: Array<{ id, name }>, level: string, agent: string|null, model: string|null, folder: string }} draft
  */
-export function draftSentence({ tools = [], compare = false, level = 'ask', agent = null, model = null, folder = '', place = 'folder' } = {}) {
+export function draftSentence({ tools = [], level = 'ask', agent = null, model = null, folder = '', place = 'folder' } = {}) {
   const names = tools.map((t) => t.name || toolName(t.id));
   if (!names.length) return 'Pick a tool to start.';
-  const where = !folder ? 'without a project folder' : place === 'copy' && !compare ? `on a separate copy of ${folderName(folder)}` : `in ${folderName(folder)}`;
-  if (compare) {
-    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-    return `${list} each get the same task ${where}, side by side, in Plan only: they read and plan, nothing is edited.`;
-  }
+  const where = !folder ? 'without a project folder' : place === 'copy' ? `on a separate copy of ${folderName(folder)}` : `in ${folderName(folder)}`;
   const who = agent ? `as ${agent}` : "with the tool's own agent";
   const modelName = model && model !== 'default' ? model : null;
   const how = level === 'plan' ? 'reads and plans; edits and commands are refused'
@@ -453,5 +471,5 @@ export const STARTERS = [
   { id: 'ask', icon: 'spark', title: 'Ask something', body: 'A question, an idea, a text to improve. No folder needed.', text: '' },
   { id: 'project', icon: 'editor', title: 'Work in a project', body: 'Pick a folder: the agents read it, and change it when you allow it.', folder: true },
   { id: 'create', icon: 'team', title: 'Make an agent or a skill', body: 'The coach asks what you need and builds it with you.', text: 'Ask the coach to create an agent, skill, mode, rule or pack for my Cairn team with the create skill and Cairn\'s checks: ', needsCairn: true },
-  { id: 'compare', icon: 'route', title: 'Compare my tools', body: 'The same task on each tool, side by side, in Plan only.', compare: true, needsTools: 2 },
+  { id: 'compare', icon: 'route', title: 'Compare tools or models', body: 'The same task, each on its own copy. Keep one, or pieces of each.', compare: true },
 ];

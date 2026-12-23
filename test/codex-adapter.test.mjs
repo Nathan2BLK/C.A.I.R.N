@@ -98,6 +98,8 @@ test('codex: only the shipped read tools of the brain are approved in advance, a
   }
   assert.deepEqual(tables['mcp_servers.cairn'], { command: '/opt/n o/node', args: ['/opt/c/cairn.mjs', 'mcp', 'serve'], env_vars: ['CAIRN_BRAIN', 'CAIRN_HOME'] });
   assert.equal(tables['hooks.SessionStart.hooks'].command, '"/opt/n o/node" "/opt/c/cairn.mjs" hook session-start --harness codex');
+  assert.equal(tables['hooks.PostToolUse.hooks'].command, '"/opt/n o/node" "/opt/c/cairn.mjs" hook post-edit --harness codex');
+  assert.equal(tables['hooks.PostToolUse'].matcher, '^apply_patch$', 'the hook follows edits only');
   const unsafe = readOwnToml(installed(await render(user, { launcher: { node: '/opt/$(x)/node', cli: '/c.mjs', platform: 'linux' } }), user).get('.codex/cairn.config.toml').content);
   assert.equal('hooks.SessionStart' in unsafe, false, 'a path the shell would expand leaves the hook out');
 });
@@ -153,7 +155,9 @@ test('copilot: specialists get your rules, and a session starts with the summary
   const files = installed(await copilotAdapter.render({ home: join(user, '.cairn'), launcher: { node: "C:/it's/node.exe", cli: 'C:/c/cairn.mjs' } }), user);
   assert.match(files.get('.copilot/agents/planner.agent.md').content, /^include-custom-instructions: true$/m);
   assert.doesNotMatch(files.get('.copilot/agents/coordinator.agent.md').content, /include-custom-instructions/);
-  const [hook] = JSON.parse(files.get('.copilot/hooks/cairn.json').content).hooks.sessionStart;
+  const { sessionStart: [hook], postToolUse: [after] } = JSON.parse(files.get('.copilot/hooks/cairn.json').content).hooks;
+  assert.match(after.bash, /hook post-edit --harness copilot$/);
+  for (const [name, follows] of [['create', true], ['edit', true], ['apply_patch', true], ['view', false], ['bash', false]]) assert.equal(new RegExp(after.matcher).test(name), follows, name);
   assert.equal(hook.bash, '"C:/it\'s/node.exe" "C:/c/cairn.mjs" hook session-start --harness copilot');
   assert.equal(hook.powershell, "& 'C:/it''s/node.exe' 'C:/c/cairn.mjs' hook session-start --harness copilot");
   assert.equal(shellCommand(cairnLauncher({ node: 'C:/a\u2019b/node', cli: '/c' }), ['hook'], { shell: 'powershell' }), null, 'PowerShell takes a curly quote as a quote');

@@ -5,8 +5,7 @@ import { signatureOf } from './model.mjs';
 
 /** The recipes of the enabled packs, each with its `pack`, in pack order. */
 export function enabledRecipes({ home } = {}) {
-  const resolved = resolvePackSet(enabledPackNames({ home }), { home });
-  return resolved.loaded.flatMap((id) => (resolved.records.get(id)?.artifacts?.recipes ?? []).map((recipe) => ({ ...recipe, pack: id })));
+  return resolvePackSet(enabledPackNames({ home }), { home }).recipes;
 }
 
 /** The recipe called `name`, or `<pack>:<name>` when two packs use the same name. */

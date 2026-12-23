@@ -1,0 +1,22 @@
+{
+  "data": {
+    "preview": {
+      "plan": {
+        "path": "Procedures/Release train cut-off.md",
+        "title": "Release train cut-off",
+        "set": "verified=<today>"
+      },
+      "command": "cairn brain set \"Procedures/Release train cut-off.md\" verified=<today>",
+      "writes": [
+        "Procedures/Release train cut-off.md"
+      ]
+    },
+    "result": {
+      "path": "Procedures/Release train cut-off.md",
+      "title": "Release train cut-off"
+    }
+  },
+  "notes": [
+    "Sample data: nothing is written."
+  ]
+}

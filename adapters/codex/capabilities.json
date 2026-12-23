@@ -117,8 +117,10 @@
   "hooks": {
     "rendered": true,
     "events": [
-      "SessionStart"
+      "SessionStart",
+      "PostToolUse"
     ],
+    "postToolUse": "Follows apply_patch only. The hook reads the patch in tool_input.command; its hookSpecificOutput.additionalContext reached the model on Codex CLI 0.180.0 (2026-12-23)",
     "trust": "Codex runs a hook only after you trusted it (/hooks in a session); until then the brain digest is missing",
     "confidence": "high"
   }

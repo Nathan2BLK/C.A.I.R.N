@@ -24,6 +24,7 @@ import {
   linkBrainNotes,
   logBrainMessage,
 } from '../brain/write.mjs';
+import { refuseUnknownArguments } from './arguments.mjs';
 
 const MAX_SECTION_LENGTH = 4_000;
 const MAX_TEXT_LENGTH = 600;
@@ -363,6 +364,8 @@ export async function callBrainTool(vault, name, argumentsValue = {}) {
 
 async function runBrainTool(vault, name, argumentsValue = {}) {
   const args = object(argumentsValue);
+  const announced = brainTools.find((candidate) => candidate.name === name);
+  if (announced) refuseUnknownArguments(name, args, Object.keys(announced.inputSchema.properties ?? {}));
   if (name === 'brain_context') {
     const { root, audience, foreign } = readTarget(vault, args);
     return compactContext(brainContext(root, { mcp: true, audience, foreign }));

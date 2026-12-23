@@ -12,7 +12,10 @@ const USAGE = 'Usage: cairn brain garden [--brain <id>] [--json]';
 // garden cannot hand its fixes to them. Said plainly instead of accepting a flag that would do nothing.
 export const PROPOSE_UNAVAILABLE = 'brain garden --propose is not available: Cairn proposals write only the personal pack and its config, never brain notes. Each finding prints the exact command to run instead.';
 
-function target(vault, explicit) {
+/** The brain a gardening command reads: --brain, else the active one, else your own (brain-tend.mjs uses it too). */
+export function gardenTarget(explicit) {
+  const vault = findVault();
+  if (!vault) throw noVaultError('Set CAIRN_BRAIN or run inside a v2 vault.');
   if (explicit) return { id: explicit, path: reachableBrain(vault, explicit).path, audience: CROSS_BRAIN_AUDIENCE };
   let active = null;
   try {
@@ -65,9 +68,7 @@ export function runBrainGarden(options = []) {
   }
   let report;
   try {
-    const vault = findVault();
-    if (!vault) throw noVaultError('Set CAIRN_BRAIN or run inside a v2 vault.');
-    const chosen = target(vault, brain);
+    const chosen = gardenTarget(brain);
     report = gardenBrain(chosen.path, { audience: chosen.audience, brainId: chosen.id });
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

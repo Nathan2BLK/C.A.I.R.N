@@ -116,7 +116,7 @@ Checked in a live session (2026-12-04).
 Tried with Codex CLI 0.180.0 on Linux, on a stand-in model (`cairn portability check codex`, 2026-12-23). The Codex app, the IDE extension, Windows and macOS are **unverified**.
 
 - **Profile, not `config.toml`.** Codex rewrites `~/.codex/config.toml` (a trusted folder, `codex mcp add`) and puts new tables before the comment that ends the file. A Cairn block at its end would swallow them, and the next install would delete them. So the brain server, the hook and the coordinator live in `~/.codex/cairn.config.toml`, which `codex --profile cairn` layers over your settings.
-- **Hooks need your trust.** Codex runs a hook only after `/hooks`. Before, it is skipped.
+- **Hooks need your trust.** Codex runs a hook only after `/hooks`. Before, it is skipped. Two are installed: the summary at the start, and the check of a brain note after `apply_patch` (its text is added next to the result of the edit, seen). An edit made with a shell command is not checked.
 - **Sub-agents.** Codex tells its model to start one only when asked, so the coordinator's note says the user asks. A started agent has no tool to start another (seen). An agent file cannot limit tools: a read-only role was offered the shell and all brain tools (seen).
 - **Skills kept for you.** Codex ignores `disable-model-invocation`: it offered those skills to the model (seen). Cairn writes `agents/openai.yaml` with `allow_implicit_invocation: false` next to them, after which they were no longer offered (seen).
 
@@ -126,7 +126,7 @@ Copilot CLI 1.0.129 on Linux, on a stand-in model (`cairn portability check copi
 
 - **Specialists had no rules.** An agent started with `task` does not receive `copilot-instructions.md`. With `include-custom-instructions: true` in its file it does. Cairn writes that key for every specialist since 1.2.0.
 - The `task` tool also offers Copilot's own agents and the coordinator itself; no setting limits the list.
-- `~/.copilot/hooks/cairn.json` runs at the start of a session and its `additionalContext` reaches the model.
+- `~/.copilot/hooks/cairn.json` runs at the start of a session and after `create`, `edit` and `apply_patch`; the `additionalContext` of both hooks reaches the model.
 - The MCP server works without the `tools` field the reference calls required.
 
 ## What Cairn assumes about each tool, and since when

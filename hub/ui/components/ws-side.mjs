@@ -1,13 +1,14 @@
 // The side of a Workspace session, as tabs: the agents and the stones each one laid, the plan, the files
-// changed, usage in the tool's own unit, and the session's details (folder, command, how to open it in the tool).
+// changed, what fills the context and what it costs in the tool's own unit (ws-context.mjs), and the session's details (folder, command, how to open it in the tool).
 import { html } from '../vendor/preact-htm.mjs';
 import { sessionFlow } from '../lib/workspace-events.mjs';
-import { agentLine, agentTokens, agentTree, KIND_WORD, relPath, stonesFor, teamState, toolName, usageModel } from '../lib/model-workspace.mjs';
+import { agentLine, agentTokens, agentTree, KIND_WORD, relPath, stonesFor, teamState, toolName } from '../lib/model-workspace.mjs';
 import { fmtDateTime, fmtDurationMs } from '../lib/format.mjs';
 import { CopyButton } from './controls.mjs';
 import { PlanList } from './ws-conversation.mjs';
 import { Creations } from './ws-creations.mjs';
 import { Icon } from './icons.mjs';
+import { ContextPanel } from './ws-context.mjs';
 import { AgentFace } from './agent-face.mjs';
 import { friendlyAgentName } from '../lib/agent-face.mjs';
 
@@ -44,19 +45,6 @@ function Agents({ state, tool, faces = 'faces' }) {
   </ol>`;
 }
 
-function Usage({ state }) {
-  const usage = usageModel(state.tool, state.usage, state.live);
-  return html`<div class="ws-side-pad">
-    ${usage.lines.length ? html`<dl class="ws-usage">${usage.lines.map((l) => html`<div key=${l.id} title=${l.hint || null}><dt>${l.label}</dt><dd>${l.value}${l.exact ? '' : html` <span class="precision precision-est">estimated</span>`}</dd></div>`)}</dl>` : null}
-    ${usage.context ? html`<div class="ws-context">
-      <svg class="meter-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="meter-track" width="100" height="8" /><rect class="meter-fill grow-x" width=${Math.max(1, Math.round(usage.context.ratio * 100))} height="8" /><path class="meter-tick" d="M25 0v8M50 0v8M75 0v8" /></svg>
-      <p class="small">${Math.round(usage.context.ratio * 100)} % of the context window used</p>
-    </div>` : null}
-    ${usage.note ? html`<p class="small ws-muted">${usage.note}</p>` : null}
-    ${state.lastTurnMs ? html`<p class="small ws-muted">Last turn took ${fmtDurationMs(state.lastTurnMs)}.</p>` : null}
-  </div>`;
-}
-
 function continueHint(state, tool) {
   const sid = state.toolSessionId;
   if (state.tool === 'claude-code' && sid) return html`Open this session in a terminal in its folder: <code>claude --resume ${sid}</code>`;
@@ -81,8 +69,8 @@ function Details({ state, tool }) {
 
 export const SIDE_TAB_LABELS = { agents: 'Agents', plan: 'Plan', files: 'Creations', usage: 'Usage', details: 'Details' };
 
-/** <SidePanel state tool tab onTab />: one tab at a time; counts on the tabs say where there is something. */
-export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'faces' }) {
+/** <SidePanel state tool tab onTab onAdvice busy />: one tab at a time; counts on the tabs say where there is something. */
+export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'faces', onAdvice = null, busy = null }) {
   const counts = { agents: state.agents.length, plan: state.plan.length || null, files: state.files.length || null };
   const all = ['agents', 'plan', 'files', 'usage', 'details'];
   const tabs = shown && shown.length ? all.filter((t) => shown.includes(t)) : all;
@@ -98,7 +86,7 @@ export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'face
       ${tab === 'files' ? html`<div class="ws-side-pad"><${Creations} key=${state.id} session=${state.id} refresh=${`${state.files.length}:${state.status}`} compact hint=${false} />
           ${state.files.length ? html`<h3 class="ws-side-head">Files changed</h3>` : null}</div>
           ${state.files.length ? html`<ul class="ws-files">${state.files.slice(0, 80).map((p) => html`<li key=${p} class="code" title=${p}>${relPath(state.cwd, p)}</li>`)}</ul>` : null}` : null}
-      ${tab === 'usage' ? html`<${Usage} state=${state} />` : null}
+      ${tab === 'usage' ? html`<${ContextPanel} state=${state} tool=${tool} onAction=${onAdvice} busy=${busy} />` : null}
       ${tab === 'details' ? html`<${Details} state=${state} tool=${tool} />` : null}
     </div>
   </aside>`;

@@ -27,8 +27,8 @@
     "outputTokens": null,
     "cacheReadTokens": null,
     "cacheWriteTokens": null,
-    "contextUsed": null,
-    "contextSize": null
+    "contextUsed": 71400,
+    "contextSize": 200000
    },
    "live": true,
    "pending": 1,
@@ -38,7 +38,49 @@
    "queued": 0,
    "canContinue": true,
    "scratch": false,
-   "agentActive": true
+   "agentActive": true,
+   "context": {
+    "used": 71400,
+    "size": 200000,
+    "limit": 167000,
+    "percent": null,
+    "exact": true,
+    "model": "claude-sonnet-5-6",
+    "turns": [],
+    "calledAt": "@now(-5m)",
+    "cacheTtl": 3600,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": null,
+    "parts": [
+     {
+      "id": "tool",
+      "tokens": 15700
+     },
+     {
+      "id": "memory",
+      "tokens": 1400
+     },
+     {
+      "id": "agents",
+      "tokens": 2600
+     },
+     {
+      "id": "skills",
+      "tokens": 7900
+     },
+     {
+      "id": "mcp",
+      "tokens": 600
+     },
+     {
+      "id": "messages",
+      "tokens": 43200
+     }
+    ],
+    "partsFrom": "tool"
+   }
   },
   "state": {
    "id": "ws-mock-claude",
@@ -254,8 +296,14 @@
        "kind": "reject_once"
       }
      ],
-     "risk": { "level": "low", "reason": "Everyday work inside the session folder.", "actions": ["run"] },
-          "outcome": null,
+     "risk": {
+      "level": "low",
+      "reason": "Everyday work inside the session folder.",
+      "actions": [
+       "run"
+      ]
+     },
+     "outcome": null,
      "at": "@now(-5m)",
      "turn": 1,
      "agent": "ag2"
@@ -376,8 +424,8 @@
     "outputTokens": null,
     "cacheReadTokens": null,
     "cacheWriteTokens": null,
-    "contextUsed": null,
-    "contextSize": null
+    "contextUsed": 71400,
+    "contextSize": 200000
    },
    "live": {
     "inputTokens": 72300,
@@ -514,7 +562,112 @@
     }
    ],
    "scratch": false,
-   "agentActive": true
+   "agentActive": true,
+   "context": {
+    "used": 71400,
+    "size": 200000,
+    "limit": 167000,
+    "percent": null,
+    "exact": true,
+    "model": "claude-sonnet-5-6",
+    "parts": [
+     {
+      "id": "tool",
+      "tokens": 15700,
+      "items": []
+     },
+     {
+      "id": "memory",
+      "tokens": 1400,
+      "items": [
+       {
+        "name": "C:\\Users\\you\\code\\trail-notes\\CLAUDE.md",
+        "tokens": 900
+       },
+       {
+        "name": "C:\\Users\\you\\.claude\\CLAUDE.md",
+        "tokens": 500
+       }
+      ]
+     },
+     {
+      "id": "agents",
+      "tokens": 2600,
+      "items": [
+       {
+        "name": "cairn",
+        "tokens": 2300
+       },
+       {
+        "name": "claude",
+        "tokens": 300
+       }
+      ]
+     },
+     {
+      "id": "skills",
+      "tokens": 7900,
+      "items": [
+       {
+        "name": "cairn",
+        "tokens": 4100
+       },
+       {
+        "name": "design",
+        "tokens": 2900
+       },
+       {
+        "name": "init",
+        "tokens": 900
+       }
+      ]
+     },
+     {
+      "id": "mcp",
+      "tokens": 600,
+      "items": [
+       {
+        "name": "cairn",
+        "tokens": 600
+       }
+      ]
+     },
+     {
+      "id": "messages",
+      "tokens": 43200,
+      "items": [
+       {
+        "name": "Read (tool)",
+        "tokens": 22464
+       },
+       {
+        "name": "Bash (tool)",
+        "tokens": 8640
+       },
+       {
+        "name": "Answers",
+        "tokens": 6048
+       },
+       {
+        "name": "Agent (tool)",
+        "tokens": 3888
+       },
+       {
+        "name": "Your messages",
+        "tokens": 2160
+       }
+      ]
+     }
+    ],
+    "partsAt": null,
+    "turns": [],
+    "calledAt": "@now(-5m)",
+    "cacheTtl": 3600,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": null
+   }
   }
  },
  "notes": []

@@ -71,7 +71,7 @@ export function gardenSettings(raw) {
   return settings;
 }
 
-function readGardenSettings(vault) {
+export function readGardenSettings(vault) {
   const file = join(vault, '_brain', 'config.json');
   if (!existsSync(file)) return gardenSettings(undefined);
   try {

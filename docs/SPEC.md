@@ -38,9 +38,50 @@ A pack is a folder with a `pack.json` and the files it contributes.
 | `requires` | no | Packs (see Dependencies) and engines (see Engines) this pack needs. |
 | `identity.terms` | org packs | Words that identify the organisation, for the leak guard. |
 | `contributes` | no | Kind to path (see Kinds). |
+| `modules`, `profiles` | no | Optional parts of the pack a person can leave out, and named sets of them (see Modules). |
 | `x-*` | no | Extension fields: kept and ignored everywhere. |
 
 Other fields get a warning and are ignored.
+
+## Modules
+
+> Early feature `pack-modules` (Cairn 1.3). `cairn pack validate` and `cairn pack card` always check and show modules; choosing them needs the switch. While it is off, a pack is whole. The format may still change until 1.3.0.
+
+One pack can serve people with different jobs without being split. A module names parts of the pack that go together; each person turns it on or off. **A part no module names is the base of the pack and is always there**, and so are its instructions, models, branding, presets, templates and built-in agents.
+
+```json
+{
+  "modules": {
+    "boats": { "title": "Boats", "description": "For people who look after the boats.", "agents": ["boat-keeper"], "skills": ["tie-knots"], "modes": ["BOAT_TASK"] },
+    "maps": { "title": "Maps", "description": "For people who draw maps.", "default": false, "agents": ["map-maker"], "mcp": ["map-server"], "recipes": ["count-rows"] }
+  },
+  "profiles": {
+    "keeper": { "title": "Boat keeper", "modules": ["boats"] },
+    "everything": { "title": "Everything", "modules": ["boats", "maps"] }
+  }
+}
+```
+
+| Rule | Why |
+|---|---|
+| A module lists names under `agents`, `skills`, `modes`, `mcp` (server names) and `recipes`; every name must exist in the pack | A typo never hides a part in silence |
+| `title` (at most 60 characters) and `description` (at most 200) are required | People choose from these words |
+| `default` is `true` when absent; `false` leaves the module off until the person turns it on | Adding modules to a pack people already use takes nothing away |
+| A part is in one module at most, and there are at most 12 modules and 8 profiles | A choice stays readable |
+| A module cannot hold a module, depend on another or carry a condition or a script | What is on can be read at a glance |
+| An agent that a mode's `flow` has a step for is in the module of that mode, or in the base | A mode never loses a step |
+
+- **The choice belongs to the person**: `packChoices.<pack>.modules` in `~/.cairn/config.json`, true or false for each module they decided on. It survives updates. A module they never touched follows `default`, also when a new version brings it.
+- **A module that is off is not there**: its parts are not rendered, take no words and claim no name, so they cannot clash with another pack. When a loaded mode still mentions one of its agents, the coordinator is told that agent is off.
+- **Checks cover the whole pack**, off modules included: the pin, `cairn pack validate`, `card`, `review`, the protected names and what an update adds.
+- **Refused changes**: turning off a module when a mode of another pack has a step for one of its agents; turning one on when it clashes with another enabled pack; anything the organisation policy forbids. A policy that requires a pack does not lock its modules: what everyone must have goes in the base.
+- **Older Cairn**: a version before 1.3 ignores both fields and turns the whole pack on. The pack stays usable; ask for `"cairn": ">=1.3"` only when that is a problem (`module-old-cairn`).
+
+| Command | Does |
+|---|---|
+| `cairn pack modules <pack> [--json]` | Each module: on or off, what it brings, its words, and the profiles |
+| `cairn pack module <pack> <module> on\|off [--dry-run]` | Turns one on or off |
+| `cairn pack profile <pack> <profile \| default> [--dry-run]` | Sets every module as the profile says; `default` follows the author again |
 
 ## Kinds
 
@@ -467,6 +508,8 @@ Pack findings appear in `cairn check` (`check: packs`), `cairn doctor` and the `
 | `pack-skipped` | warn | The pack is not rendered; one summary per skipped pack, with the rules that caused it |
 | `pack-unknown` | warn | The config enables a name that is not an installed pack; nothing loads for it |
 | `pack-artifact` | error | An unreadable or invalid file in the pack (agents, skills, MCP declaration, roster line, modes file, agent or skill name); the pack is skipped |
+| `pack-modules` | error | `modules` or `profiles` is malformed, names a part the pack does not have, or separates a mode from an agent of its steps; the pack is skipped (see Modules) |
+| `module-needs`, `module-old-cairn` | warn, info | `cairn pack validate` only: a part uses something of another module; the `cairn` range admits a version that does not know modules |
 | `pack-renamed` | info | The config lists `team`, which was split; it is read as `core`, `dev` and `creative` |
 | `requires-disabled`, `requires-missing`, `requires-version`, `requires-cycle`, `requires-later-layer` | error | A requirement is not met; the pack is skipped |
 | `requires-skipped` | error | A required pack was itself skipped |

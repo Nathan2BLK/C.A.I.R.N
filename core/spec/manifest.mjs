@@ -10,7 +10,7 @@ import { isValidRange, parseVersion, satisfies } from './semver.mjs';
 
 export const MANIFEST_FIELDS = Object.freeze([
   'schema', 'name', 'version', 'cairn', 'layer', 'title', 'description', 'defaultEnabled',
-  'distribution', 'requires', 'identity', 'contributes',
+  'distribution', 'requires', 'identity', 'contributes', 'modules', 'profiles',
 ]);
 export const DISTRIBUTIONS = Object.freeze(['public', 'internal']);
 // Findings that do not skip the pack even though they are errors for lint and CI.

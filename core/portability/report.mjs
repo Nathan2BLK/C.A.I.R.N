@@ -121,6 +121,7 @@ export function portabilityReport({ home, tool, env = process.env, platform = pr
   const program = programs ?? ((id) => programOf(id, { env, platform }));
   const tools = (tool ? [tool] : PORTABLE_TOOLS).map((id) => {
     const present = toolPresent(root, id, env);
+    const installed = isFile(join(user, ...INSTALLED[id]));
     const check = saved[id]?.current ?? null;
     const now = CHECKS[id] ? program(id) : null;
     const state = UNCHECKABLE[id] ? 'impossible' : !check ? 'never' : !now || sameProgram(now, check.program) ? 'current' : 'changed';
@@ -138,11 +139,11 @@ export function portabilityReport({ home, tool, env = process.env, platform = pr
     });
     const { verified = null } = record(id) ?? {};
     return {
-      id, title: TOOL_TITLE[id], present, start: START[id],
+      id, title: TOOL_TITLE[id], present, installed, start: START[id],
       check: { state, ...(check ? { version: check.version, at: check.at } : {}), ...(now?.package ? { installedVersion: now.package } : {}), ...(UNCHECKABLE[id] ? { reason: UNCHECKABLE[id] } : {}) },
       documentedOn: verified,
       counts: Object.fromEntries(LEVELS.map((level) => [level, promises.filter((item) => item.level === level).length])),
-      warnings: present ? warningsFor(id, { user, env, installed: isFile(join(user, ...INSTALLED[id])) }) : [],
+      warnings: present ? warningsFor(id, { user, env, installed }) : [],
       promises,
     };
   });

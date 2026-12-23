@@ -172,8 +172,8 @@ export const PROMISES = Object.freeze([
     id: 'note-check', title: 'A badly written brain note is caught at once', checked: false,
     tools: {
       'claude-code': applied('A hook after each edit tells the agent what to fix.'),
-      codex: missing('Not installed yet. `cairn brain lint` finds it later.'),
-      copilot: missing('Not installed yet. `cairn brain lint` finds it later.'),
+      codex: applied('A hook after each edit tells the agent what to fix.'),
+      copilot: applied('A hook after each edit tells the agent what to fix.'),
       kiro: applied('A hook after each edit tells the agent what to fix.'),
       vscode: missing('Not installed yet. `cairn brain lint` finds it later.'),
     },

@@ -192,6 +192,10 @@ test('POST and PUT need the run token, the hub origin and a body of at most 64 K
   const bigDeclared = await s.post('/api/actions/doctor', declared, { 'content-length': Buffer.byteLength(declared) });
   assert.equal(bigDeclared.status, 413, 'declared Content-Length over the limit');
   assert.equal((await s.post('/api/actions/doctor', { preview: true })).status, 200, 'the server still answers afterwards');
+  const pasted = await s.post('/api/workspace/sessions/ws-none/prompt', { text: 'é"\n'.repeat(33_000) });
+  assert.equal(pasted.json.error.code, 'unknown_session', 'a long log pasted in the Workspace passes the size check');
+  const huge = await s.post('/api/workspace/sessions/ws-none/prompt', { text: 'x'.repeat(1100 * 1024) });
+  assert.equal(huge.status, 413);
   const bad = await s.post('/api/actions/doctor', '{not json');
   assert.equal(bad.status, 400);
   const unknown = await s.post('/api/actions/doctor', { preview: true, extra: 1 });

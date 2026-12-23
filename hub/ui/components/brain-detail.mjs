@@ -10,12 +10,15 @@ import { useResource } from '../lib/hooks.mjs';
 import {
   BRAIN_KIND, BRAIN_POLICY, BRAIN_TABS, PRIVACY_WORD, brainsModel, cardIssue, characterModel, contextModel, healthModel, settingsChanges, settingsForm, strataModel, strataSummary, timelineModel,
 } from '../lib/model-brain.mjs';
+import { canMakeBackup } from '../lib/model-github.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { fmtInt, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { BrainMap } from './brain-map.mjs';
 import { BrainReading } from './brain-reading.mjs';
+import { BrainToday } from './brain-today.mjs';
+import { BackupMaker } from './github-connect.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
 import { Icon, Waymark } from './icons.mjs';
@@ -217,7 +220,8 @@ function Backup({ b, reload }) {
       ${s.canCheck ? html`<span class="faint small">Checked ${s.checked}</span>` : null}
     </div>
     ${s.repository ? html`<p class="small muted bk-repository">${s.repository.text}</p>` : s.pushRefusal ? html`<p class="small faint">${s.pushRefusal}.</p>` : null}
-    ${!s.versioned ? html`<p class="small muted">To back it up: <code class="code">git init</code> in its folder, then add a private remote. Cairn pushes only when you ask, or every hour for a brain shared with a team.</p>` : null}
+    ${canMakeBackup(b) ? html`<${BackupMaker} b=${b} reload=${reload} />` : null}
+    ${!s.versioned ? html`<p class="small muted">${canMakeBackup(b) ? 'Or by hand' : 'To back it up'}: <code class="code">git init</code> in its folder, then add a private remote. Cairn pushes only when you ask, or every hour for a brain shared with a team.</p>` : null}
     ${s.changes.length ? html`<section class="bk-files">
       <button type="button" class="brain-card-more small" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
         <${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /> ${open ? 'Hide the files' : `Show the ${out} ${out === 1 ? 'file' : 'files'} not saved`}
@@ -379,7 +383,7 @@ export function BrainDetail({ id, tab, notes }) {
       </a>`)}
     </nav>
     <div class="brain-tab-panel fade-in" key=${current}>
-      ${current === 'overview' ? html`<${Overview} b=${b} ctx=${ctx} />` : null}
+      ${current === 'overview' ? html`<${BrainToday} b=${b} /><${Overview} b=${b} ctx=${ctx} />` : null}
       ${current === 'notes' ? (b.active ? notes() : html`<div class="brain-ov-empty sunk">
         <p class="muted">Cairn shows one brain’s notes at a time; ${activeId === 'own' ? 'your main vault' : activeId} is shown now.</p>
         ${b.canRead ? html`<${Button} variant="primary" icon="eye" onClick=${() => readHere(b)}>Show the notes of ${b.displayName}…</${Button}>` : html`<p class="small muted">${b.reachable ? 'This brain cannot be read here.' : 'This brain is not on this computer.'}</p>`}

@@ -155,9 +155,8 @@ balancing by model. What was studied and what was built:
 | Idea | Verdict | Why |
 |---|---|---|
 | Choose the tool per session | Built (first version) | Tools listed by name, none first; the last one used is remembered. |
-| **Compare tools**: the same task on 2 to 4 tools at once | **Built** | Cheap (one process per tool) and useful: see how each tool and its agents work a task out, how long, and what it uses, side by side. Only *Plan only*: in one folder, agents that edit would overwrite each other. Sessions share a `group`; a strip on each session links the others with their state and figures in each tool's own unit. |
+| **Compare**: the same task on 2 to 4 tools or models, each on its own copy, one result or pieces of several kept | **Built** | One session and one git worktree per run, all from the same commit (`core/workspace/compare.mjs`). See [Comparing](#comparing). |
 | **Hand to another tool**: one tool plans, another carries it out | **Built** | The Tool chip of a session changes tool from the next message: a new session in the same folder with the same approvals, told what was said by fixed rules (`core/workspace/handover.mjs`: first request, latest messages, files, plan, quoted, secrets masked, no model asked). The two sessions are linked (`session.linked`); the earlier one stops only once the new tool answers. |
-| Compare with edits | Next | Needs one git worktree per tool (R14), then a diff of the results. |
 | Automatic balancing between tools by model, price or quota | **Not automatic** | Each tool counts differently (plan limits, premium requests, credits) and quality varies by task, so a silent choice would be a guess and would break the "no tool comes first" decision and the traceability. Next step instead: a suggestion in New session from what Cairn already reads (quota left, usage this week), with its reason; the person picks. |
 | One agent team spanning several CLIs (a coordinator in one tool calling agents in another) | Not now | Each CLI keeps its own agents, permissions and context; passing work between them mid-turn needs a broker Cairn would have to own (an MCP bridge). The explicit hand-off covers the useful case with the person in the loop. |
 
@@ -249,3 +248,22 @@ to lose (no pending change, no ignored file) and no session left.
 tool) on the same copy; the copy goes when its last session is forgotten.
 
 All git commands go through `core/security/git.mjs` (no hooks, repository config checked).
+
+## Comparing
+
+`core/workspace/compare.mjs` keeps one record per comparison (`~/.cairn/workspace/comparisons/<cmp-id>.json`: the task,
+the runs with their session and copy, the figures, the choice). A run is an ordinary session with `group: <cmp-id>`, so
+approvals, rules, questions, sign-in and limits are those of any session.
+
+- **Same start.** All the copies are made first, from one commit. If one cannot be made, those already made are removed
+  and nothing starts.
+- **A failed tool is a result.** It keeps its place, says why and can be tried again on its copy; the others go on.
+- **Time worked, not elapsed.** The time a tool waited for the person is counted apart. Costs stay in each tool's own
+  unit and are never converted or ranked; a missing figure is written "Not reported".
+- **Pieces.** Files are chosen per path among the changes git lists on each copy, never from a path the page sends. A
+  path comes from one result only, and the landing is all or nothing (`landings.mjs`), with Undo.
+- **The check** (`check-run.mjs`) runs a command the person typed, on each copy, one click each time: no shell, the
+  person's environment without Cairn's token, ten minutes at most, its whole process tree stopped at the end. No agent and no schedule can start it.
+- **No conclusion from a few trials.** Past choices are counted per kind of task and pair of contenders. A two-sided
+  sign test at 5 % must exclude chance before a habit is named (6 of 6, 8 of 9), and it is called the person's habit,
+  never the better tool. Nothing in Cairn picks a tool from it.

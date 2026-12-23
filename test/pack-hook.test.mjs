@@ -184,3 +184,38 @@ test('post-edit hook: a note edited by hand gets its lint errors back; any other
   assert.equal(garbage.status, 0);
   assert.equal(garbage.stdout, '');
 });
+
+test('post-edit hook: Codex patches and Copilot edits get the brain lint back beside the result, other edits nothing', (t) => {
+  const root = temporary('hook-post-edit-patch');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const vault = join(root, 'vault');
+  cpSync(fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url)), vault, { recursive: true });
+  rmSync(join(vault, '_brain', 'cache'), { recursive: true, force: true });
+  writeFileSync(join(vault, 'Knowledge', 'Broken.md'), '---\ntype: concept\nprivacy: purple\n---\n# Broken\n');
+  const broken = join(vault, 'Knowledge', 'Broken.md');
+  const clean = join(vault, 'Systems', 'Database Tier.md');
+  const env = { ...process.env, CAIRN_BRAIN: vault };
+  const hook = (harness, payload) => {
+    const result = run(['hook', 'post-edit', '--harness', harness], { cwd: root, env, input: JSON.stringify({ cwd: root, ...payload }) });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout ? JSON.parse(result.stdout) : null;
+  };
+  const patch = (...lines) => hook('codex', { hook_event_name: 'PostToolUse', tool_name: 'apply_patch', tool_input: { command: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') } });
+
+  // As Codex CLI 0.180.0 sends it: one patch, here with two files.
+  const added = patch(`*** Update File: ${clean}`, '@@', '-replica', '+replicas', `*** Add File: ${broken}`, '+---', '+type: concept', '+---');
+  assert.equal(added.hookSpecificOutput.hookEventName, 'PostToolUse');
+  assert.match(added.hookSpecificOutput.additionalContext, /Knowledge\/Broken\.md now has \d+ error/);
+  assert.equal('decision' in added, false, 'the result of the edit stays');
+  assert.ok(patch('*** Update File: vault/Knowledge/Old.md', `*** Move to: ${broken}`, '@@', '-privacy: green', '+privacy: purple'), 'a moved note is read at its new place');
+  assert.equal(patch(`*** Update File: ${broken}`, '@@', '-Some text', '+Other text'), null, 'a body edit is not answered with older errors');
+  assert.equal(patch(`*** Delete File: ${broken}`), null);
+  assert.equal(patch('*** Add File: README.md', '+---', '+type: x', '+---'), null);
+
+  // As Copilot CLI 1.0.129 sends it.
+  const created = hook('copilot', { toolName: 'create', toolArgs: { path: broken, file_text: '---\ntype: concept\n---\n' } });
+  assert.match(created.additionalContext, /Knowledge\/Broken\.md now has/);
+  assert.ok(hook('copilot', { toolName: 'edit', toolArgs: JSON.stringify({ path: broken, old_str: 'privacy: green', new_str: 'privacy: purple' }) }), 'arguments sent as text');
+  assert.equal(hook('copilot', { toolName: 'edit', toolArgs: { path: broken, old_str: 'word', new_str: 'words' } }), null);
+  assert.equal(hook('copilot', { toolName: 'edit', toolArgs: 7 }), null);
+});

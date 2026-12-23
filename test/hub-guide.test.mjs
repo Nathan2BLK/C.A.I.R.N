@@ -208,3 +208,14 @@ test('step 4 with Create on: pack templates are listed and "None of these fits?"
   assert.match(create, /query\.kind === 'brain-template' && starts\.includes\(query\.from\)/, 'only a shipped template is taken from the address');
   assert.match(create, /Back to the guided setup: make my brain from it/);
 });
+
+test('guide: a first session answered in the Workspace ticks its step by itself', () => {
+  const overview = structuredClone(mock('firstrun/overview.json').data);
+  assert.equal(guideModel(onboardingFacts({ overview }), {}, null, 'session').step.status, 'todo');
+  overview.coordinatorAnswered = true;
+  const seen = guideModel(onboardingFacts({ overview }), {}, null, 'session');
+  assert.equal(seen.step.status, 'done');
+  assert.equal(seen.step.seen, true, 'nothing left to confirm, and nothing to undo');
+  const said = guideModel(onboardingFacts({ overview: mock('firstrun/overview.json').data }), { open: true }, null, 'session');
+  assert.deepEqual([said.step.status, said.step.seen], ['done', false], 'a session in the tool itself is still said by the person');
+});

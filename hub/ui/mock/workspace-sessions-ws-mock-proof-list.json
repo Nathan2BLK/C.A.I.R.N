@@ -1,0 +1,201 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/session",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "summary": {
+   "id": "ws-mock-proof-list",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\Documents\\alps-trip",
+   "title": "Sort the packing list by bag and commit it.",
+   "status": "stopped",
+   "agentName": null,
+   "agentActive": null,
+   "mode": "edits",
+   "from": null,
+   "to": null,
+   "model": "claude-haiku-5-5",
+   "toolSessionId": null,
+   "toolTitle": null,
+   "group": null,
+   "scratch": false,
+   "signedOut": false,
+   "place": null,
+   "source": null,
+   "trustUntil": null,
+   "startedAt": "@now(-130m)",
+   "updatedAt": "@now(-126m)",
+   "endedAt": "@now(-126m)",
+   "turns": 1,
+   "agents": 1,
+   "calls": 2,
+   "files": 1,
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": false,
+   "pending": 0,
+   "question": null,
+   "last": "The list is sorted by bag: day pack first, then the duffel. I committed it.",
+   "proof": {
+    "turn": 1,
+    "verdict": "unverified",
+    "text": "Not verified: committed. No git commit command was seen in this session."
+   },
+   "lastSeq": 9,
+   "queued": 0,
+   "canContinue": true,
+   "project": "pr-1a2b3c4d5e04"
+  },
+  "state": {
+   "id": "ws-mock-proof-list",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\Documents\\alps-trip",
+   "title": "Sort the packing list by bag and commit it.",
+   "command": null,
+   "agentName": null,
+   "agentActive": null,
+   "from": null,
+   "to": null,
+   "brief": null,
+   "mode": "edits",
+   "trustUntil": null,
+   "model": "claude-haiku-5-5",
+   "toolSessionId": null,
+   "toolTitle": null,
+   "group": null,
+   "scratch": false,
+   "place": null,
+   "source": null,
+   "options": [],
+   "version": null,
+   "status": "stopped",
+   "startedAt": "@now(-130m)",
+   "updatedAt": "@now(-126m)",
+   "endedAt": "@now(-126m)",
+   "endReason": "stopped",
+   "asleep": false,
+   "turn": 1,
+   "turnOpen": false,
+   "turnStartedAt": "@now(-130m)",
+   "items": [
+    {
+     "id": "user-1-2",
+     "kind": "user",
+     "text": "Sort the packing list by bag and commit it.",
+     "at": "@now(-130m)",
+     "turn": 1
+    },
+    {
+     "id": "r1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-130m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "# Packing list",
+     "name": null,
+     "toolKind": "read",
+     "title": "Read packing-list.md",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\Documents\\alps-trip\\packing-list.md"
+     ],
+     "command": null,
+     "background": false,
+     "endedAt": "@now(-129m)"
+    },
+    {
+     "id": "e1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-129m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "ok",
+     "name": null,
+     "toolKind": "edit",
+     "title": "Edit packing-list.md",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\Documents\\alps-trip\\packing-list.md"
+     ],
+     "command": null,
+     "background": false,
+     "endedAt": "@now(-128m)"
+    },
+    {
+     "id": "m1",
+     "kind": "assistant",
+     "agent": null,
+     "text": "The list is sorted by bag: day pack first, then the duffel. I committed it.",
+     "at": "@now(-128m)",
+     "turn": 1,
+     "streaming": false
+    }
+   ],
+   "index": {
+    "user-1-2": 0,
+    "r1": 1,
+    "e1": 2,
+    "m1": 3
+   },
+   "agents": [
+    {
+     "id": "main",
+     "parent": null,
+     "name": "Main agent",
+     "description": null,
+     "status": "done",
+     "start": "@now(-130m)",
+     "end": "@now(-126m)",
+     "calls": 2,
+     "kinds": {
+      "read": 1,
+      "edit": 1
+     },
+     "last": "Wrote a reply",
+     "ok": null,
+     "tokens": null,
+     "steps": 0,
+     "model": null,
+     "lastAt": "@now(-128m)"
+    }
+   ],
+   "plan": [],
+   "pending": [],
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "steps": 0
+   },
+   "stepUsage": {},
+   "files": [
+    "C:\\Users\\you\\Documents\\alps-trip\\packing-list.md"
+   ],
+   "lastSeq": 9,
+   "unknown": 0,
+   "errors": 0,
+   "signedOut": false,
+   "lastTurnMs": null
+  }
+ },
+ "notes": []
+}

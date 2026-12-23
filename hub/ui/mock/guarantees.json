@@ -1,0 +1,429 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "guarantees",
+  "generatedAt": "@now(-1m)",
+  "data": {
+    "version": "1.1.0-rc.5",
+    "ok": true,
+    "summary": {
+      "broken": 0,
+      "attention": 1,
+      "held": 11,
+      "proven": 3,
+      "declared": 1,
+      "unchecked": 0
+    },
+    "guarantees": [
+      {
+        "id": "local-only",
+        "title": "Runs on your computer",
+        "promise": "Cairn runs on your computer. Its server answers this computer only, never the network.",
+        "why": "An assistant that holds your notes and steers your tools must not be reachable by another machine or another web page.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Cairn's server is running on port 4777, on 127.0.0.1 only: another computer cannot reach it."
+        ],
+        "adjust": null,
+        "limits": "Another program running under your own account on this computer is outside what Cairn can stop.",
+        "proof": [
+          {
+            "file": "test/hub.test.mjs",
+            "test": "hub binds 127.0.0.1 only and refuses any other host"
+          },
+          {
+            "file": "test/security-standards.test.mjs",
+            "test": "SEC-13 loopback only"
+          }
+        ],
+        "said": [
+          "README.md",
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "online-on-your-action",
+        "title": "Online only when you say",
+        "promise": "Cairn sends no telemetry. It goes online only for what you start or turn on, and it keeps a list of every time it did.",
+        "why": "Most AI tools report home by default and you find out from a blog post. Here the list of outbound calls is closed, and you can read what left.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Background jobs that go online and that you turned on: Check for Cairn updates, Pull connected brains.",
+          "In the last 30 days Cairn went online 41 times:",
+          "28 \u00d7 fetch to github.com (git, for Cairn's own folder), last on 2026-12-23.",
+          "9 \u00d7 fetch to github.com (git, for a pack you added), last on 2026-12-22.",
+          "4 \u00d7 pull to git.example.org (git, for one of your folders), last on 2026-12-23."
+        ],
+        "adjust": "Each background job that goes online is off until you turn it on (Scheduled). The list itself can be turned off or emptied: cairn guarantees journal off, cairn guarantees journal clear.",
+        "limits": "The list covers Cairn itself. The AI tools (Claude Code, Copilot, Kiro, Codex) go online as they always do, and the desktop app asks GitHub whether a new version exists.",
+        "proof": [
+          {
+            "file": "test/guarantees-egress.test.mjs",
+            "test": "egress map: every file that can reach the network is on the closed list"
+          },
+          {
+            "file": "test/guarantees-egress.test.mjs",
+            "test": "egress journal: the git runner writes one line per network command"
+          },
+          {
+            "file": "test/hub.test.mjs",
+            "test": "no outbound network"
+          }
+        ],
+        "said": [
+          "SECURITY.md",
+          "README.md"
+        ]
+      },
+      {
+        "id": "no-model-without-you",
+        "title": "No model call behind your back",
+        "promise": "Cairn itself never calls a model. An AI tool starts only when you start a session, run a live check, or schedule a task yourself.",
+        "why": "Credits are money. Measuring, checking and opening the app must cost nothing, and nothing may spend for you unseen.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "1 AI task you scheduled can start an AI tool without you at the keyboard, 6 runs a day at most.",
+          "Nothing else starts an AI tool. This check itself called no model."
+        ],
+        "adjust": "Scheduled AI tasks are yours to add, pause or remove (Scheduled); the number of runs a day has a ceiling you set.",
+        "limits": "What an AI tool spends once you started it is that tool's own accounting; Usage shows it afterwards.",
+        "proof": [
+          {
+            "file": "test/guarantees-egress.test.mjs",
+            "test": "AI tools are started from a closed list of files"
+          }
+        ],
+        "said": [
+          "README.md",
+          "PRODUCT.md"
+        ]
+      },
+      {
+        "id": "preview-and-undo",
+        "title": "Preview first, undo after",
+        "promise": "Every change to your files shows a preview first. Every file an install touches is backed up, and cairn rollback puts back the exact bytes.",
+        "why": "A tool that edits your setup in place, with no way back, makes every update a risk.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "12 backups kept in ~/.cairn/backups; the newest is 2026-12-23T08-14-02Z.",
+          "cairn rollback puts back the exact bytes of the newest one."
+        ],
+        "adjust": null,
+        "limits": "Backups cover what Cairn installs into your tools. Your brain is your own git repository: its history is its undo.",
+        "proof": [
+          {
+            "file": "test/install.test.mjs",
+            "test": "install apply is idempotent and rollback restores exact bytes"
+          },
+          {
+            "file": "test/hub.test.mjs",
+            "test": "pack toggle and install: preview leaves config and files alone"
+          }
+        ],
+        "said": [
+          "README.md",
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "team-as-approved",
+        "title": "Your team, as you approved it",
+        "promise": "What your tools read is what Cairn wrote when you last said yes. A file changed since then, by anyone or anything, is named.",
+        "why": "Agent files are instructions. In 2026 several attacks worked by rewriting them after the person had approved them.",
+        "basis": "checked-here",
+        "status": "attention",
+        "evidence": [
+          "1 file of 47 no longer match what you approved (changed since):",
+          "changed: ~/.copilot/agents/developer.agent.md",
+          "If you did not edit them yourself, look before you go on: an agent or another program did."
+        ],
+        "adjust": "Your own edits are welcome: keep them in your personal pack and they survive every install, instead of being flagged here.",
+        "limits": "Cairn sees a change the next time it looks; it does not stand guard between two looks.",
+        "proof": [
+          {
+            "file": "test/guarantees.test.mjs",
+            "test": "team-as-approved: a file rewritten after the install is named"
+          },
+          {
+            "file": "test/agent-adapters.test.mjs",
+            "test": "install preserves user content outside marked instructions"
+          }
+        ],
+        "said": [
+          "README.md"
+        ],
+        "fix": "cairn install --dry-run (shows each difference), then cairn install --apply (puts your approved team back, with a backup)"
+      },
+      {
+        "id": "work-repos-clean",
+        "title": "No trace in your work folders",
+        "promise": "Cairn installs at user level. The folders you work in receive no Cairn file.",
+        "why": "A work repository belongs to a team or an employer. Your personal AI setup must not show up in their history.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Looked into 6 work folders Cairn knows, at the places tools read: no Cairn file."
+        ],
+        "adjust": "A session on a separate copy keeps one branch, cairn/<id>, in that repository on this computer until you remove the copy. Cairn never pushes it; a push of all branches would.",
+        "limits": "The check looks in the folders Cairn knows (your sessions and projects), at the places tools read. What an agent writes there during a session is that session's work, shown in Creations.",
+        "proof": [
+          {
+            "file": "test/agent-adapters.test.mjs",
+            "test": "install writes only under the selected user home"
+          },
+          {
+            "file": "test/guarantees.test.mjs",
+            "test": "work-repos-clean: a Cairn file left in a work folder is found"
+          }
+        ],
+        "said": [
+          "README.md"
+        ]
+      },
+      {
+        "id": "red-stays-home",
+        "title": "Private notes stay private",
+        "promise": "A note marked privacy: red never reaches an agent, an export or a share. A label Cairn cannot read counts as red.",
+        "why": "One wrong label must not be enough to hand a private note to a model. Doubt closes the door.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "The label reader of this installation treats red in any spelling, and any label it does not know, as red.",
+          "14 notes marked red among the 1312 notes looked at. Cairn asked for one of them through the door agents use: refused, as if it did not exist."
+        ],
+        "adjust": "You choose each note's label, and each brain's ceiling. Loosening is always your own edit of the note, never Cairn's guess.",
+        "limits": "An agent that you allowed to read the brain folder directly, outside Cairn, reads files as any program does.",
+        "proof": [
+          {
+            "file": "test/brain-labels.test.mjs",
+            "test": "labels: every spelling of red reads red, unknown values fail closed"
+          },
+          {
+            "file": "test/brain-labels.test.mjs",
+            "test": "export and share gate: red in any spelling stays out"
+          }
+        ],
+        "said": [
+          "SECURITY.md",
+          "README.md"
+        ]
+      },
+      {
+        "id": "secrets-masked",
+        "title": "Secrets are masked",
+        "promise": "A key or a token found in a note is masked before any agent reads it, and stops a write, an export or a push.",
+        "why": "Keys pasted into notes are the first thing a leaked transcript gives away.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "A made-up token went through the door agents read from on this installation: it came out masked. 34 kinds of keys are recognised."
+        ],
+        "adjust": null,
+        "limits": "The rules know the common key formats. A secret with no recognisable shape (a plain password in a sentence) is not found.",
+        "proof": [
+          {
+            "file": "test/brain-write-safety.test.mjs",
+            "test": "MCP answers never carry a secret"
+          },
+          {
+            "file": "test/secret-rules.test.mjs",
+            "test": ""
+          }
+        ],
+        "said": [
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "no-keys-in-agent-files",
+        "title": "Nothing to steal in agent files",
+        "promise": "Cairn writes no key and no token into the files it installs for your tools, and tells you when another program left one in a tool's settings.",
+        "why": "Since late 2026, malware copies the whole settings folder of AI tools because keys sit there in plain text. A folder with no key in it is not worth stealing.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "47 files Cairn installed for your tools: no key, no token in any of them.",
+          "Looked into 5 settings files of your AI tools: nothing that looks like a key."
+        ],
+        "adjust": "A key found in a tool's own settings is that tool's file: move it to an environment variable or the system keychain, then change the key. Cairn reads the file to tell you, it never edits it.",
+        "limits": "Each tool keeps its own sign-in file; Cairn says where it is and does not open it.",
+        "proof": [
+          {
+            "file": "test/guarantees.test.mjs",
+            "test": "no-keys-in-agent-files: a token in a tool"
+          },
+          {
+            "file": "test/security-standards.test.mjs",
+            "test": "SEC-06 child environments"
+          }
+        ],
+        "said": [
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "notes-are-files",
+        "title": "Your notes are your files",
+        "promise": "Your brain is plain Markdown in a folder you own. Cairn keeps no copy you would need to get your notes back; its indexes can be deleted.",
+        "why": "Memory locked inside one vendor's product is lost the day you change tools.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Your brain is 1312 Markdown files in ~/Documents/cairn-brain. Any editor opens them; Cairn is not needed to read them.",
+          "The folder is a git repository: its history is yours too.",
+          "Cairn's search index is a copy made from these files; deleting it loses nothing."
+        ],
+        "adjust": null,
+        "limits": null,
+        "proof": [
+          {
+            "file": "test/brain-index-freshness.test.mjs",
+            "test": ""
+          }
+        ],
+        "said": [
+          "README.md"
+        ]
+      },
+      {
+        "id": "leave-without-loss",
+        "title": "You can leave",
+        "promise": "cairn uninstall removes exactly what Cairn wrote and leaves your tools as they were. Your notes and packs stay yours.",
+        "why": "A tool you cannot leave is a tool you do not control.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Cairn keeps the list of the 47 things it wrote into your tools. cairn uninstall --dry-run shows exactly what would be removed and what would be put back."
+        ],
+        "adjust": null,
+        "limits": null,
+        "proof": [
+          {
+            "file": "test/uninstall.test.mjs",
+            "test": "uninstall after install leaves the fake home as it was before install"
+          }
+        ],
+        "said": [
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "no-dependencies",
+        "title": "No third-party code at run time",
+        "promise": "Cairn runs on Node.js alone: no package is downloaded to run it.",
+        "why": "Each dependency is someone else's code running with your rights. The 2026 package worms spread through exactly that.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Cairn 1.1.0-rc.5 on this computer declares no package and has none next to it: it runs on Node.js 22.24.0 alone."
+        ],
+        "adjust": null,
+        "limits": "Building the desktop app and the documentation site uses pinned build tools; they are not part of what runs on your computer.",
+        "proof": [
+          {
+            "file": "test/security-standards.test.mjs",
+            "test": "SEC-38 zero runtime dependencies"
+          }
+        ],
+        "said": [
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "units-never-mixed",
+        "title": "Honest numbers",
+        "promise": "Each tool's usage stays in its own unit. A number says whether it is exact or estimated, and units are never added together.",
+        "why": "A single \"cost\" that mixes credits, tokens and guesses looks precise and means nothing.",
+        "basis": "tests",
+        "status": "proven",
+        "evidence": [],
+        "adjust": null,
+        "limits": null,
+        "proof": [
+          {
+            "file": "test/usage.test.mjs",
+            "test": "report aggregation keeps native cost units separate"
+          }
+        ],
+        "said": [
+          "README.md",
+          "PRODUCT.md"
+        ]
+      },
+      {
+        "id": "updates-your-choice",
+        "title": "Updates are your choice",
+        "promise": "A new version is proposed with its notes, never imposed. You can stay on the version you have.",
+        "why": "A forced update changes your tools on someone else's schedule.",
+        "basis": "tests",
+        "status": "proven",
+        "evidence": [],
+        "adjust": null,
+        "limits": "Security fixes go into the newest version only.",
+        "proof": [
+          {
+            "file": "test/desktop-app.test.mjs",
+            "test": "updates are proposed, never imposed"
+          }
+        ],
+        "said": [
+          "README.md"
+        ]
+      },
+      {
+        "id": "formats-stay-readable",
+        "title": "What you made keeps working",
+        "promise": "Within one major version, your packs, brains and settings keep loading. A format Cairn does not know is left untouched, never rewritten.",
+        "why": "An update that silently converts your files makes going back impossible.",
+        "basis": "tests",
+        "status": "proven",
+        "evidence": [],
+        "adjust": null,
+        "limits": "The page \"What Cairn 1.0 keeps stable\" lists exactly what is covered, and the known gaps.",
+        "proof": [
+          {
+            "file": "test/json-schema-ids.test.mjs",
+            "test": "json schema ids: each --json output in a fresh home is a JSON object with a schema string"
+          },
+          {
+            "file": "test/compat-contract.test.mjs",
+            "test": "config: a config written by a newer Cairn is read, kept on save"
+          }
+        ],
+        "said": [
+          "docs/STABILITY.md"
+        ]
+      },
+      {
+        "id": "rules-for-models",
+        "title": "Rules written for a model",
+        "promise": "The team's rules ask agents to leave work repositories unchanged and to keep project knowledge in the brain.",
+        "why": "These are instructions to a model. A model can ignore an instruction, so Cairn does not call this a guarantee.",
+        "basis": "declared",
+        "status": "declared",
+        "evidence": [],
+        "adjust": "The rules are text in packs: read them, change them in your personal pack.",
+        "limits": "What holds instead: the approval level of each session decides what an agent may do without you, and the work-repos-clean check looks at the result.",
+        "proof": [],
+        "said": [
+          "packs/core/instructions.md"
+        ]
+      }
+    ],
+    "totals": {
+      "held": 14,
+      "attention": 1,
+      "broken": 0,
+      "declared": 1,
+      "unchecked": 0,
+      "total": 16,
+      "worst": "attention"
+    }
+  },
+  "notes": [
+    "Sample data: invented values in the shape of docs/hub/API.md."
+  ]
+}

@@ -12,6 +12,8 @@ import { parseJson } from '../../fs/json.mjs';
 import { hasStrictRule } from '../../../hub/ui/lib/autonomy-rules.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
 import { isPageInput } from '../pages.mjs';
+import { contextFromClaude } from '../../../hub/ui/lib/context-model.mjs';
+import { clipOutput } from '../clip-output.mjs';
 
 // auto and full keep Claude Code asking: Cairn answers, so its rules see every request (autonomy.mjs).
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan', auto: 'default', full: 'default' };
@@ -59,7 +61,7 @@ export function claudeOptions({ model = null, effort = null, live = true } = {})
     { id: 'effort', name: 'Effort', category: 'effort', type: 'select', value: effort || 'default', live: false, description: 'How long the model thinks. Set when the session starts.', choices: CLAUDE_EFFORTS.map((e) => ({ ...e, group: null })) },
   ];
 }
-const OUTPUT_CAP = 4000;
+const COMMAND_CAP = 4000;
 
 /** Where Grep and Glob look: the session folder unless they say another; a pattern can lead out too. */
 function searchedIn(name, input, cwd) {
@@ -97,9 +99,21 @@ export function describeClaudeTool(name, input = {}) {
 }
 
 function resultText(content) {
-  if (typeof content === 'string') return content.slice(0, OUTPUT_CAP);
-  if (Array.isArray(content)) return content.map((part) => (part?.type === 'text' ? part.text : part?.type === 'image' ? '[image]' : '')).join('\n').slice(0, OUTPUT_CAP);
-  return content == null ? '' : JSON.stringify(content).slice(0, OUTPUT_CAP);
+  if (typeof content === 'string') return clipOutput(content);
+  if (Array.isArray(content)) return clipOutput(content.map((part) => (part?.type === 'text' ? part.text : part?.type === 'image' ? '[image]' : '')).join('\n'));
+  return content == null ? '' : clipOutput(JSON.stringify(content));
+}
+
+/**
+ * How a Bash call ended, for the proof of what the agent says (hub/ui/lib/proof.mjs). Claude Code marks the result
+ * as an error when the command ends with another status than 0 and opens it with "Exit code N". A command left in
+ * the background has no end yet: nothing is said.
+ */
+export function bashExit(block, background) {
+  if (background) return null;
+  if (!block.is_error) return 0;
+  const said = /^\s*Exit code (\d{1,3})\b/.exec(typeof block.content === 'string' ? block.content : resultText(block.content));
+  return said ? Number(said[1]) : null;
 }
 
 const STOP_FOR = { success: 'end_turn', error_max_turns: 'max_turns', error_max_budget_usd: 'max_budget', error_during_execution: 'error' };
@@ -130,6 +144,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
   const args = claudeArgs({ ...options, sessionId: options.resume ? null : sessionId });
   let child = null;
   let stopping = false;
+  let sleeping = false;
   let ended = false;
   let turn = options.turn ?? 0;
   let busy = false;
@@ -141,6 +156,8 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
   const stepUsage = (id, agent, usage, model) => {
     if (!id || !usage) return;
     const numbers = { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, cacheReadTokens: usage.cache_read_input_tokens, cacheWriteTokens: usage.cache_creation_input_tokens };
+    const kept = usage.cache_creation;
+    if (kept?.ephemeral_1h_input_tokens > 0) numbers.cacheTtl = 3600; else if (kept?.ephemeral_5m_input_tokens > 0) numbers.cacheTtl = 300;
     const key = JSON.stringify(numbers);
     if (seenSteps.get(id) === key) return;
     if (seenSteps.size > 2000) seenSteps.clear();
@@ -148,6 +165,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     emit({ type: 'usage', step: id, agent: agent || null, model: model || null, ...numbers });
   };
   const agentCalls = new Set();
+  const bashCalls = new Map(); // Bash call id -> left in the background
   const pendingPermissions = new Map(); // request_id -> { input }
   let controlSeq = 0;
   let interrupted = false;
@@ -156,6 +174,16 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     if (!child || child.stdin.destroyed) return false;
     child.stdin.write(`${JSON.stringify(value)}\n`);
     return true;
+  };
+
+  // What fills the context, asked after each turn. `summary`: Claude Code answers from its last reply and its own
+  // estimates, so no call is made and nothing is spent. A version that does not know the question is not asked again.
+  let contextAsks = 0;
+  let tellsContext = true;
+  const askContext = () => {
+    if (!tellsContext) return;
+    contextAsks += 1;
+    write({ type: 'control_request', request_id: `cairn-context-${contextAsks}`, request: { subtype: 'get_context_usage', detail: 'summary' } });
   };
 
   // `brief`: what an earlier conversation said, sent with the message and kept apart from the person's words.
@@ -178,6 +206,9 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
             mcpServers: Array.isArray(msg.mcp_servers) ? msg.mcp_servers.map((s) => ({ name: s.name, status: s.status })) : [], capabilities: msg.capabilities ?? [] });
           for (const failed of (msg.mcp_servers || []).filter((s) => s.status === 'failed')) emit({ type: 'notice', level: 'warn', text: `MCP server ${failed.name} did not connect.` });
           for (const error of msg.plugin_errors || []) emit({ type: 'notice', level: 'warn', text: `Plugin ${error.plugin}: ${error.message}` });
+        } else if (msg.subtype === 'compact_boundary') {
+          const { pre_tokens: before, post_tokens: after, trigger } = msg.compact_metadata ?? {};
+          emit({ type: 'context.summary', before: before ?? null, after: after ?? null, trigger: trigger === 'manual' ? 'manual' : 'auto' });
         } else if (msg.subtype === 'api_retry') {
           emit({ type: 'notice', level: 'warn', text: `Claude's API answered ${msg.error_status ?? 'nothing'} (${msg.error ?? 'error'}); retry ${msg.attempt} of ${msg.max_retries} in ${Math.round((msg.retry_delay_ms ?? 0) / 1000)} s.` });
         } else if (msg.subtype === 'permission_denied') {
@@ -209,7 +240,10 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
           else if (block.type === 'thinking' && block.thinking) emit({ type: 'thought', id, agent: parent, text: block.thinking });
           else if (block.type === 'tool_use') {
             const { command: _command, agentNote, ...described } = describeClaudeTool(block.name, block.input);
-            emit({ type: 'tool.call', id: block.id, agent: parent, name: block.name, ...described, detail: described.detail ?? agentNote ?? null, status: 'in_progress' });
+            // The whole command and whether it was left in the background: read by the proof, never by an approval.
+            const ran = block.name === 'Bash' && typeof _command === 'string' ? { command: _command.slice(0, COMMAND_CAP), background: block.input?.run_in_background === true } : null;
+            if (ran) { if (bashCalls.size > 500) bashCalls.clear(); bashCalls.set(block.id, ran.background); }
+            emit({ type: 'tool.call', id: block.id, agent: parent, name: block.name, ...described, ...(ran ?? {}), detail: described.detail ?? agentNote ?? null, status: 'in_progress' });
             if (described.kind === 'agent') {
               agentCalls.add(block.id);
               emit({ type: 'agent.started', id: block.id, parent: parent || 'main', name: block.input?.subagent_type || 'general-purpose', description: block.input?.description ?? null });
@@ -225,7 +259,8 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         const blocks = Array.isArray(msg.message?.content) ? msg.message.content : [];
         for (const block of blocks) {
           if (block.type !== 'tool_result') continue;
-          emit({ type: 'tool.update', id: block.tool_use_id, status: block.is_error ? 'failed' : 'completed', output: resultText(block.content) });
+          const exit = bashCalls.has(block.tool_use_id) ? bashExit(block, bashCalls.get(block.tool_use_id)) : null;
+          emit({ type: 'tool.update', id: block.tool_use_id, status: block.is_error ? 'failed' : 'completed', output: resultText(block.content), ...(exit === null ? {} : { exit }) });
           if (agentCalls.has(block.tool_use_id)) emit({ type: 'agent.ended', id: block.tool_use_id, ok: !block.is_error });
         }
         break;
@@ -241,6 +276,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         emit({ type: 'turn.ended', turn, stop, durationMs: msg.duration_ms, error, ...(error && isSignedOutError(error) ? { signedOut: true } : {}) });
         busy = false;
         interrupted = false;
+        askContext();
         if (queue.length) send(queue.shift());
         break;
       }
@@ -270,6 +306,12 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         break;
       }
       case 'control_response':
+        if (/^cairn-context-/.test(msg.response?.request_id ?? '')) {
+          if (msg.response.subtype === 'error') { tellsContext = false; break; }
+          const context = contextFromClaude(msg.response.response);
+          if (context) emit(context);
+          break;
+        }
         // An older Claude Code may not take new rules while it runs: say it, rather than let the person rely on them.
         if (msg.response?.subtype === 'error' && /^cairn-rules-/.test(msg.response.request_id ?? '')) emit({ type: 'notice', level: 'warn', text: 'This version of Claude Code did not take your new rules while it runs. Cairn applies them to every request it gets; what Claude Code allows by its own settings follows them from the next session.' });
         break;
@@ -285,6 +327,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     sessionId,
     args,
     command: displayCommand('claude', args),
+    get pid() { return child?.pid ?? null; },
     get alive() { return Boolean(child) && !ended; },
     get busy() { return busy; },
     get queued() { return queue.length; },
@@ -306,7 +349,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         if (ended) return;
         ended = true;
         const reason = stopping ? 'stopped' : code === 0 ? 'done' : 'failed';
-        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? stderr.slice(-8).join('\n') || `Claude Code exited with code ${code}.` : null });
+        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? stderr.slice(-8).join('\n') || `Claude Code exited with code ${code}.` : null, ...(stopping && sleeping ? { asleep: true } : {}) });
       });
     },
     prompt(text, { brief = null } = {}) {
@@ -361,9 +404,11 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       controlSeq += 1;
       write({ type: 'control_request', request_id: `cairn-interrupt-${controlSeq}`, request: { subtype: 'interrupt' } });
     },
-    stop() {
+    /** `asleep`: stopped to free memory; the next message opens it again. */
+    stop({ asleep = false } = {}) {
       if (!child || ended) return;
       stopping = true;
+      sleeping = asleep;
       try { child.stdin.end(); } catch { /* closed */ }
       const timer = setTimeout(() => stopTree(child), 3000);
       timer.unref?.();
