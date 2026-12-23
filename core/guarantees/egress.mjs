@@ -8,9 +8,9 @@
 // They go online as they do when you use them without Cairn.
 //
 // Writing never fails and never waits: every error is swallowed, no lock is taken and no program is started.
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, fchmodSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { parseJson, readJsonFile } from '../fs/json.mjs';
+import { parseJson, readFileWithStat, readJsonFile } from '../fs/json.mjs';
 import { cairnHome } from '../install/state.mjs';
 import { safeHomePath } from '../security/home-path.mjs';
 
@@ -56,8 +56,9 @@ export function writeEgressConfig(home, enabled, now = new Date()) {
 /** Empty the journal (the person's own choice). Returns true when a file was removed. */
 export function clearEgress(home) {
   const path = safeHomePath(home, egressPath(home));
-  if (!existsSync(path)) return false;
-  writeFileSync(path, '', { mode: 0o600 });
+  let fd;
+  try { fd = openSync(path, 'r+'); } catch { return false; }
+  try { ftruncateSync(fd, 0); } finally { closeSync(fd); }
   return true;
 }
 
@@ -141,6 +142,12 @@ function configUrl(configText, name) {
   return null;
 }
 
+// The text of a small regular file, read through one open handle (the size that is checked is the size of
+// the file that is read); null for a folder, a missing file or a larger one.
+function smallText(path, maxBytes) {
+  try { return readFileWithStat(path, { maxBytes }).text; } catch { return null; }
+}
+
 /**
  * remoteHost(repo, remote) -> the host a remote name or address leads to. A name (`origin`) is looked up
  * in the repository's config file (a worktree's `.git` file and `commondir` are followed). Reads at most
@@ -152,19 +159,18 @@ export function remoteHost(repo, remote) {
     if (/[/\\:]/.test(named) || named.startsWith('.')) return hostOf(named);
     if (!repo) return 'unknown';
     let gitDir = join(repo, '.git');
-    const stat = statSync(gitDir);
-    if (stat.isFile()) {
-      const pointer = /^gitdir:\s*(.+)$/m.exec(readFileSync(gitDir, 'utf8'));
+    // A linked worktree has a `.git` file that points to its git folder; a plain repository has a folder there.
+    const pointerText = smallText(gitDir, 4096);
+    if (pointerText !== null) {
+      const pointer = /^gitdir:\s*(.+)$/m.exec(pointerText);
       if (!pointer) return 'unknown';
       gitDir = isAbsolute(pointer[1].trim()) ? pointer[1].trim() : resolve(repo, pointer[1].trim());
-      try {
-        const common = readFileSync(join(gitDir, 'commondir'), 'utf8').trim();
-        if (common) gitDir = isAbsolute(common) ? common : resolve(gitDir, common);
-      } catch { /* not a linked worktree */ }
+      const common = (smallText(join(gitDir, 'commondir'), 4096) ?? '').trim();
+      if (common) gitDir = isAbsolute(common) ? common : resolve(gitDir, common);
     }
-    const configFile = join(gitDir, 'config');
-    if (statSync(configFile).size > 256 * 1024) return 'unknown';
-    const url = configUrl(readFileSync(configFile, 'utf8'), named);
+    const configText = smallText(join(gitDir, 'config'), 256 * 1024);
+    if (configText === null) return 'unknown';
+    const url = configUrl(configText, named);
     return url ? hostOf(url) : 'unknown';
   } catch {
     return 'unknown';
@@ -188,6 +194,22 @@ function placeOf(repo, home) {
 
 const WORD = /^[a-z][a-z0-9-]{0,39}$/;
 
+// The journal's text when it grew past its limit, read through one open handle; null while it is small or
+// missing. A file far beyond the limit is not the journal Cairn wrote: it is not read, and starts again empty.
+function oversized(path) {
+  let fd;
+  try {
+    fd = openSync(path, 'r');
+    const { size } = fstatSync(fd);
+    if (size <= MAX_EGRESS_BYTES) return null;
+    return size > 8 * MAX_EGRESS_BYTES ? '' : readFileSync(fd, 'utf8');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) { try { closeSync(fd); } catch { /* nothing to do */ } }
+  }
+}
+
 /**
  * noteEgress({ via, verb, host, place }, { home, env, now }) -> the written line or null.
  * Never throws, never waits. A call to this computer itself ('local') is not egress and is not written.
@@ -202,19 +224,23 @@ export function noteEgress({ via, verb, host, place = 'none' } = {}, { home, env
     if (!readEgressConfig(root).enabled) return null;
     const path = safeHomePath(root, egressPath(root));
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    let size = 0;
-    try { size = statSync(path).size; } catch { /* new file */ }
-    if (size > MAX_EGRESS_BYTES) {
+    const large = oversized(path);
+    if (large !== null) {
       // Keep the newer half: the journal is a recent window, not an archive.
-      const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean);
+      const lines = large.split('\n').filter(Boolean);
       const kept = lines.slice(Math.floor(lines.length / 2));
       const temp = `${path}.${process.pid}.tmp`;
-      writeFileSync(temp, `${kept.join('\n')}\n`, { mode: 0o600 });
+      writeFileSync(temp, kept.length > 0 ? `${kept.join('\n')}\n` : '', { mode: 0o600 });
       renameSync(temp, path);
     }
     const line = { schema: EGRESS_SCHEMA, t: now.toISOString(), via, verb, host: cleaned, place: WORD.test(String(place)) ? place : 'none' };
-    appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
-    if (size === 0 && process.platform !== 'win32') { try { chmodSync(path, 0o600); } catch { /* best effort */ } }
+    const fd = openSync(path, 'a', 0o600);
+    try {
+      writeSync(fd, `${JSON.stringify(line)}\n`);
+      if (process.platform !== 'win32') { try { fchmodSync(fd, 0o600); } catch { /* best effort */ } }
+    } finally {
+      closeSync(fd);
+    }
     return line;
   } catch {
     return null;

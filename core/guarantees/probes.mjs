@@ -14,7 +14,7 @@ import { isRed } from '../brain/labels.mjs';
 import { getBrainNote } from '../brain/retrieval.mjs';
 import { listNotes } from '../brain/vault.mjs';
 import { configuredVault } from '../config.mjs';
-import { readJsonFile } from '../fs/json.mjs';
+import { readFileWithStat, readJsonFile } from '../fs/json.mjs';
 import { readMaintenanceConfig, MAINTENANCE_JOBS } from '../hub/maintenance.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { userHome, vscodeAppData } from '../install/paths.mjs';
@@ -36,10 +36,10 @@ const MARKER = 'cairn:managed-file';
 
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const day = (iso) => String(iso ?? '').slice(0, 10);
+// Through one open handle: the size that is checked is the size of the file that is read.
 const readText = (path, max = MAX_CONFIG_BYTES) => {
   try {
-    if (statSync(path).size > max) return null;
-    return readFileSync(path, 'utf8');
+    return readFileWithStat(path, { maxBytes: max }).text;
   } catch {
     return null;
   }

@@ -149,7 +149,7 @@ test('egress journal: it keeps a recent window, not an archive', (t) => {
   noteEgress({ via: 'git', verb: 'push', host: 'new.example.com' }, { home, env: ON });
   const size = statSync(egressPath(home)).size;
   assert.ok(size < 400 * 1024, `the file was cut to its newer half (${size} bytes)`);
-  assert.match(readFileSync(egressPath(home), 'utf8').trimEnd().split('\n').at(-1), /new\.example\.com/);
+  assert.equal(JSON.parse(readFileSync(egressPath(home), 'utf8').trimEnd().split('\n').at(-1)).host, 'new.example.com');
 });
 
 test('egress journal: the git runner writes one line per network command, none for a local one, none when git is refused', (t) => {
