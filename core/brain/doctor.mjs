@@ -5,6 +5,7 @@ import { cardFix, cardTerms, PRIVACY_LEVELS, problemSentence } from './cards.mjs
 import { BRAIN_SCHEMA_VERSION, brainLayout, loadVaultConfig } from './config.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { privacyOf } from './labels.mjs';
+import { hasConflict } from './merge-note.mjs';
 import { FOREIGN_NOTICE, foreignIsClosed, foreignProfile, listForeignNotes } from './foreign.mjs';
 import { findNearDuplicates } from './duplicates.mjs';
 import { instructionSignals } from './injection.mjs';
@@ -38,6 +39,31 @@ function instructionLikeNotes(vault) {
   }
   return { notes, more };
 }
+
+// What Syncthing, OneDrive, Dropbox and Obsidian Sync name the second copy of a file changed on two computers.
+const SYNC_COPY = /\.sync-conflict-\d{8}-\d{6}|\([^()]*conflicted copy|\(Copie en conflit/i;
+const GIT_MARKER = /^(?:<{7}|>{7}) /m;
+
+/** Notes two people changed at the same time that still need a decision: [{ path, kind }]. */
+export function unsettledNotes(vault) {
+  const notes = [];
+  for (const file of listNotes(vault)) {
+    const path = relative(vault, file).replaceAll('\\', '/');
+    let text;
+    try { text = readFileSync(file, 'utf8'); } catch { continue; }
+    if (hasConflict(text)) notes.push({ path, kind: 'both-versions' });
+    else if (GIT_MARKER.test(text) && /^={7}$/m.test(text)) notes.push({ path, kind: 'git-markers' });
+    else if (SYNC_COPY.test(path)) notes.push({ path, kind: 'sync-copy' });
+  }
+  return notes;
+}
+
+const UNSETTLED = {
+  'both-versions': [(path) => `${path} holds two versions of a passage changed at the same time.`, 'keep the right one in the note, then delete its "## Conflict" section'],
+  'git-markers': [(path) => `${path} holds git conflict markers (<<<<<<<): an agent reads both versions as one text.`, 'keep the right text and delete the lines <<<<<<<, ======= and >>>>>>>'],
+  'sync-copy': [(path) => `${path} is a second copy left by a file sync tool: the same note, twice.`, 'bring what is missing into the note, then delete this copy'],
+};
+const MAX_UNSETTLED = 20;
 
 /**
  * Superseded notes that do not say which note replaces them, or name one that does not exist. The marker
@@ -118,7 +144,7 @@ function aboveCeiling(path, ceiling) {
 export async function brainDoctor(vault, { providerOptions } = {}) {
   const findings = [];
   try {
-    for (const problem of loadVaultConfig(vault).findings ?? []) findings.push(finding('warn', problem.code, problem.message, { fix: 'Use a folder name inside the vault in _brain/config.json.' }));
+    for (const problem of loadVaultConfig(vault).findings ?? []) findings.push(finding('warn', problem.code, problem.message, { fix: problem.code === 'collaboration-invalid' ? 'cairn brain sync --mode shared (or solo)' : 'Use a folder name inside the vault in _brain/config.json.' }));
   } catch { /* an unreadable config is reported by the checks below */ }
   const brains = knownBrains(vault);
   const registry = new Map(loadBrains(vault).brains.map((brain) => [brain.id, brain]));
@@ -248,6 +274,13 @@ export async function brainDoctor(vault, { providerOptions } = {}) {
       { paths, similarity, fix: 'merge them into one note, or mark the older one status: superseded with superseded_by' }));
   }
   if (duplicates.more) findings.push(finding('info', 'near-duplicate-more', `${duplicates.more} more near-duplicate pair(s) not listed.`));
+  // Work of two people that met on one passage: agents would read both versions until someone chooses.
+  const unsettled = unsettledNotes(vault);
+  for (const { path, kind } of unsettled.slice(0, MAX_UNSETTLED)) {
+    const [say, fix] = UNSETTLED[kind];
+    findings.push(finding('warn', 'unsettled-note', say(path), { path, kind, fix }));
+  }
+  if (unsettled.length > MAX_UNSETTLED) findings.push(finding('info', 'unsettled-note-more', `${unsettled.length - MAX_UNSETTLED} more note(s) with two versions not listed.`));
   // Notes whose text reads like orders to an AI (often imported pages or tickets). Info only: the patterns
   // catch blatant cases, agents already see them flagged in brain_ask, and a brain must not turn red for it.
   const suspicious = instructionLikeNotes(vault);

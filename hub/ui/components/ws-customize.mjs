@@ -84,7 +84,7 @@ export function Customize({ prefs, onChange }) {
         <${Row} label="Spacing"><${Segmented} size="sm" label="Spacing" value=${prefs.density}
           options=${[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange=${(v) => onChange({ density: v })} /></${Row}>
         <${Row} label="Sessions grouped by"><${Segmented} size="sm" label="Sessions grouped by" value=${prefs.groupBy}
-          options=${[{ value: 'state', label: 'State' }, { value: 'folder', label: 'Folder' }, { value: 'tool', label: 'Tool' }]} onChange=${(v) => onChange({ groupBy: v })} /></${Row}>
+          options=${[{ value: 'state', label: 'State' }, { value: 'folder', label: 'Project' }, { value: 'tool', label: 'Tool' }]} onChange=${(v) => onChange({ groupBy: v })} /></${Row}>
       </section>
       <section>
         <h3>Message box</h3>

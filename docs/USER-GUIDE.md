@@ -2,7 +2,35 @@
 
 Cairn is a local, dependency-free CLI and MCP server for a Markdown knowledge brain. Commands below use `cairn`; if no launcher is on `PATH`, use `node path\to\cairn\cli\bin\cairn.mjs`.
 
+**Contents**
+
+- Get going: [Start and install](#start-and-install), [The app, screen by screen](#the-app-screen-by-screen)
+- Your brain: [Daily brain use](#daily-brain-use), [Today brief](#today-brief), [Brain templates](#brain-templates), [Multiple brains](#multiple-brains)
+- Your team: [Start from a profile](#start-from-a-profile), [Packs and usage](#packs-and-usage), [Create your own](#create-your-own-agents-skills-modes-rules-and-brain-templates)
+- Work and follow up: [Workspace](#workspace), [Scheduled tasks](#scheduled-tasks), [Improve and Quality](#improve-and-quality)
+- Show and share: [Brands](#brands-and-creative-tools), [Diagrams](#diagrams-of-your-team-and-your-brain), [Share](#share), [Brains from a repository](#brains-from-a-repository-and-brains-in-another-format), [Ingest](#ingest)
+- Look after it: [Update and recover](#update-and-recover), [Send feedback](#send-feedback-without-leaking-anything), [Uninstall](#uninstall), [Agent and MCP tools](#agent-and-mcp-tools)
+
 ## Start and install
+
+You need at least one AI tool Cairn supports: Claude Code, GitHub Copilot, VS Code agent mode or Kiro.
+
+**On Windows, use the app.** Download the installer from the [releases page](https://github.com/Nathan2BLK/C.A.I.R.N/releases) and run it: it brings its own Node.js, adds the `cairn` command to your PATH and opens Cairn. See [the desktop app](howto/desktop.md).
+
+**Otherwise, run from a clone.** You need Git and Node.js 22.23.4, 24.22.1 or 26.12.1 or later on its line (`node --version`).
+
+```powershell
+git clone https://github.com/Nathan2BLK/C.A.I.R.N.git
+cd C.A.I.R.N
+node cli/bin/cairn.mjs setup        # guided, in the terminal
+node cli/bin/cairn.mjs hub          # the same screens as the app, in your browser
+```
+
+On a computer where Cairn is in no AI tool yet, the app or hub opens a **guided setup**: your AI tools (and whether they are signed in), installing the team, your brain, a first session, then usage and checks. Every write is previewed first, and you can skip or finish later. Open it again from **Settings › Help and support**. [How to use Cairn](howto/hub.md) walks through it. Then start a new session in your tool and talk to the Cairn coordinator.
+
+This guide follows the current source. If a screen or command is missing on your computer, check `cairn --version` against the [changelog](../CHANGELOG.md).
+
+**By hand, in a terminal:**
 
 ```powershell
 cairn init --vault C:\path\brain --owner "Your Name" --git
@@ -28,6 +56,7 @@ cairn budget                # always-loaded word budgets per tool for the enable
 cairn check --strict        # lint, budgets and render determinism together (what CI runs)
 cairn audit                 # deterministic audit: budgets, unused agents and skills, duplicates, drift, cost
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
+cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model (early feature)
 cairn policy                # the organisation policy of the installed org packs, and every violation
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
@@ -69,6 +98,75 @@ cairn config set ignoredTools claude-code        # several: claude-code,kiro ; n
 ```
 
 The hub does the same from Setup › Your tools: each tool has a **Used by Cairn** switch; switch it off (you see the files first) and back on to undo. An ignored tool counts as absent everywhere: no row in Setup (one line lists what you ignore), no lead, no card on Home or Usage, its sessions and usage left out of the hub and the brief, and `cairn install` renders nothing for it. Switching it off in the hub also takes out at once the files Cairn wrote there, with the usual backup (from the CLI: `cairn uninstall --tool <tool>`; otherwise the next install takes them back). The tool itself is never touched.
+
+## The app, screen by screen
+
+The desktop app and `cairn hub` show the same screens. They are listed here in the order of the left rail; `g` then the letter jumps to one, **Ctrl+K** searches everything and **?** lists the shortcuts.
+
+| Screen | Keys | What you do there |
+|---|---|---|
+| **Home** | `g h` | The week at a glance and what needs you |
+| **Improvements** (*Improve*) | `g i` | Fix what the checks find: see [Improve and Quality](#improve-and-quality) |
+| **Brain** | `g b` | Your brains, their notes and backup: see [The Brains screen](#the-brains-screen) |
+| **Packs** | `g p` | Turn packs and their agents on or off: see [Packs and usage](#packs-and-usage) |
+| **Create** | `g c` | Make agents, skills, modes, rules, packs and brains: see [Create your own](#create-your-own-agents-skills-modes-rules-and-brain-templates) |
+| **Team** | `g t` | Your agents and skills, the models they use, and under **Work** a trace of each session: drag across a passage (or Ctrl + wheel) to zoom, click one of your requests to light up what it set in motion |
+| **Workspace** (*Sessions*) | `g w` | Run sessions of your AI tools: see [Workspace](#workspace) |
+| **Scheduled** (*Schedule*) | `g d` | What Cairn does by itself: see [Scheduled tasks](#scheduled-tasks) |
+| **Usage** | `g u` | Cost per tool, day, model and session, each tool in its own unit; sessions carry the name their tool gave them |
+| **Quality** | `g q` | Cost and quality goals, behaviour checks, before and after |
+| **Feedback** | `g f` | [Tell the project what is broken or missing](#send-feedback-without-leaking-anything) |
+| **Setup** | `g s` | Your AI tools (install, sign-in, *Used by Cairn*), your brain, health and updates |
+| **Settings** | `g ,` | Appearance, Home cards, privacy, early features, background running |
+
+The top bar has **What's new** (`g n`) and the documentation (the book icon, works offline).
+
+### Make the hub look your way
+
+**Settings › Appearance** keeps your choices in `~/.cairn/hub/settings.json` (the documentation follows the theme and accent):
+
+- **Theme**, **Accent** and **Density**: Slate (dark), Paper (light) or the system's; one of four mineral accents; comfortable or compact rows.
+- **Motion**: *Full* makes buttons lean towards the pointer, cards catch the light and tilt a little, presses leave a ripple, numbers count to their value and the marker of a choice or a tab glides to it. *Calm* keeps only the gliding and fading. *Still* stops everything. When your system asks for less motion, nothing moves, whatever you choose.
+- **Text size**: Small, Default or Large scales the whole hub, text and spacing together.
+- **Corners**: Sharp, Stone (Cairn's own) or Round.
+- **Side bar**: icons with their names, or icons only for more room (each icon still says its name when you point at it).
+- **Previews**: *On hover* shows a card when the pointer rests on a thing, *Space only* keeps the screen still until you ask.
+
+### Look at a thing, or act on it, without leaving the screen
+
+Packs, agents (in the lists and on the Team map), brains, improvements, sessions, the hand-offs and requests of a trace in Team › Work, and the side bar's screens answer the same gestures:
+
+- **Rest the pointer** on one: a card says what it is and what state it is in. Move away and it closes. Hovering never changes anything.
+- **Space** keeps the card open (on a map or a trace, where Space picks what has the focus, rest the pointer first); the up and down arrows walk to the next one, Escape closes it.
+- **Right-click** (or Shift F10) lists what you can do with it. Whatever writes a file opens its preview first, and each action also has its place on the screen. Shift and right-click opens the system's own menu.
+
+**Keep and compare.** Pull a card away with the pointer, press P while it is open, or click its pin: it stays on a shelf at the foot of the window while you go from screen to screen (four at most, until you clear it or close Cairn). With two of a kind, **Compare** shows them side by side; a filled mark is something only that one has. While a card is open, the things that go with it on the screen are outlined.
+
+In Usage, drag across the per-day charts to add days up, for every tool at once, and open the sessions started on those days. From the keyboard, focus a chart and hold Shift with the arrows; Escape shows every day again.
+
+In Usage, **Set a goal per session** has a slider that catches on three marks: half of today, 30% less, and same as today.
+
+**Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.
+
+### Early features
+
+Some features are finished and tested but presented in a later version, so that each release brings one thing you can try at leisure. They ship switched off: their screens and tabs do not show, and their commands say which version brings them.
+
+To use one now, open **Settings › Early features** in the app and turn it on, or from a terminal:
+
+```bash
+cairn config set preferences.earlyFeatures brain-map,forecast-calendar   # a list; `null` turns them all off again
+cairn config get preferences.earlyFeatures
+```
+
+| Name | What it is | Arrives in |
+|---|---|---|
+| `brain-map` | The Map tab of each brain | 1.2 |
+| `brain-adaptation` | [How Cairn reads a brain in another format](#how-cairn-reads-it-the-adaptation-card): `cairn brain adaptation` | 1.2 |
+| `pack-recipes` | [Recipes in packs](#recipes-exact-answers-without-a-model): fixed steps Cairn carries out itself, without a model | 1.2 |
+| `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
+
+Nothing else changes when you turn one on or off: what you made with it stays (a field map Cairn saved for a brain stays), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
 
 ## Daily brain use
 
@@ -379,7 +477,7 @@ cairn brain template list      # finance ... my-team pack
 cairn init --template finance --vault D:\brains\finance
 ```
 
-Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: Team › Create › **Brain template**, or ask the coach. Note types can follow in braces, `Choices [team] {decision, gotcha}: ...`; without them a zone holds reference and procedure notes. Before you save, Cairn shows the card a brain made from it starts with: the questions it answers, the words that open it and its most private level. One `sensitive` zone makes the whole brain red, so an AI tool opens it only when you name it. Changing a template keeps what you edited by hand in `template.json` (version, colours, titles, roles). The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
+Each zone line is `Folder [level]: what it holds (words, that, route, questions, there)`. The level sets who may read its notes: `private` (default: restricted, orange), `sensitive` (restricted, red), `team` (internal, green). Hub: **Create** › **Brain template**, or ask the coach. Note types can follow in braces, `Choices [team] {decision, gotcha}: ...`; without them a zone holds reference and procedure notes. Before you save, Cairn shows the card a brain made from it starts with: the questions it answers, the words that open it and its most private level. One `sensitive` zone makes the whole brain red, so an AI tool opens it only when you name it. Changing a template keeps what you edited by hand in `template.json` (version, colours, titles, roles). The template always extends a shipped one (`base` by default), so the new brain has everything a Cairn brain needs (`_brain/`, `AGENTS.md`, Home, Inbox, Journal, Maps, note templates, the card); a zone that repeats one of those is refused. It must pass the template gate above to be saved.
 
 In a pack, templates live in `brain-templates/<id>/` and the manifest lists them: `"contributes": { "brainTemplates": "brain-templates/" }`. `cairn pack validate` runs the template gate on each one and refuses an id that is not its folder name. Templates of enabled packs show in `cairn brain template list`, `cairn init --template` and the hub's Add a brain. When a pack template has the id of another, use `<pack>:<id>`.
 
@@ -484,16 +582,44 @@ Old links (`#/brain?q=…`, `?note=…`) still open the notes of the brain shown
 
 ### `cairn brain sync`: save a brain to its remote
 
-A brain kept in a git repository is backed up only once it is pushed. The **Backup** tab of each brain's page (Brain screen, then the brain's tile) shows its backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits; **Check the remote** only fetches. The same in a terminal:
+A brain kept in a git repository is backed up only once it is pushed. The **Backup** tab of each brain's page (Brain screen, then the brain's tile) shows its backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits (when both sides have new ones, Cairn merges them note by note, see below); **Check the remote** only fetches. The same in a terminal:
+
+**No repository yet?** Step 4 of the guided setup sets one up. When the GitHub CLI (`gh`) is installed and signed in (`gh auth login`), **Make it for me…** previews, then makes a private, empty repository in your own account and ties the brain to it; Cairn never sees your token. Without `gh`, the step opens GitHub's new-repository page with the name and *Private* filled in. You still send the first backup yourself. See [A first brain, and its backup](howto/hub.md#a-first-brain-and-its-backup).
 
 ```powershell
 cairn brain sync --all                       # the state of every brain, no network
 cairn brain sync --push -m "Notes of the day"  # preview only
 cairn brain sync --push -m "Notes of the day" --yes
 cairn brain sync --brain life --pull
+cairn brain sync --brain team --mode shared  # several people write in it (solo: back to one)
 ```
 
 Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated) or is a key or `.env` file. Commits not pushed yet are checked too, and a first push checks every tracked file.
+
+**Two people, one brain.** When the remote has commits you do not have, a push or a pull brings both sides together note by note; there is nothing to merge in a terminal. Changes in different notes, or in different places of one note, are simply both there. `log.md` and the journal of the day keep every line of both. In the front matter, the strictest `privacy` and `classification` win, `updated` takes the latest date, lists such as `tags` are put together, and a retired note stays retired. JSON settings of the brain are merged key by key.
+
+- **The same passage changed on both sides**: the version shared first stays in place, and the other is kept word for word in a `## Conflict` section at the end of the note, with who wrote it. Keep the right text, delete the section, push. `cairn brain doctor` lists the notes that still have one (and notes with git markers or copies left by OneDrive, Dropbox or Syncthing).
+- **Two different new notes with the same name**, or a file that cannot be merged (a picture): both are kept, yours as `Name (You).md`.
+- **Deleted on one side, edited on the other**: the edited note stays.
+- **When Cairn cannot decide** (a file on one side has the name of a folder on the other, two brains with no common history), nothing is written and the message says why.
+
+Your brain folder changes only at the very end, in one step that git refuses if a file was edited meanwhile, and nothing is ever force-pushed. The version before a merge stays in the brain's history; the result of the command gives its commit. Merged notes pass the same checks as any other before they leave.
+
+**Shared mode: a team brain that stays in step by itself.** A brain is *solo* unless you say otherwise. Set it to *Shared with a team* in its Settings tab (**Who writes in it**), or with `--mode shared`. Two things change:
+
+- **The journal is one note per day and per person**, `Journal/2026-12-23 Ana.md`, with an `author` property. The name is your git name (`git config user.name`). Handoffs and `log.md` do not change, and journals already written stay as they are.
+- **Cairn saves and shares it by itself, on the computers that chose it.** Every hour, while the hub runs, the job **Share team brains** (Scheduled) commits what is in the folder under your name, merges the notes of the others and pushes.
+
+The mode is written in the brain (`_brain/config.json`) and travels with it. Sending by itself does not: it is chosen on each computer, for each brain (**On this computer** in the same Settings tab, or the same command), and kept in `~/.cairn/hub/shared-brains.json`. A brain you receive is never sent by itself because a file in it says so, even when the job already runs for another brain.
+
+What leaves, and what stays:
+
+- **Every file in the folder is sent within the hour**, pictures and PDFs included. Cairn looks for secrets in text files only.
+- **Privacy-red notes never leave by themselves**, even when the brain says it is encrypted. Send one with a push you start; it then follows the rule below.
+- **Ignored files stay.** When someone else changes `.gitignore`, the files your computer ignored until then are held back and named on Home: push them yourself, or ignore them again. To accept the new rules for good, turn **On this computer** off and on.
+- **The checks of a push you start apply too**: a secret or a key file stops the job, and Home says so. Home also says when the same passage was changed twice.
+
+It never force-pushes, never makes the first push of a brain, and leaves read-only and foreign brains alone. Offline, your notes are committed on your computer and leave at a later run.
 
 **Private (privacy-red) notes** follow the brain's **Private notes on push** rule (Settings tab, `--private-notes` on `brain brains add`, `privateNotes` in `_brain/card.json` for the main vault):
 
@@ -501,7 +627,7 @@ Before anything is committed, every file the push would send is checked, and the
 - **Keep on this computer** (`local`): red notes are never committed; a push sends the rest. New ones are added to `.git/info/exclude` (a block Cairn owns), so git stops listing them.
 - **Encrypted only** (`block`): the strict rule; a red note leaves only encrypted.
 
-A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` (checked, not taken from the brain's label) or a `.sops.*` file. A `sops`, `age` or `other` encryption label is trusted as declared. A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet.
+A file encrypted on the remote always passes: one covered by `filter=git-crypt` in `.gitattributes` when git-crypt is unlocked on this computer (both are checked), or a `.sops.*` file. A `sops`, `age` or `other` encryption label cannot be checked, and anyone who writes in the brain can set it: the push asks you to confirm it each time it would let a private note go (`--encrypted`). A red note already in a commit not pushed yet cannot be left out any more: make the repository private, or undo that commit. Cairn never pushes on its own unless you chose the shared mode, never pushes a read-only clone it made, a foreign brain or a read-only team brain, and a pull never overwrites notes not saved yet.
 
 **A brain inside a repository** (the brain that comes with a pack lives in the pack's repository) is versioned by that repository, not by a repository of its own. Its Backup tab and `cairn brain sync` say so (“Versioned by the repository …”) and show that repository's branch and remote, limited to the brain folder: the files not saved, the commits that touch the folder to push or pull, and its last commit. Nothing is committed, pushed, pulled or fetched from there, and no repository is started inside it: part of a repository is saved with that repository's own commit and push (for a pack's brain, with the pack's repository). Git signs in with your credential manager; Cairn never asks for a password.
 
@@ -608,6 +734,8 @@ cairn usage collect --since 30d
 cairn usage report --by day
 ```
 
+In the app, **Packs** (left rail) shows each pack as a card: what it holds, the words it adds to every turn and its switch. Filter on packs that are on, off or have an update; **Add a pack…** and **Check for updates** are at the top. Each switch shows what changes first, and a backup is kept.
+
 Usage is local. Reports group by `day`, `model`, or `tool` and do not convert native cost units. For Claude Code, which records cache reads and writes apart, each group also gets `cache_hit_rate`: the share of input tokens read from the prompt cache. Caching saves 41 to 80 % of an agent loop's cost in published measurements, so a rate that drops means something keeps changing the start of the prompt (a date, a reordered tool list, a model switch mid-session).
 
 Claude Code usage is in tokens, exact from its transcripts, and is never added to Copilot AIU or Kiro credits. `cairn usage report` also lists each Claude Code session: models, tokens by kind (input, output, cache writes, cache reads apart), sub-agents and the Cairn agents (`cairn:<role>`) that ran; `--json` has them under `claudeCode`. See [usage sources](usage/SOURCES.md).
@@ -623,6 +751,33 @@ Some agents stay with their pack, and the screen says why: the coordinator and t
 ### See what is inside a pack
 
 On a pack's page, every agent, skill, coordinator mode, MCP server, brand, model list, rule and preset is a row you can click. A panel opens on the side with what is inside: an agent's instructions and the tools it may use, the text of a skill and the files beside it, a mode's route and steps, how an MCP server starts, a brand's colours and fonts. It works before you turn the pack on, and it only reads.
+
+### Look at a pack before you turn it on
+
+```powershell
+cairn pack card <name | folder>            # what it holds, the words it loads, the hosts it contacts, what it needs
+cairn pack card <name | folder> --check    # also look for the programs it needs
+cairn pack review <name | folder>          # read its files for blatant risks
+```
+
+The **card** joins what Cairn measures with what the author declares (see [The card of your pack](#the-card-of-your-pack)). It says where each need comes from; a program that is missing gets a proposed install, which Cairn never runs. The **review** answers `high`, `review` or `low`, with the file and line of each reason: a download piped into a shell, hidden characters, a secret, a tool granted without asking and the like. It runs nothing from the pack and blocks nothing, and `low` means nothing was found, not that the pack is safe. See [the extension model](SPEC.md#pack-review).
+
+### Recipes: exact answers without a model
+
+> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures pack-recipes` (see [Early features](#early-features)).
+
+An AI that counts, adds up or compares long lists by hand reads every line, costs tokens and can be wrong. A pack can hold **recipes** instead: tasks written once as fixed steps, which Cairn carries out itself. The agent names the recipe and the file, and gets the finished answer; the file never goes through the model.
+
+```bash
+cairn recipe list                                  # the recipes of the packs you turned on
+cairn recipe show total-by-group                   # what you give, and each step in plain words
+cairn recipe run total-by-group file=export.csv since=2026-02-01
+cairn recipe test                                  # replay the examples of every recipe
+```
+
+A recipe never starts by itself: you run it, or an agent asks for it through the `recipe_run` tool. It only reads, and only files inside the folder you are in (or `--folder`). Numbers are exact, and a file it cannot read properly stops it with the line, instead of giving a wrong total. The answer says which file it comes from, how many rows, and what was left out.
+
+To write one, start a pack with a working example: `cairn pack new my-pack --kinds recipes`, then change the columns to yours and check with `cairn recipe test --pack my-pack`. The steps you can use (read, match, keep, calculate, lookup, group, compare, sort…) are in the [specification](SPEC.md#recipes). Give each recipe an example with the answer you expect: Cairn replays it each time the pack is added or updated, and refuses the pack when the answer differs.
 
 ### Leave weekends and holidays out of the forecast
 
@@ -697,7 +852,7 @@ A pack declares the Cairn versions it works with (`"cairn": ">=0.11 <0.13"` in i
 
 `cairn pack add` checks the pack against the pack contract before it installs anything, never enables it for you, and pins its version and content: if the files change afterwards the pack stops loading until `cairn pack update` validates it again. `cairn pack new <id>` creates a pack repository of your own and `cairn pack validate` checks it. See [the extension model](SPEC.md#external-packs).
 
-`cairn pack add` (and the hub's preview) also lists what the pack can make your tools do once enabled: the MCP servers Cairn would write into your tools (name and full command or address), tools a server asks to run without a prompt, skills that pre-approve tools (`allowed-tools`), declare `hooks` or run a shell command when they load (`` !`command` ``), and the tools each agent asks for. Read that list before `cairn pack enable`. When a later version can do more, `cairn pack update` shows what it adds and changes nothing until you run it again with `--yes` (in the hub: the preview lists it, and **Update** is your confirmation). The background `packs-apply` job never installs such an update, a new major version, or a tag that was moved to another commit: it leaves them for you in Setup › Packs, marked "needs your review".
+`cairn pack add` (and the hub's preview) also lists what the pack can make your tools do once enabled: the MCP servers Cairn would write into your tools (name and full command or address), tools a server asks to run without a prompt, skills that pre-approve tools (`allowed-tools`), declare `hooks` or run a shell command when they load (`` !`command` ``), and the tools each agent asks for. Read that list before `cairn pack enable`. When a later version can do more, `cairn pack update` shows what it adds and changes nothing until you run it again with `--yes` (in the hub: the preview lists it, and **Update** is your confirmation). The background `packs-apply` job never installs such an update, a new major version, or a tag that was moved to another commit: it leaves them for you to review on the **Packs** screen.
 
 A pack's MCP server never replaces one of your own: if your tool's MCP file already has a server with the same name, `cairn install` leaves yours, skips the pack's (`pack-mcp-name-taken`) and says so. Disabling a pack removes only the entries Cairn wrote. Kiro runs without a prompt only Cairn's own brain read tools; to let it run a pack server's tools without asking, list them yourself in `~/.cairn/config.json` (`"passthrough": { "kiro": { "mcp": { "<server>": { "autoApprove": ["<tool>"] } } } }`).
 
@@ -712,15 +867,15 @@ cairn install --apply          # installs the new versions for your tools
 cairn pack sync                # on a new computer (after copying packs.lock.json) or after a hand edit: puts every pinned pack back
 ```
 
-How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it in Setup › Packs (**Check for updates**, then **Update to …** on each pack, with a preview).
+How a pack follows its repository depends on what it was added at: a version tag (`--ref v0.1.0`) is proposed the newest version tag (a new major version is flagged), a branch (`--ref main`, or no `--ref`) its newest commit, any other tag only if it was moved, and a full commit id never moves. `cairn pack sync` accepts only the exact content that was pinned: if the repository no longer holds it, it says so and `cairn pack update` lets you review what it holds now. The last check is kept in `~/.cairn/packs-updates.json`; the hub shows it on the **Packs** screen (**Check for updates**, then **Update to …** on a pack's page, with a preview).
 
 ## Create your own agents, skills, modes, rules and brain templates
 
 Cairn helps you make what your team is missing, and checks it against its own practices before anything is saved. There are three ways in; they share the same checks.
 
-**With the coach (easiest).** Say what you need in your own words: type `/create` in Claude Code, Copilot or Kiro chat with the Cairn coordinator, or open the hub's Team › Create, write it in the box and press **Build it with the coach**: the coach answers in a chat on that page, with no folder to choose, and what it saves shows beside the chat (the same chat is in Workspace; without an AI tool that has Cairn's agents, copy the request to your tool instead). The coach asks what it needs, picks the smallest kind that fits, writes it with you, runs `cairn new ... --check` until it is clean, shows you the file and what it costs, and saves only when you say yes.
+**With the coach (easiest).** Say what you need in your own words: type `/create` in Claude Code, Copilot or Kiro chat with the Cairn coordinator, or open **Create** on the hub's left rail, write it in the box and press **Build it with the coach**: the coach answers in a chat on that page, with no folder to choose, and what it saves shows beside the chat (the same chat is in Workspace; without an AI tool that has Cairn's agents, copy the request to your tool instead). The coach asks what it needs, picks the smallest kind that fits, writes it with you, runs `cairn new ... --check` until it is clean, shows you the file and what it costs, and saves only when you say yes.
 
-**In the hub.** Team › Create › pick a kind: a guided form with help and an example for each field, Cairn's checks beside it as you type (what must be fixed, what to improve, the words it adds to every turn) and the file it will write. **What you made** lists your creations to change or remove.
+**In the hub.** **Create** › pick a kind (or **Fill in the form myself** after writing your sentence): a guided form with help and an example for each field, Cairn's checks beside it as you type (what must be fixed, what to improve, the words it adds to every turn) and the file it will write. **What you made** lists your creations to change or remove, or to send back to the coach. **Brain** there opens the add-a-brain dialog on a template.
 
 **In a terminal.**
 
@@ -752,6 +907,49 @@ cairn new pack --edit review-kit --network none   # change the pack's name or ca
 ```
 
 A need is `Name [program|service|app|account]: why (https address)`; write `Name <id>` when the id Cairn gives it is not the one you want. A field the card cannot use stops the save, and a host an MCP server contacts that your card denies is a warning. In the hub, **What you made** has **Fill in its card** beside each pack. A pack keeps its id.
+
+## Workspace
+
+The **Workspace** starts and follows sessions of Claude Code, GitHub Copilot CLI, Kiro CLI and Codex (through its ACP adapter), using each tool's own command line, sign-in and models. Write in the box and press Enter; a folder is optional. Approvals are **Ask me**, **Accept edits** or **Plan only**: nothing is approved without your click or your choice.
+
+- **Its own window.** In the app, **Open the Workspace** opens a window with only the Workspace (**Control board** goes back, **Use it here instead** keeps it in the board). In a browser, **Own window** opens it in a tab. Closing the window does not stop sessions. `Ctrl N` (in that window) starts a chat; `Alt ↑` / `Alt ↓` move between sessions.
+- **Change tool** mid-conversation with the **Tool** chip: you see what the new tool will receive (messages, changed files, plan, secrets masked) before you send.
+- **Cairn team or not.** Each session says whether the Cairn coordinator leads it.
+- **Sign in.** A signed-out tool shows **Sign in**, then **Send my message again**. Cairn runs the tool's own login and never reads its credentials. In a terminal: `cairn workspace signin [tool]`.
+- **How much you see:** **Story**, **Steps**, **Everything**, and **Trace** when several agents worked (`Ctrl O`). Faces and the plan cairn can be changed in **Customize**.
+
+```powershell
+cairn workspace tools                  # which tools are available
+cairn workspace run --tool claude-code "Explain git worktrees in five lines"
+cairn workspace list                   # past sessions
+```
+
+Details: [How to run agent sessions](howto/workspace.md).
+
+## Scheduled tasks
+
+On **Scheduled**, **New task** asks an AI tool to do something by itself, or runs one of your scripts, on a preset or a cron expression. An AI task only reads, or edits one git folder you choose; it never runs a command, and web pages open only if you allow them. Time, frequency and daily-run limits apply, and a task turns itself off after three failures. A script runs as you, with everything your account may do, and waits for you if its file changes. Cairn's own jobs (pull brains, reindex, collect usage, back up the brain, run the audit and others) are on the same screen. Everything is off until you turn it on, and runs only while Cairn runs. See [How to schedule tasks](howto/schedule.md).
+
+## Improve and Quality
+
+**Improvements** lists the behaviour checks you are failing, from the latest audit. **Draft a fix** (or draft up to five at once) opens the coach on the page; it uses your tool's credits. Its draft then waits in the list: **Accept**, **Reject** or later **Revert** it, each with a preview. **Check again** runs the checks and the audit, at no credit cost. In a terminal: `cairn audit`, then `cairn propose list`, `show`, `accept`, `reject` or `revert`.
+
+**Quality** answers two questions: did sessions get cheaper, and does the team still follow its rules? **Run the checks** replays your recorded sessions; no model is called. **Compare before and after…** takes the day you started using Cairn and compares sessions of the same size (short, medium, long), tool by tool, with a likely range; when that range holds both a drop and a rise it says *No clear change*. In a terminal:
+
+```powershell
+cairn eval replay
+cairn eval baseline --split 2026-10-01
+```
+
+**Controlled experiments** test one change by running the same small tasks with and without it, on isolated tool profiles. `eval run` calls your tool's model and spends your credits, so it needs a cap; look at the plan first.
+
+```powershell
+cairn eval check --tool claude-code        # is the tool ready? prints the fix for what is not
+cairn eval profile --tool claude-code      # the one sign-in step of the isolated profile
+cairn eval run --suite evals/tasks --tool claude-code --arms baseline,cairn --dry-run   # from your Cairn folder
+```
+
+See [controlled experiments](EVAL.md#controlled-experiments-cairn-eval-run).
 
 ## Brands and creative tools
 
@@ -826,7 +1024,7 @@ cairn brain add --git you/finance-brain --access write   # another brain you edi
 - **Setup step 3** and the empty Brain screen take the same: choose **A git repository** (or paste `owner/name` in the folder field and it switches). **Preview…** checks access first (`git ls-remote`, nothing downloaded) and shows the clone folder, the config line and the background job; **Clone and connect** does it.
 - **Brains › Add › From a git repository** asks how you use it: **My brain: I edit it** (the clone above, read and write, `own`) or **Read only** (Cairn's pinned copy, below). The short name defaults to the repository name.
 - **Kept pulled**: "Pull connected brains" is turned on (every 6 hours, `--no-pull` to skip). It only fast-forwards, and never when you have changes or commits not pushed yet.
-- **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`.
+- **Pushed only when you ask**: the brain's **Backup** tab, or `cairn brain sync --push`. A brain set to *Shared with a team* is pushed every hour instead (see [shared mode](#cairn-brain-sync-save-a-brain-to-its-remote)).
 - **Making the repository for you**: when the GitHub CLI is installed and signed in, the guided setup's backup step (`brain-remote` with `create`) can make the private, empty repository in your account, then tie the brain to it. Only the CLI holds the sign-in: Cairn runs `gh api` with fixed arguments and never sees the token; without `gh` the step opens GitHub's new-repository page with the name and Private filled in.
 - **Sign-in**: git uses the account already set up on this computer (Git Credential Manager on Windows signs you in to GitHub once, in the browser). Cairn never asks for, reads or stores a password or token, and refuses an address that holds one. When git cannot sign in, the preview says so and how to fix it (run `git ls-remote <address>` once in a terminal and complete the sign-in).
 - An existing clone of the same repository in the target folder is reused (and fast-forwarded); anything else there is refused. A repository without notes (no Markdown page, no `_brain` or `.obsidian`) is refused and its clone removed.
@@ -898,6 +1096,7 @@ The card is measured from the folder, without a model. It says which tool the no
 - Your own `--map` wins over the measure and survives a new one.
 - `privacy` and `classification` are never mapped. When a page has a field such as `confidentiality`, the card says so: declare the privacy of the whole brain for its most private page.
 - Above 2,000 pages, the card is measured on an even sample.
+- In the hub, the brain's page has a *How it is read* tab with the same card. Pick another field from the list, look at what changes, then use it.
 
 #### Adopt a brain in place
 
@@ -946,6 +1145,17 @@ cairn rollback
 
 The clone must be clean. `--apply` only fast-forwards and runs `install --apply`; it never forces or rebases. `update --check --manifest <file>` remains an offline manifest check and cannot be applied.
 
+### Before and after an update
+
+```powershell
+cairn compat                          # each pack you added and brain you connected, with this Cairn
+cairn compat --for 1.2.0              # the same, before you take that version
+cairn pack migrate <folder>           # a pack you write: what would change to reach the current formats
+cairn pack migrate <folder> --write   # change it, keeping a copy of each file
+```
+
+`compat` is read-only and offline, and names the command to run when something is blocked. See [What Cairn keeps stable](STABILITY.md#before-and-after-an-update-cairn-compat).
+
 ### What changed since you last looked
 
 ```powershell
@@ -956,53 +1166,6 @@ cairn changelog --last 3
 ```
 
 `cairn changelog` prints the release notes of the Cairn that is running, from its own `CHANGELOG.md` (no network): each version after the one you last marked as seen, up to this one, newest first, with **Why update** and **Compatibility** first, then Added, Changed and Fixed. Nothing is marked by reading: `--mark-seen` records the running version in `~/.cairn/state/changelog.json`. Before the first `--mark-seen` it shows this version only. `--since <version>` and `--last N` choose another window. What it leaves out is listed under *Not shown*, with the reason: the `Unreleased` section, versions newer than this Cairn, versions before the window. A version without a Why update or Compatibility section says so. `--json` gives the same as data.
-
-### Make the hub look your way
-
-**Settings › Appearance** keeps your choices in `~/.cairn/hub/settings.json` (the documentation follows the theme and accent):
-
-- **Theme**, **Accent** and **Density**: Slate (dark), Paper (light) or the system's; one of four mineral accents; comfortable or compact rows.
-- **Motion**: *Full* makes buttons lean towards the pointer, cards catch the light and tilt a little, presses leave a ripple, numbers count to their value and the marker of a choice or a tab glides to it. *Calm* keeps only the gliding and fading. *Still* stops everything. When your system asks for less motion, nothing moves, whatever you choose.
-- **Text size**: Small, Default or Large scales the whole hub, text and spacing together.
-- **Corners**: Sharp, Stone (Cairn's own) or Round.
-- **Side bar**: icons with their names, or icons only for more room (each icon still says its name when you point at it).
-- **Previews**: *On hover* shows a card when the pointer rests on a thing, *Space only* keeps the screen still until you ask.
-
-### Look at a thing, or act on it, without leaving the screen
-
-Packs, agents (in the lists and on the Team map), brains, improvements, sessions, the hand-offs and requests of a trace in Team › Work, and the side bar's screens answer the same gestures:
-
-- **Rest the pointer** on one: a card says what it is and what state it is in. Move away and it closes. Hovering never changes anything.
-- **Space** keeps the card open (on a map or a trace, where Space picks what has the focus, rest the pointer first); the up and down arrows walk to the next one, Escape closes it.
-- **Right-click** (or Shift F10) lists what you can do with it. Whatever writes a file opens its preview first, and each action also has its place on the screen. Shift and right-click opens the system's own menu.
-
-**Keep and compare.** Pull a card away with the pointer, press P while it is open, or click its pin: it stays on a shelf at the foot of the window while you go from screen to screen (four at most, until you clear it or close Cairn). With two of a kind, **Compare** shows them side by side; a filled mark is something only that one has. While a card is open, the things that go with it on the screen are outlined.
-
-In Usage, drag across the per-day charts to add days up, for every tool at once, and open the sessions started on those days. From the keyboard, focus a chart and hold Shift with the arrows; Escape shows every day again.
-
-In Usage, **Set a goal per session** has a slider that catches on three marks: half of today, 30% less, and same as today.
-
-**Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.
-
-### Early features
-
-Some features are finished and tested but presented in a later version, so that each release brings one thing you can try at leisure. They ship switched off: their screens and tabs do not show, and their commands say which version brings them.
-
-To use one now, open **Settings › Early features** in the app and turn it on, or from a terminal:
-
-```bash
-cairn config set preferences.earlyFeatures brain-map,forecast-calendar   # a list; `null` turns them all off again
-cairn config get preferences.earlyFeatures
-```
-
-| Name | What it is | Arrives in |
-|---|---|---|
-| `create` | Guided creation: `cairn new`, Team › Create and the coach | 1.1 |
-| `brain-map` | The Map tab of each brain | 1.2 |
-| `experiments` | Controlled experiments: `cairn eval run` compares two setups of an agent tool, paired and capped | 1.1 |
-| `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
-
-Nothing else changes when you turn one on or off: what you made with it stays (an agent created with `cairn new` keeps working with the switch off), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
 
 ## Send feedback without leaking anything
 
@@ -1063,6 +1226,8 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_log` | Adds a compact activity log entry. |
 | `brain_handoff_write` | Writes a session handoff note (done, next steps, files, branches; machine and date added) to the vault's Journal and closes the previous open one. |
 | `brain_handoff_latest` | Returns the most recent open handoff, possibly written on your other machine (never one labelled `privacy: red`). |
+
+`recipe_run` joins the list when a pack you turned on has a recipe (see [Recipes](#recipes-exact-answers-without-a-model)).
 
 Every answer of every tool goes through the secret redaction (the rules above): a secret that reached a note another way (an edit in Obsidian, a foreign brain, an import) is sent as `[redacted: <kind>]`. When the search index cannot be refreshed, each result's privacy is read again from its file before it is returned.
 

@@ -21,7 +21,7 @@ The agent you talk to. It understands the request, hands parts of the work to sp
 
 ### Specialist
 
-An agent the coordinator calls for one kind of work: planner, developer, qa (review and tests), committer, docs-keeper, brain-keeper and coach. You do not pick them yourself.
+An agent the coordinator calls for one kind of work, such as planner, developer, qa (review and tests), researcher, committer, docs-keeper, brain-keeper or coach. You do not pick them yourself.
 
 ### Hand-off (dispatch)
 
@@ -45,7 +45,7 @@ A free note-taking app that opens a folder of Markdown files. Optional: Cairn wo
 
 ### Cairn Hub
 
-The local website (`cairn hub`) that shows Cairn's state and lets you act on it with buttons. It runs on your laptop only.
+Cairn's screens: the desktop app on Windows, or a local page in your browser (`cairn hub`). It runs on your laptop only.
 
 ### Sample data
 
@@ -55,11 +55,31 @@ Invented numbers the hub shows when its server is not running, or on purpose wit
 
 ### Tool (host, harness)
 
-The AI product you use: GitHub Copilot app or CLI, VS Code, or Kiro.
+The AI product you use: Claude Code, GitHub Copilot app or CLI, VS Code, or Kiro.
 
 ### Pack
 
-A bundle of agents, rules and skills that you turn on or off (`cairn pack enable`). The `core` pack is the base and is always on; `dev` adds the development team.
+A bundle of agents, rules and skills that you turn on or off, on the Packs screen or with `cairn pack enable`. The `core` pack is the base and is always on; `dev` adds the development team.
+
+### Pack card
+
+What a pack holds, needs and can do, shown before you turn it on (`cairn pack card`).
+
+### Mode
+
+A fixed route between agents for one kind of request.
+
+### Workshop pack
+
+The pack of your own where Cairn saves the agents and modes you create.
+
+### Workspace
+
+The screen that starts and follows sessions of your AI tools, labelled **Sessions** in the left bar.
+
+### Scheduled task
+
+An AI task or a script of yours that Cairn runs at set times, while Cairn runs.
 
 ### Adapter
 
@@ -83,13 +103,13 @@ Model Context Protocol: the standard way an AI tool calls outside tools. Cairn u
 
 ### Personal pack
 
-Your own additions (rules, skills, notes), written only when you accept an improvement. It lives in `~/.cairn/packs/personal`.
+Your own additions (rules, skills, notes), written when you accept an improvement or create a skill or a rule. It lives in `~/.cairn/packs/personal`.
 
 ## Quality and cost words
 
 ### Credits (AIU)
 
-What AI work costs, in each tool's own unit. Copilot counts AI units (AIU), exactly; Kiro credits are estimated. They are never added together.
+What AI work costs, in each tool's own unit: AI units (AIU) for Copilot, Kiro credits for Kiro, tokens for Claude Code. They are never added together.
 
 ### Usage records (ledger)
 
@@ -97,7 +117,7 @@ One line per model call (tool, model, tokens, credits), collected from your sess
 
 ### Cost goal (G1)
 
-A session of the same size should cost at least 30% less than before Cairn. "No clear change" means the sessions recorded so far cannot tell yet. Alert only: missing it never blocks anything.
+A session of the same size should use at least 30% less than before Cairn. "No clear change" means the sessions recorded so far cannot tell yet. Alert only: missing it never blocks anything.
 
 ### Quality goal (G2)
 
@@ -125,7 +145,11 @@ How many words your tool sends with every message before you type anything. Cair
 
 ### Tier
 
-How much reasoning a role asks for: light, standard or deep. Your tool picks the actual model.
+How much reasoning a role asks for: light, standard or deep. A lineup or your own mapping says which model each tool calls.
+
+### Lineup
+
+A ready-made list of models per tier, shipped by a pack.
 
 ### Privacy (green, orange, red)
 

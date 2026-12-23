@@ -12,6 +12,8 @@ import { Button, Segmented } from './controls.mjs';
 import { Icon } from './icons.mjs';
 import { Chip, Choices, ModelChip, OtherOptionChips } from './ws-controls.mjs';
 import { LevelChoices } from './ws-autonomy.mjs';
+import { PlaceChip } from './ws-copy.mjs';
+import { placeWord } from '../lib/model-workspace.mjs';
 
 /** The choices to send for a tool: only options the tool offers, with a value it offers, that differ from its default. */
 function choicesFor(tool, values = {}) {
@@ -27,8 +29,9 @@ function choicesFor(tool, values = {}) {
  * @param {{ tools: object[], seed?: object, prefs: object, onStarted: (session) => void, fixed?: { agent?: boolean, compare?: boolean } }} input
  * `seed`: { tool, cwd, text, level, agent, model, compare }: values a caller fills in ("New chat here", a hand-off).
  * `wrap`: the words actually sent for the person's text (Team › Create adds the request to the coach).
+ * `places`: where a session can work on this computer (GET /api/workspace); the shared list when absent.
  */
-export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap = (text) => text }) {
+export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap = (text) => text, places = null }) {
   const last = prefs.last;
   const firstTool = tools.find((t) => t.id === seed.tool) || tools.find((t) => t.id === last.tool) || tools[0];
   const [toolId, setToolId] = useState(firstTool?.id);
@@ -37,6 +40,8 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   const [picked, setPicked] = useState(() => tools.slice(0, 4).map((t) => t.id));
   // No folder unless the caller asks for one: a chat starts at once.
   const [cwd, setCwd] = useState(seed.cwd || '');
+  // In the folder itself unless the person picks a separate copy; a copy only makes sense with a folder.
+  const [placeChoice, setPlace] = useState(seed.place === 'copy' ? 'copy' : 'folder');
   const [text, setText] = useState(seed.text || '');
   const [level, setLevel] = useState(carriedLevel(seed.level) || last.level || 'ask');
   const [useCairn, setUseCairn] = useState(seed.agent !== null);
@@ -55,9 +60,10 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   const agents = Object.fromEntries(chosen.filter((t) => useCairn && t.defaultAgent).map((t) => [t.id, t.defaultAgent]));
   const options = compare ? {} : choicesFor(tool, values[tool?.id]);
   const folder = cwd.trim();
+  const place = folder && !compare && placeChoice === 'copy' ? 'copy' : 'folder';
   const body = compare
     ? { tools: chosen.map((t) => t.id), cwd: folder || null, level: 'plan', agents }
-    : { tool: tool?.id, cwd: folder || null, level, agent, options, ...(level === 'full' ? { confirm: true } : {}) };
+    : { tool: tool?.id, cwd: folder || null, level, agent, options, ...(place === 'copy' ? { place } : {}), ...(level === 'full' ? { confirm: true } : {}) };
   const key = JSON.stringify(body);
 
   // Check the command whenever a setting changes (not on every key of the message): debounced, local, cheap.
@@ -99,18 +105,18 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   const folders = useMemo(() => [...new Set([seed.cwd, ...last.folders].filter(Boolean))], [seed.cwd, last.folders.join('|')]);
   return {
     tools, tool, chosen, compare, setCompare, picked, setPicked, setToolId,
-    cwd: folder, setCwd, folders, text, setText, level, setLevel, useCairn, setUseCairn, agent,
+    cwd: folder, setCwd, place, setPlace, places, folders, text, setText, level, setLevel, useCairn, setUseCairn, agent,
     values: values[tool?.id] || {}, setValue: (id, value) => setValues((all) => ({ ...all, [tool.id]: { ...(all[tool.id] || {}), [id]: value } })),
     check, missing, can, start, starting, startErr, warnings, fixed,
-    sentence: draftSentence({ tools: chosen, compare, level, agent, model: modelValue, folder }),
+    sentence: draftSentence({ tools: chosen, compare, level, agent, model: modelValue, folder, place }),
   };
 }
 
 /**
  * Browse the computer's folders (names only, from the hub) and pick one; or type or paste a path. With `startAt`
- * (a path, or '' for the home folder) it opens browsing, without the list of choices.
+ * (a path, or '' for the home folder) it opens browsing, without the list of choices. `verb`: what the button does with the folder ("Work in", "Add").
  */
-export function FolderPicker({ draft, close, startAt = null }) {
+export function FolderPicker({ draft, close, startAt = null, verb = 'Work in' }) {
   const [at, setAt] = useState(null); // null: the list of choices; a path: browsing
   const [list, setList] = useState({ status: 'idle', data: null, error: null });
   const [typed, setTyped] = useState(draft.cwd);
@@ -160,7 +166,7 @@ export function FolderPicker({ draft, close, startAt = null }) {
     </ul>` : html`<p class="ws-chip-note">Reading…</p>`}
     <div class="ws-folder-actions">
       <${Button} type="button" size="sm" variant="ghost" onClick=${() => (startAt === null ? setAt(null) : close())}>${startAt === null ? 'Back' : 'Close'}</${Button}>
-      <${Button} type="button" size="sm" variant="primary" disabled=${!d || !d.usable} onClick=${() => use(d.path)}>${d && d.usable ? `Work in ${d.name}` : 'Work here'}</${Button}>
+      <${Button} type="button" size="sm" variant="primary" disabled=${!d || !d.usable} onClick=${() => use(d.path)}>${d && d.usable ? `${verb} ${d.name}` : verb === 'Work in' ? 'Work here' : `${verb} this folder`}</${Button}>
     </div>
     ${d && !d.usable ? html`<p class="ws-chip-note">${d.why}</p>` : html`<p class="ws-chip-note">${copyPathHint()}</p>`}
   </div>`;
@@ -188,7 +194,7 @@ export function DraftChips({ draft, prefs, up = false }) {
     </${Chip}>`,
     folder: () => html`<${Chip} key="folder" name="folder" label="Folder" icon="editor" quiet value=${draft.cwd ? folderName(draft.cwd) : 'No folder'} hint=${draft.cwd || 'No project folder: just a chat'} wide up=${up}>
       ${(close) => html`<${FolderPicker} draft=${draft} close=${close} />`}
-    </${Chip}>`,
+    </${Chip}>${draft.cwd ? html`<${PlaceChip} draft=${draft} up=${up} />` : null}`,
     model: () => (compare ? null : html`<${ModelChip} key="model" options=${tool?.options || []} values=${draft.values} onChange=${draft.setValue} up=${up} toolName=${tool?.name}
       empty=${`${tool?.name} lists its models once a first session has started; the chip fills in then, and you can change the model while the session runs.`} />`),
     approvals: () => (compare
@@ -237,7 +243,8 @@ export function SessionChips({ state, tool, tools = [], live, prefs, onChange, n
   // The model and approvals shown belong to the tool the conversation leaves: they wait for the new session.
   if (next) return toolChip;
   return html`${toolChip}
-    ${show('folder') ? html`<${Chip} label="Folder" icon="editor" quiet value=${folderLabel(state)} locked=${`${state.scratch ? 'No project folder: this chat has an empty folder of its own.' : state.cwd} ${LOCKED_START}`} />` : null}
+    ${show('folder') ? html`<${Chip} label="Folder" icon="editor" quiet value=${folderLabel(state)} locked=${`${state.scratch ? 'No project folder: this chat has an empty folder of its own.' : state.source || state.cwd} ${LOCKED_START}`} />` : null}
+    ${show('folder') && placeWord(state) ? html`<${Chip} label="Works" icon="copy" quiet value=${placeWord(state)} locked=${`The agent works on a copy of ${state.source}; your own files stay as they are until you bring the work back. It is not a locked room. ${LOCKED_START}`} />` : null}
     ${show('model') ? html`<${ModelChip} options=${state.options || []} values=${values} onChange=${setOption} lockedWhy=${lockedWhy} up toolName=${tool?.name || toolName(state.tool)}
       empty=${state.model ? `Model: ${state.model}. ${toolName(state.tool)} offers no choice of model in this session.` : `${toolName(state.tool)} offers no choice of model in this session.`} />` : null}
     ${show('approvals') ? html`<${Chip} label="Approvals" icon="shield" quiet wide attention=${live && state.mode === 'full'} value=${levelChoice.label} hint=${levelChoice.hint} locked=${live ? null : 'This session is not running.'} up>

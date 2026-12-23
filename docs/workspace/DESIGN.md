@@ -139,6 +139,14 @@ Live trace in Team › Work: `workTraceDetail(state)` and `workLog(state)` in `h
 turn a live session into the shape the Team › Work trace draws (runs growing while they work, the tool each agent
 runs now, a plain step log), so the same picture serves recorded and live sessions.
 
+### All sessions, projects, creations
+
+- **Addresses**: `#/workspace/all`, `#/workspace/creations`, `#/workspace/pr-<id>` (`?tab=creations`). A session keeps `#/workspace/ws-<id>`.
+- **Answering from the page** uses the same question block as the conversation, with the tool's own options. Three rules keep it safe: a request the list cannot carry whole comes without options; an answered card keeps its place and height until the pointer leaves; after an answer the focus goes to the heading, never to the next *Allow*. There is no "allow all".
+- **A project is a folder** (`core/workspace/projects.mjs`): its id is a hash of the path, so it is derived, not created. A session on a separate copy carries `source` and belongs to the folder it was copied from. Only names, colours and folders added by hand are stored.
+- **Creations** (`core/workspace/creations.mjs`) come from facts: edits the tool reported as completed, and files in a chat's own folder. What each log holds is cached by session and last event (`workspace/creations.json`). Containment is decided on real paths at the listing and again at each read or open; a request names an id, never a path. Pages are shown as text, never run in the hub.
+- **Weight**: only open sessions are cards; cards off screen are skipped by the browser (`content-visibility`); an unchanged answer of the poll renders nothing.
+
 ## 6. Several tools
 
 Asked by the owner on 2026-12-15: choose the CLI when several are connected, and maybe cross several CLIs,
@@ -178,5 +186,57 @@ the quickest check.
 
 ## 10. Next
 
-Isolation in a new git worktree (R14), custom ACP agents from config (R3b), Codex `app-server` (R4), sessions in
+Custom ACP agents from config (R3b), Codex `app-server` (R4), sessions in
 the usage ledger and quality checks once their transcripts are collected.
+
+## Where a session works (R14)
+
+`core/workspace/copies.mjs`; words shared with the screens in `hub/ui/lib/workspace-places.mjs`.
+
+| Place | State | What it really does |
+|---|---|---|
+| In my folder | Available | The tool's working folder is the person's folder. |
+| On a separate copy | Available, needs git and one commit | `git worktree add -b cairn/<session id>` into `<Cairn home>/workspace/copies/<session id>`, described by `<id>.json` beside it. The tool's working folder is the copy (the same subfolder when the person picked one inside a repository). |
+| In a closed room | Listed, never available | Nothing. The server refuses it (409 `place_unavailable`) whatever a screen sends. |
+
+**A copy is not a protection.** It keeps the person's files as they are and lets sessions work side by side. The tool
+can still read other folders and go online, within the approvals. Every text says so (`workPlaces`, `copyNotes`, the
+copy bar); a test fails if the copy's description stops saying "not a locked room".
+
+**Why no closed room yet** (checked 2026-12-22):
+
+- Windows has no lock an unprivileged program can put on another program. The one working design for a coding
+  agent (OpenAI's Codex sandbox) needs an administrator setup step, dedicated Windows accounts, firewall rules and
+  ACL changes on the person's folders; AppContainer and Windows Sandbox were judged unsuitable there.
+- Linux has bubblewrap, but it is not installed everywhere, and Ubuntu 24.04 and later block unprivileged user
+  namespaces unless an AppArmor profile allows the program.
+- On every system the AI tool must reach its own service, so "nothing gets out" needs a filtering proxy, not only
+  a network switch. And a tool's own sandbox (Claude Code's covers shell commands only, and its documentation says
+  it is not a security boundary; not on native Windows) is narrower than "a closed room".
+
+A room will be offered per system only when Cairn starts the tool inside a lock it applies and tests itself.
+
+**Bringing work back.** The copy's current files are written as a git tree through a throwaway index (commits,
+staged, unstaged and new files; never ignored files), so looking never changes the copy. The difference with the
+last tree brought back (or the starting commit) is applied to the person's folder with `git apply`, checked first:
+all of it or nothing. No commit is made in the person's repository. The tree brought back is held by
+`refs/cairn/brought/<id>` so the next bring-back carries only what is new.
+
+**Looking before bringing back.** Bringing back writes into the person's folder. Pending files that can run
+commands or steer a tool there (`protectedPath` of `core/security/edit-scope.mjs`: tool settings, CI workflows,
+hooks, env files, `package.json`) and links are marked `care` in the status; `bringBack` refuses
+(`copy_needs_look`, names in the message) until `confirm: true`, sent after the person saw the list.
+
+**Never losing work.** `removeCopy` refuses (`copy_has_work`) while the copy's tree differs from what was brought
+back, while the copy holds files git ignores (`ignored`: made there, never brought back, so they exist nowhere
+else), and when git cannot tell (`known: false`). A copy is reported removed only when its folder is gone: when
+git cannot remove it Cairn deletes the folder itself, only at its own path under the copies folder, and otherwise
+keeps the description and answers `copy_remove_failed`. Only `discard: true`, sent after a second explicit click or typed
+by the person, passes. Forgetting a session follows the same rule and deletes nothing when refused. Old sessions
+dropped from the index leave their copy in place; `cairn workspace copies --tidy` removes only copies with nothing
+to lose (no pending change, no ignored file) and no session left.
+
+**Linked sessions.** `start({ place: 'copy', copy: <id> })` puts another session (the same work handed to another
+tool) on the same copy; the copy goes when its last session is forgotten.
+
+All git commands go through `core/security/git.mjs` (no hooks, repository config checked).

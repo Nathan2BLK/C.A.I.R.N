@@ -8,14 +8,17 @@ import {
   BRAIN_ID_PATTERN, brainsRegistryPath, loadBrains, removeBrain, upsertBrain,
 } from '../brain/brains.mjs';
 import { cardFix, ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
+import { keepAdaptation } from '../brain/adapt.mjs';
 import { adaptationSentence, describeForeignBrain } from '../brain/adaptation.mjs';
 import { featureOn } from '../features.mjs';
 import {
-  CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile, normalizeAdaptation,
+  ADAPTED_ROLES, CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile, normalizeAdaptation,
 } from '../brain/foreign.mjs';
 import { cloneBrain, managedBrainPath, parseBrainRepo } from '../brain/git-import.mjs';
 import { cloneWorkingCopy, defaultCloneParent, parseRepoInput } from '../brain/github-brain.mjs';
-import { loadVaultConfig } from '../brain/config.mjs';
+import { collaborationOf, setCollaboration, sharedHere, sharedRefusal, shareHere } from '../brain/collaboration.mjs';
+import { COLLABORATIONS, loadVaultConfig } from '../brain/config.mjs';
+import { readMaintenanceConfig, writeMaintenanceJob } from './maintenance.mjs';
 import { knownBrains, OWN_BRAIN, routeQuestion } from '../brain/route.mjs';
 import { composeTemplate } from '../brain/templates/compose.mjs';
 import { buildCard } from '../brain/templates/card.mjs';
@@ -173,7 +176,7 @@ async function gitViewAsync(brain) {
 }
 
 // One row of the list, from the brain, its file counts and its git view (both null when not read).
-function brainRow(brain, activeId, counts, git) {
+function brainRow(brain, activeId, counts, git, home = null) {
   const reachable = brain.state.reachable;
   const ceiling = brain.privacyCeiling ?? brain.card?.privacyCeiling ?? 'orange';
   return {
@@ -185,6 +188,9 @@ function brainRow(brain, activeId, counts, git) {
     location: brain.location,
     encryption: brain.encryption ?? brain.card?.encryption ?? 'none',
     privateNotes: brain.privateNotes ?? brain.card?.privateNotes ?? 'auto',
+    collaboration: reachable && brain.path && brain.format !== 'foreign' ? collaborationOf(brain.path) : 'solo',
+    sharesHere: Boolean(home && brain.path) && sharedHere(home, brain.path) && readMaintenanceConfig(home).jobs['brains-share'].enabled,
+    canShare: reachable && Boolean(brain.path) && sharedRefusal(brain) === null,
     privacyCeiling: ceiling,
     policy: brain.policy,
     repo: brain.repo ?? null,
@@ -227,8 +233,8 @@ const withGit = (brain) => local(brain) && !brain.url;
  * read, else the registry's copy) and a file count per zone. Paths are shown: the hub is local and
  * for the owner of this machine; nothing here is sent to a model.
  */
-export function brainsView(vault, activeId, { roots = [] } = {}) {
-  return withMoved(knownBrains(vault).map((brain) => brainRow(brain, activeId, local(brain) ? countFiles(brain.path) : null, withGit(brain) ? gitView(brain) : null)), vault, roots);
+export function brainsView(vault, activeId, { roots = [], home = null } = {}) {
+  return withMoved(knownBrains(vault).map((brain) => brainRow(brain, activeId, local(brain) ? countFiles(brain.path) : null, withGit(brain) ? gitView(brain) : null, home)), vault, roots);
 }
 
 // A brain whose folder is gone gets where it may be now (relocate.mjs), so the screen can offer "Link it there".
@@ -248,7 +254,7 @@ export const BRAINS_VIEW_CONCURRENCY = 6;
  * the server, a few brains at a time. With dozens of brains the synchronous version kept the hub
  * from answering anything for seconds (an empty window in the app); see scripts/hub-stress.mjs.
  */
-export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VIEW_CONCURRENCY, roots = [] } = {}) {
+export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VIEW_CONCURRENCY, roots = [], home = null } = {}) {
   const brains = knownBrains(vault);
   const rows = new Array(brains.length);
   let next = 0;
@@ -260,7 +266,7 @@ export async function brainsViewAsync(vault, activeId, { concurrency = BRAINS_VI
         local(brain) ? countFilesAsync(brain.path) : null,
         withGit(brain) ? gitViewAsync(brain) : null,
       ]);
-      rows[index] = brainRow(brain, activeId, counts, git);
+      rows[index] = brainRow(brain, activeId, counts, git, home);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, brains.length) }, worker));
@@ -665,12 +671,12 @@ function wordsOf(value, key) {
  *   policy, privacyCeiling, encryption, privateNotes, access  the registry line (policy and access not for your
  *                                             main vault: it is always opened first; its other rules live in its card)
  */
-export function brainSettingsPlan(body, { vault }) {
+export function brainSettingsPlan(body, { vault, home = null }) {
   const id = typeof body.id === 'string' ? body.id.trim() : '';
   const brain = knownBrains(vault).find((entry) => entry.id === id);
   if (!brain) throw new HubError(404, 'not_found', `No brain named ${id || '(none)'}.`);
-  const given = Object.keys(body).filter((key) => [...CARD_FIELDS, ...REGISTRY_FIELDS].includes(key) && body[key] !== undefined && body[key] !== null);
-  if (!given.length) bad('invalid_arguments', `nothing to change: give one of ${[...CARD_FIELDS, ...REGISTRY_FIELDS].join(', ')}`);
+  const given = Object.keys(body).filter((key) => [...CARD_FIELDS, ...REGISTRY_FIELDS, 'collaboration', 'sharesHere'].includes(key) && body[key] !== undefined && body[key] !== null);
+  if (!given.length) bad('invalid_arguments', `nothing to change: give one of ${[...CARD_FIELDS, ...REGISTRY_FIELDS, 'collaboration', 'sharesHere'].join(', ')}`);
 
   const registryChange = {};
   for (const key of REGISTRY_FIELDS.filter((k) => given.includes(k))) {
@@ -718,6 +724,34 @@ export function brainSettingsPlan(body, { vault }) {
         : 'Privacy-red notes are pushed only to a repository nobody else can read (checked at each push); otherwise you choose to keep them here.');
   }
   const diff = [];
+  // How its people work on it lives in the brain (_brain/config.json); sending by itself is chosen on this
+  // computer, for this brain. Choosing Shared chooses both.
+  const sharing = { mode: null, here: null };
+  if (given.includes('collaboration') || given.includes('sharesHere')) {
+    const was = brain.path ? collaborationOf(brain.path) : 'solo';
+    const wasHere = Boolean(home && brain.path) && sharedHere(home, brain.path) && readMaintenanceConfig(home).jobs['brains-share'].enabled;
+    const wanted = given.includes('collaboration') ? choice(body, 'collaboration', COLLABORATIONS, was) : was;
+    if (given.includes('sharesHere') && typeof body.sharesHere !== 'boolean') bad('invalid_arguments', 'sharesHere must be true or false');
+    const here = wanted === 'shared' && (body.sharesHere ?? (wanted !== was ? true : wasHere));
+    if (body.sharesHere && wanted !== 'shared') bad('refused', 'Only a brain set to Shared is sent by itself.');
+    const refused = brain.state?.reachable ? sharedRefusal(brain) : 'it is not on this computer';
+    if (refused && (wanted !== was || here !== wasHere)) bad('refused', `This brain cannot be changed here: ${refused}.`);
+    if (wanted !== was) {
+      sharing.mode = wanted;
+      diff.push({ field: 'collaboration', before: was, after: wanted });
+      notes.push(wanted === 'shared' ? 'Each person gets a journal of their own per day. The others turn sharing on themselves, on their computer.'
+        : 'New entries go back to one journal per day, and nothing is sent by itself any more. The journals already written stay.');
+    }
+    if (here !== wasHere) {
+      sharing.here = here;
+      diff.push({ field: 'sharesHere', before: wasHere, after: here });
+      if (here) {
+        notes.push('Every hour, Cairn commits what is in this folder under your name, merges the notes of the others and pushes. Every file goes, pictures and PDFs included: Cairn looks for secrets in text only. Privacy-red notes and ignored files stay here.');
+        const waiting = brainGitState(brain.path).changes?.map((change) => change.path) ?? [];
+        if (waiting.length) notes.push(`Not saved yet, so sent by the first run (private notes excepted): ${waiting.slice(0, 8).join(', ')}${waiting.length > 8 ? `, and ${waiting.length - 8} more` : ''}.`);
+      }
+    }
+  }
   for (const key of Object.keys(registryChange)) {
     const was = brain[key] ?? before?.[key] ?? null;
     if (registryChange[key] !== was) diff.push({ field: key, before: was, after: registryChange[key] });
@@ -728,18 +762,28 @@ export function brainSettingsPlan(body, { vault }) {
   }
   const cardFile = cardTarget === 'brain' ? join(brain.path, '_brain', 'card.json') : null;
   const writes = [
+    ...(sharing.mode ? [join(brain.path, '_brain', 'config.json')] : []),
     ...(cardFile && nextCard ? [cardFile] : []),
+    ...(sharing.here !== null ? ['~/.cairn/hub/shared-brains.json (the brains this computer shares by itself)'] : []),
+    ...(sharing.here ? ['~/.cairn/hub/maintenance.json (Share team brains: on)'] : []),
     ...(!brain.own && (Object.keys(registryChange).length || nextCard) ? [`${brainsRegistryPath(vault)} (the line for ${id})`] : []),
   ];
   return {
     id, own: Boolean(brain.own), path: brain.path ?? null, diff, unchanged: diff.length === 0,
-    registry: registryChange, card: nextCard, cardTarget, cardFile, writes, notes,
-    command: brain.own ? `cairn brain card --write (edit _brain/card.json)` : `cairn brain card --brain ${id} --write`,
+    registry: registryChange, card: nextCard, cardTarget, cardFile, sharing, writes, notes,
+    command: diff.length && diff.every((change) => ['collaboration', 'sharesHere'].includes(change.field))
+      ? (sharing.mode || sharing.here ? `cairn brain sync${brain.own ? '' : ` --brain ${id}`} --mode ${sharing.mode ?? 'shared'}` : null)
+      : brain.own ? `cairn brain card --write (edit _brain/card.json)` : `cairn brain card --brain ${id} --write`,
   };
 }
 
 /** Do what brainSettingsPlan said. */
-export function applyBrainSettings(plan, { vault }) {
+export function applyBrainSettings(plan, { vault, home = null }) {
+  if (plan.sharing.mode) setCollaboration(plan.path, plan.sharing.mode);
+  if (plan.sharing.here !== null && home) {
+    shareHere(home, plan.path, plan.sharing.here);
+    if (plan.sharing.here) writeMaintenanceJob(home, 'brains-share', { enabled: true });
+  }
   let card = plan.card;
   if (card && plan.cardTarget === 'brain') {
     try {
@@ -846,4 +890,33 @@ export function applyBrainAdopt(plan, { vault }) {
     upsertBrain({ ...rest, privacyCeiling: plan.legacy.privacy, classification: plan.legacy.classification, card: result.card }, vault);
   }
   return { id: plan.id, vaultId: result.vaultId, written: result.written };
+}
+
+/**
+ * brain-adaptation: which fields of a foreign brain Cairn reads. One line of the brains registry, nothing in the
+ * brain. `now` is how Cairn would read it with what is kept, `after` with the asked fields on top.
+ */
+export function brainAdaptationPlan(id, map, { before, now, after, vault }) {
+  const kept = normalizeAdaptation(before.adaptation)?.fields ?? {};
+  const wanted = after.card.stored.fields;
+  const percent = (card, role) => (card.pages.measured ? Math.round((card.read[role] / card.pages.measured) * 100) : 0);
+  const diff = ADAPTED_ROLES.filter((role) => (kept[role] ?? null) !== (wanted[role] ?? null))
+    .map((role) => ({ role, before: kept[role] ?? null, after: wanted[role] ?? null }));
+  const flags = Object.entries(map).map(([role, field]) => ` --map ${role}=${field ?? ''}`).join('');
+  return {
+    id, diff, unchanged: !after.changed,
+    read: ADAPTED_ROLES.map((role) => ({ role, before: percent(now, role), after: percent(after.card, role) })),
+    limits: after.card.limits.filter(({ id: limit }) => limit.startsWith('empty-')).map(({ text }) => text),
+    writes: after.changed ? [`${brainsRegistryPath(vault)} (the line for ${id})`] : [],
+    notes: ['Nothing is written into the brain itself.', ...(after.changed ? ['Its card (what it holds, its words) is suggested again from these fields, unless somebody edited it.'] : [])],
+    command: `cairn brain adaptation ${id}${flags} --write`,
+  };
+}
+
+export function applyBrainAdaptation(id, card, { vault }) {
+  try {
+    return keepAdaptation(vault, id, card);
+  } catch (error) {
+    throw new HubError(409, 'refused', `Refused: ${error.message}`);
+  }
 }

@@ -18,9 +18,10 @@ import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
 import { findBrain, BRAIN_ID_PATTERN } from '../brain/brains.mjs';
 import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain } from './brains-folder.mjs';
 import {
-  applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan,
+  applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan, applyBrainAdaptation, brainAdaptationPlan,
 } from './brains.mjs';
-import { HubError } from './util.mjs';
+import { HubError, requireFeature } from './util.mjs';
+import { checkAdaptationMap } from '../brain/adapt.mjs';
 import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
@@ -165,7 +166,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -836,12 +837,12 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-settings') {
     // What a brain is about (its card: scope, topics, vocabulary, languages) and how Cairn treats it
     // (policy, privacy ceiling, encryption, access). Previewed first, as every change.
-    checkKeys(name, body, ['id', 'scope', 'topics', 'vocabulary', 'languages', 'policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access', 'kind']);
+    checkKeys(name, body, ['id', 'scope', 'topics', 'vocabulary', 'languages', 'policy', 'privacyCeiling', 'encryption', 'privateNotes', 'access', 'kind', 'collaboration', 'sharesHere']);
     requireString(body, 'id', BRAIN_ID_PATTERN);
     data.requireVault();
-    const plan = brainSettingsPlan(body, { vault: data.vault });
+    const plan = brainSettingsPlan(body, { vault: data.vault, home });
     if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
-    const result = plan.unchanged ? { id: plan.id, changed: [], cardTarget: plan.cardTarget } : applyBrainSettings(plan, { vault: data.vault });
+    const result = plan.unchanged ? { id: plan.id, changed: [], cardTarget: plan.cardTarget } : applyBrainSettings(plan, { vault: data.vault, home });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
   }
@@ -872,13 +873,15 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-sync') {
     // Save a brain to its git remote (push), bring the remote's commits (pull), or only check it (fetch).
     // `reason` is the commit message (the confirm dialog's optional text field).
-    checkKeys(name, body, ['id', 'op', 'reason', 'keepPrivateLocal']);
+    checkKeys(name, body, ['id', 'op', 'reason', 'keepPrivateLocal', 'trustEncryption']);
     const id = requireString(body, 'id', BRAIN_ID_PATTERN);
     const op = body.op ?? 'push';
     if (!['push', 'pull', 'fetch'].includes(op)) bad('op must be push, pull or fetch');
     if (body.reason !== undefined && body.reason !== null && (typeof body.reason !== 'string' || body.reason.length > 500)) bad('reason must be a short text');
     if (body.keepPrivateLocal !== undefined && typeof body.keepPrivateLocal !== 'boolean') bad('keepPrivateLocal must be true or false');
     const keepPrivateLocal = body.keepPrivateLocal === true;
+    if (body.trustEncryption !== undefined && typeof body.trustEncryption !== 'boolean') bad('trustEncryption must be true or false');
+    const trustEncryption = body.trustEncryption === true;
     data.requireVault();
     const found = knownBrains(data.vault).find((brain) => brain.id === id);
     if (!found) throw new HubError(404, 'not_found', `No brain named ${id}.`);
@@ -900,12 +903,12 @@ export async function runAction(name, body, hub) {
     }
     const planOf = op === 'push' ? pushPlan : pullPlan;
     if (preview) {
-      const plan = planOf(brain, { message: body.reason, keepPrivateLocal });
+      const plan = planOf(brain, { message: body.reason, keepPrivateLocal, trustEncryption });
       return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command ?? null, writes: plan.blocked ? [] : [op === 'push' ? `${plan.target} (the remote)` : brain.path] } };
     }
     let result;
     const started = performance.now();
-    try { result = await data.gitWork(op, brain, body.reason, { keepPrivateLocal }); } catch (error) {
+    try { result = await data.gitWork(op, brain, body.reason, { keepPrivateLocal, trustEncryption }); } catch (error) {
       logEvent('brain.sync', { op, brain: brainAlias(home, id), ok: false, ms: performance.now() - started, ...errorInfo(error) }, { home, level: 'error' });
       fail(error);
     }
@@ -921,6 +924,21 @@ export async function runAction(name, body, hub) {
     const result = applyBrainAdopt(plan, { vault: data.vault });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
+  }
+  if (name === 'brain-adaptation') {
+    requireFeature('brain-adaptation', { home });
+    checkKeys(name, body, ['id', 'map']);
+    data.requireVault();
+    const id = typeof body.id === 'string' ? body.id.trim() : '';
+    let map;
+    try { map = checkAdaptationMap(body.map ?? {}); } catch (error) { bad(error.message); }
+    const before = await data.measureBrain(id);
+    const after = Object.keys(map).length ? await data.measureBrain(id, map) : before;
+    const plan = brainAdaptationPlan(id, map, { before: before.entry, now: before.card, after, vault: data.vault });
+    if (preview) return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command, writes: plan.writes } };
+    const kept = after.changed ? applyBrainAdaptation(id, after.card, { vault: data.vault }) : { cardKept: false };
+    data.invalidate('brain');
+    return { status: 200, notes: plan.notes, data: { action: name, preview: false, result: { id, written: after.changed, ...kept } } };
   }
   if (name === 'brain-relink') {
     checkKeys(name, body, ['id', 'path']);

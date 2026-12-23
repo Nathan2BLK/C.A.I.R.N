@@ -165,12 +165,15 @@ export function buildPackCard(dir, input = {}) {
   const modes = artifacts.modes ?? [];
   const servers = artifacts.servers ?? [];
   const skills = artifacts.skills ?? [];
+  const recipes = artifacts.recipes ?? [];
 
   const loaded = safe('loaded words', () => ({
     // What the coordinator carries every turn once the pack is on: one roster line per agent and each mode's route and rules.
     rosterWords: agents.reduce((sum, agent) => sum + words(agent.roster), 0),
     modeWords: modes.reduce((sum, mode) => sum + words(mode.route) + (Array.isArray(mode.rules) ? mode.rules.reduce((total, rule) => total + words(rule), 0) : 0), 0),
-  }), { rosterWords: 0, modeWords: 0 });
+    // Recipes are listed in the description of one MCP tool, one line each (core/recipes/mcp.mjs).
+    recipeWords: recipes.reduce((sum, recipe) => sum + words(recipe.description), 0),
+  }), { rosterWords: 0, modeWords: 0, recipeWords: 0 });
   const hosts = safe('hosts', () => [...new Set(servers.map((server) => hostOf(server.url)).filter(Boolean))].sort(), []);
   const needs = safe('needs', () => measuredNeeds({ manifest, requires, servers }), []);
   const { declared, findings: declaredFindings, present } = safe('card.json', () => readDeclaredCard(dir), { declared: null, findings: [], present: false });
@@ -210,8 +213,8 @@ export function buildPackCard(dir, input = {}) {
       files: input.files ?? null,
       bytes: input.bytes ?? null,
       contributes: Object.keys(input.contributes ?? {}).sort(),
-      counts: { agents: agents.length, skills: skills.length, modes: modes.length, mcp: servers.length, managedMcp: servers.filter((server) => server.managed).length },
-      loadedWords: { ...loaded, total: loaded.rosterWords + loaded.modeWords },
+      counts: { agents: agents.length, skills: skills.length, modes: modes.length, mcp: servers.length, managedMcp: servers.filter((server) => server.managed).length, recipes: recipes.length },
+      loadedWords: { ...loaded, total: loaded.rosterWords + loaded.modeWords + loaded.recipeWords },
       hosts,
       capabilities: capabilities.facts ?? [],
       needs: allNeeds,

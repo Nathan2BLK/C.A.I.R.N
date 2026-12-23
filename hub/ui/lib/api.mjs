@@ -120,7 +120,14 @@ async function mockGet(path) {
     if (!item) throw new ApiError('The sample data has no text for this one.', { status: 404, resource: name });
     return envelope('packs/item', item, item.cut ? ['Long text: only the start is shown.'] : []);
   }
-  if (name === 'brain-search') {
+  if (name === 'brain-search' && query.get('brain')) {
+    // The map's search in the text: in the sample, the notes that link to a note of that name say its name.
+    const q = (query.get('q') || '').trim().toLowerCase();
+    const { nodes, links } = (await loadMockFile('brain-graph')).data;
+    const named = new Set(nodes.filter((n) => q && n.title.toLowerCase().includes(q)).map((n) => n.id));
+    const saying = new Set(links.filter((l) => named.has(l.target)).map((l) => l.source));
+    env = { ...env, data: { ...env.data, query: q, results: nodes.filter((n) => saying.has(n.id)).map((n) => ({ path: n.id, title: n.title, type: n.type, summary: n.summary })) } };
+  } else if (name === 'brain-search') {
     const q = (query.get('q') || '').trim().toLowerCase();
     const results = (env.data.results || []).filter((r) => !q || `${r.title} ${r.summary} ${r.type}`.toLowerCase().includes(q));
     env = { ...env, data: { ...env.data, query: q, results } };
@@ -401,6 +408,8 @@ async function mockProposalAction(name, body) {
   return envelope(`actions/${name}`, { action: name, preview: false, result: { id: detail.id, ...patch } }, verb === 'reject' ? [] : ['run the install action to update the rendered files']);
 }
 
+const RESTARTED = 'Cairn restarted since this page was opened. The page reconnects by itself when it can; if it does not, open Cairn again.';
+
 async function liveFetch(path, init) {
   let res;
   try {
@@ -408,12 +417,17 @@ async function liveFetch(path, init) {
     const headers = { 'X-Cairn-Token': token(), ...(init?.headers || {}) };
     res = await fetch(path, { cache: 'no-store', ...init, headers });
   } catch (err) {
+    watchSoon(500); // it may be restarting: the page says so, and reconnects as soon as it is back
     throw new ApiError('Cairn is not reachable.', { status: 0, resource: path, detail: String(err) });
   }
   const type = res.headers.get('content-type') || '';
   if (!type.includes('json')) throw new ApiError(`Unexpected response (${res.status}).`, { status: res.status || 0, resource: path });
   const json = await res.json();
-  if (!res.ok) { const e = new ApiError(json?.error?.message || json?.message || `Request failed (${res.status}).`, { status: res.status, resource: path, detail: json }); e.code = json?.error?.code; e.field = json?.error?.field ?? null; e.jobId = json?.error?.jobId ?? json?.jobId; throw e; }
+  // Each start of Cairn has its own key. A page opened before a restart holds the old one: look for the new boot
+  // now, which reloads the page, instead of at the next tick 30 s later.
+  const restarted = json?.error?.code === 'bad_token';
+  if (restarted) watchSoon(0);
+  if (!res.ok) { const e = new ApiError(restarted ? RESTARTED : json?.error?.message || json?.message || `Request failed (${res.status}).`, { status: res.status, resource: path, detail: json }); e.code = json?.error?.code; e.field = json?.error?.field ?? null; e.jobId = json?.error?.jobId ?? json?.jobId; throw e; }
   if (json.schema !== SCHEMA) throw new ApiError(`Unknown schema ${json.schema}.`, { status: res.status, resource: path });
   return json;
 }
@@ -511,6 +525,20 @@ function mockFolders(path) {
     roots: ['C:\\', 'E:\\'] };
 }
 
+// A made-up separate copy, so the copy bar of a session can be tried on sample data.
+const MOCK_COPY = { id: 'ws-mock-kiro', exists: true, known: true, busy: false, path: 'C:\\Users\\you\\.cairn\\workspace\\copies\\ws-mock-kiro', source: 'C:\\Users\\you\\code\\garage-log', branch: 'cairn/ws-mock-kiro',
+  changed: 4, unrecovered: 4, more: 0, care: 1, ignored: 1, ignoredFiles: ['coverage/'], files: [{ change: 'changed', path: 'package.json', care: 'steers' }, { change: 'changed', path: 'src/chart.ts' }, { change: 'added', path: 'src/chart-scale.ts' }, { change: 'added', path: 'test/chart.test.ts' }] };
+async function mockCreations(clean, query) {
+  const { data } = await mockGet('/api/workspace/creations');
+  const id = clean.split('/')[4];
+  if (id) return envelope('workspace/creations', { creation: data.creations.find((c) => c.id === id), content: data.contents[id] });
+  const scope = data.creations.filter((c) => (!query.get('project') || (c.project ?? 'none') === query.get('project')) && (!query.get('session') || c.sessions.some((s) => s.id === query.get('session'))));
+  const counts = {};
+  for (const c of scope) counts[c.kind] = (counts[c.kind] || 0) + 1;
+  const creations = scope.filter((c) => !query.get('kind') || c.kind === query.get('kind'));
+  return envelope('workspace/creations', { creations, total: creations.length, counts, outside: data.outside });
+}
+
 // Sample sign-ins: Kiro is signed out; signing in "finishes" after a few seconds. No tool is started.
 const mockSignIns = [
   { id: 'claude-code', name: 'Claude Code', state: 'in', at: null, asks: true, canSignIn: true, canUseCode: false, command: 'claude auth login', job: null },
@@ -549,7 +577,9 @@ async function mockWorkspace(path, body) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
     if (clean === '/api/workspace/machine') return envelope('workspace/machine', await mockMachine());
+    if (/\/copy$/.test(clean)) return envelope('workspace/copy', MOCK_COPY);
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
+    if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
     return mockGet(clean);
   }
   await new Promise((r) => setTimeout(r, 300));

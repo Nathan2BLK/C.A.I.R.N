@@ -43,7 +43,7 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R11b (M)** Several tools (owner, 2026-12-15): compare the same task on 2 to 4 tools (Plan only) and carry a conversation on in another tool (owner, 2026-12-22: from inside the session); no automatic balancing (see Design, Several tools).
 - **R12 (M)** Session list grouped by state: Needs you, Working, Ready (turn finished), Ended (with failed or stopped), newest first inside each group.
 - **R13 (M)** After the hub restarts, past sessions are listed with their history (read-only) and can be continued when the tool supports resume.
-- **R14 (S)** Isolation: run a session in a new git worktree of the folder, on a new branch, and remove it when asked (preview first).
+- **R14 (S)** Where a session works: in the folder, or on a separate copy (a new git worktree of the folder, on a new branch). The work comes back to the folder on the person's click, all or nothing. A copy that holds work that was not brought back is never deleted without the person's explicit confirmation. No text may present a copy as a protection: it is not a sandbox. A closed room (a copy the operating system locks) is listed as not available until Cairn can enforce it on that system.
 - **R15 (S)** "Continue in the tool": show the command to open the same session in the tool's own UI.
 
 ### Seeing the work
@@ -51,6 +51,9 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R17 (M)** Usage of the session in the tool's own unit (Claude Code: estimated USD and tokens; others: tokens or context use when the tool reports them; else "not reported").
 - **R17b (M)** Live consumption (added by the owner on 2026-12-15): while a turn runs, tokens per agent and per session counted from each model call as the tool streams it, the model each agent uses, and what each agent is doing right now; a plain-language step log; all of it traceable after the session ends.
 - **R18 (M)** Files the session touched (from edit and write tool calls).
+- **R18b (M)** Creations: what sessions made or changed, as things to open, for one session, one project or all; what is not known is said.
+- **R18c (M)** One page of all sessions, where every open approval can be answered, one at a time and shown whole.
+- **R18d (M)** Projects have one meaning: a folder and everything sessions did in it.
 - **R19 (S)** Open the full delegation trace of the session in Team › Work (other thread's view) once the session's transcript is collected.
 
 ### Safety

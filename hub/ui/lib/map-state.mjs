@@ -7,7 +7,7 @@
 
 /** The state of a fresh canvas for `base`, laid out by `sim`. */
 export function newMapState(base, sim) {
-  return { base, sim, k: 1, tx: 0, ty: 0, w: 300, h: 300, dpr: 1, hover: -1, drag: null, raf: 0, autoFit: true, dirty: true, zones: false };
+  return { base, sim, k: 1, tx: 0, ty: 0, w: 300, h: 300, dpr: 1, hover: -1, mark: -1, drag: null, raf: 0, autoFit: true, fitted: false, dirty: true, zones: false, fly: null, names: new Map(), back: [null, null], drawn: 0 };
 }
 
 /**
@@ -17,6 +17,6 @@ export function newMapState(base, sim) {
  */
 export function adoptGraph(state, base, sim) {
   if (state.base === base) return false;
-  Object.assign(state, { base, sim, k: 1, tx: 0, ty: 0, hover: -1, drag: null, autoFit: true, dirty: true });
+  Object.assign(state, { base, sim, k: 1, tx: 0, ty: 0, hover: -1, mark: -1, drag: null, autoFit: true, fitted: false, dirty: true, fly: null, names: new Map(), back: [null, null], drawn: 0 });
   return true;
 }

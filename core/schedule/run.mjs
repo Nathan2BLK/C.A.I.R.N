@@ -30,10 +30,11 @@ export function unattendedPrompt(task) {
 }
 
 /**
- * The web switch opens pages, nothing more. Copilot asks about a command that goes online by its address alone, so
+ * The web switch opens pages, nothing more: everything the agent said about the call must be a page or a search
+ * (workspace/pages.mjs). Copilot asks about a command that goes online by its address alone, so
  * what Cairn made of the request decides (autonomy.mjs), and an "ask me" rule holds: nobody is there to be asked.
  */
-const opensPageOnly = ({ kind, risk }) => kind === 'fetch' && Boolean(risk) && risk.actions.every((action) => action === 'online') && !risk.held;
+const opensPageOnly = ({ kind, pagesOnly, risk }) => kind === 'fetch' && pagesOnly === true && Boolean(risk) && risk.actions.every((action) => action === 'online') && !risk.held;
 
 /** Wait for one session's turn to end, refusing what it asks. `why` is turn | ended | timeout | stopped. */
 async function follow({ manager, id, web, deadline, signal, clock }) {

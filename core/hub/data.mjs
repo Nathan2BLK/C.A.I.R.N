@@ -54,6 +54,7 @@ import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mj
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
+import { readAdaptation } from '../brain/adapt.mjs';
 import { brainGraph } from '../brain/graph.mjs';
 import { PACK_ITEM_KINDS, packItem } from '../pack-item.mjs';
 import { featureOn } from '../features.mjs';
@@ -335,7 +336,7 @@ export class HubData {
     // Every brain action invalidates 'brain', which drops this one too (see invalidate).
     // With the main vault away (missingMain), the same rows come from this computer's copy of the list.
     this.brainsList = new Snapshot(() => {
-      if (this.vault) return brainsViewAsync(this.vault, this.activeBrainInfo().id, { roots: this.brainRoots() });
+      if (this.vault) return brainsViewAsync(this.vault, this.activeBrainInfo().id, { home: this.home, roots: this.brainRoots() });
       const missing = this.missingMain();
       return missing ? brainsViewAsync(missing, null, { roots: this.brainRoots() }) : [];
     }, { ttl: 5000 });
@@ -366,10 +367,10 @@ export class HubData {
   // A brain's push, pull or fetch: network git that can take a minute. In a worker, so every screen keeps
   // answering meanwhile (it used to freeze the whole hub). Unlike offThread, a failure is never run again
   // inline: a refused or failed push must not be tried twice.
-  async gitWork(op, brain, message, { keepPrivateLocal = false } = {}) {
-    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal }) : applyPull(brain));
+  async gitWork(op, brain, message, { keepPrivateLocal = false, trustEncryption = false } = {}) {
+    const inline = () => (op === 'fetch' ? fetchBrain(brain) : op === 'push' ? applyPush(brain, { message, keepPrivateLocal, trustEncryption }) : applyPull(brain));
     if (!this.workers) return inline();
-    return workerRunner({ kind: 'brain-sync', args: { op, brain, message, keepPrivateLocal }, context: { home: this.home }, log: () => {} });
+    return workerRunner({ kind: 'brain-sync', args: { op, brain, message, keepPrivateLocal, trustEncryption }, context: { home: this.home }, log: () => {} });
   }
 
   async offThread(kind, args, inline) {
@@ -1171,21 +1172,24 @@ export class HubData {
     return target.readOnly && target.indexable ? join(this.home, 'cache', 'brain-index') : null;
   }
 
-  async brainSearch({ q, type, limit }) {
+  // `brain` (an id, or `own`) searches that brain without switching the active one, under that brain's own rules.
+  async brainSearch({ q, type, limit, brain = '' }) {
     this.requireVault();
     if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
     if (q.length > 200) throw new HubError(400, 'invalid_query', 'q is limited to 200 characters');
     if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
-    const target = this.activeBrainTarget();
+    const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
     const { hidden, results } = await brainSearchView(target.root, {
       q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign, indexHome: this.indexHomeFor(target),
     }, this.settings().settings.showRestricted);
     // Freshness and privacy come from the brain snapshot (the index does not carry them); the snapshot
     // scans the same root this search just read, so they always describe the active brain's notes.
-    const scan = await this.brain.get();
-    const byPath = new Map((scan.value?.notes ?? []).map((note) => [note.path, note]));
+    // Another brain asked by id has no snapshot: its hits carry what the index knows, nothing from this one.
+    const active = !brain || target.root === this.activeBrainTarget().root;
+    const scan = active ? await this.brain.get() : null;
+    const byPath = new Map((scan?.value?.notes ?? []).map((note) => [note.path, note]));
     const notes = hidden ? [`${plural(hidden, 'restricted result')} (privacy: red) hidden; set showRestricted in the hub settings to show them`] : [];
-    const missing = results.filter(({ path }) => !byPath.has(path)).length;
+    const missing = active ? results.filter(({ path }) => !byPath.has(path)).length : 0;
     if (missing) notes.push(`${plural(missing, 'result')} ${missing === 1 ? 'is' : 'are'} not in the last brain scan yet; their updated and privacy are null until the next scan`);
     const enriched = results.map((result) => {
       const known = byPath.get(result.path);
@@ -1293,6 +1297,22 @@ export class HubData {
     this.graphCache.set(key, { at: Date.now(), view });
     if (this.graphCache.size > 12) this.graphCache.delete(this.graphCache.keys().next().value);
     return view;
+  }
+
+  // GET /api/brain/adaptation?brain=: how Cairn reads a brain that does not follow its format (core/brain/adapt.mjs),
+  // measured from up to 2,000 of its pages, in a worker. `map` tries other fields; nothing is written.
+  async measureBrain(id, map = {}) {
+    this.requireVault();
+    const target = this.brainTargetFor(id);
+    if (!target.foreign) throw new HubError(409, 'refused', `${id || 'Your main vault'} follows Cairn's format: Cairn reads it as it is.`);
+    const args = { vault: this.vault, id, map };
+    return this.offThread('brain-adaptation', args, () => readAdaptation(this.vault, id, { map }));
+  }
+
+  async brainAdaptation({ brain = '' } = {}) {
+    const { card, changed } = await this.measureBrain(brain);
+    const { stored: _stored, ...data } = card;
+    return { notes: [], data: { ...data, brain, inUse: !changed } };
   }
 
   // GET /api/brain/health

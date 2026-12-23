@@ -1,7 +1,7 @@
 // Workspace: agent sessions driven through each tool's CLI (Claude Code stream-json, ACP for Copilot/Kiro/Codex).
 // The CLIs are replaced by scripted fakes in test/fixtures/workspace; nothing here calls a model.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,9 +16,10 @@ import { handoverBrief } from '../core/workspace/handover.mjs';
 import { checkChoices, checkFolder, listFolders, WorkspaceManager } from '../core/workspace/manager.mjs';
 import { readToolOptions } from '../core/workspace/options.mjs';
 import { DEFAULT_SETTINGS, validateSettings } from '../core/hub/settings.mjs';
-import { defaultAgent, listWorkspaceTools, probeVersion, toolById } from '../core/workspace/tools.mjs';
+import { defaultAgent, listWorkspaceTools, probeVersion, toolById, workspaceTools } from '../core/workspace/tools.mjs';
 import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
 import { compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
+import { keepUnsent, readUnsent } from '../hub/ui/lib/unsent.mjs';
 import { nextDetail, normalizeWorkspacePrefs, rememberStart, withLayout, withPanel, WORKSPACE_PREFS_DEFAULT } from '../hub/ui/lib/workspace-prefs.mjs';
 import { aiPrompt, coachAsk, improvePrompt, starterDraft, suggestKind, suggestName } from '../hub/ui/lib/model-author.mjs';
 import { applyEvent, emptySession, normalizeOptions, reduceEvents, sessionFlow, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
@@ -538,10 +539,57 @@ test('workspace tools: a CLI that never says its version is not asked again at e
   assert.equal(asked, 2, 'asked again later');
 });
 
+test('workspace tools: a slow CLI is asked once by everyone who waits, and its answer is there later', async () => {
+  let asked = 0;
+  let answer = null;
+  const row = { id: 'copilot', launch: { file: 'copilot', prefix: [], path: '/nowhere/slow-copilot' } };
+  const seams = { exec: (file, args, options, done) => { asked += 1; answer = done; }, stat: () => ({ mtimeMs: 1 }) };
+  const first = probeVersion(row, seams);
+  const second = probeVersion(row, seams);
+  assert.equal(asked, 1);
+  answer(null, '1.0.60', '');
+  assert.deepEqual([await first, await second], ['1.0.60', '1.0.60']);
+  assert.equal(await probeVersion(row, seams), '1.0.60');
+  assert.equal(asked, 1);
+});
+
+test('workspace tools: with a limit, the list does not wait for the versions', async (t) => {
+  const box = sandbox(t);
+  const bin = join(box.cairnHome, 'bin');
+  mkdirSync(bin, { recursive: true });
+  const windows = process.platform === 'win32';
+  const file = join(bin, windows ? 'claude.exe' : 'claude');
+  writeFileSync(file, 'stand-in');
+  if (!windows) chmodSync(file, 0o755);
+  let answer = null;
+  const options = { env: { PATH: bin, PATHEXT: '.EXE' }, home: box.cairnHome, exec: (program, args, opts, done) => { answer = done; } };
+  const claude = (rows) => rows.find((row) => row.id === 'claude-code');
+  const early = claude(await workspaceTools({ ...options, versionWaitMs: 20 }));
+  assert.deepEqual([early.found, early.version], [true, null]);
+  answer(null, '2.1.0 (Claude Code)', '');
+  assert.equal(claude(await workspaceTools({ ...options, versionWaitMs: 20 })).version, '2.1.0');
+});
+
+test('workspace: the message being written is kept until it is sent, also without storage', () => {
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  keepUnsent('a', 'half a message', store);
+  assert.equal(readUnsent('a', store), 'half a message');
+  assert.equal(readUnsent('b', store), '');
+  keepUnsent('a', '', store);
+  assert.equal(readUnsent('a', store), '');
+  assert.equal(kept.size, 0);
+  const off = { getItem: () => { throw new Error('off'); }, setItem: () => { throw new Error('off'); }, removeItem: () => { throw new Error('off'); } };
+  keepUnsent('a', 'kept for this page', off);
+  assert.equal(readUnsent('a', off), 'kept for this page');
+  keepUnsent('a', '', off);
+  assert.equal(readUnsent('a', off), '');
+});
+
 test('workspace route: the sessions are read after the tools, so a slow CLI does not show an old state', async (t) => {
   const box = sandbox(t);
   const order = [];
-  const manager = { list: () => { order.push('sessions'); return []; }, maxLive: 4 };
+  const manager = { list: () => { order.push('sessions'); return []; }, listProjects: () => [], maxLive: 4 };
   const routes = createWorkspaceRoutes({ home: box.cairnHome, manager, toolsSeam: async () => { await new Promise((done) => setTimeout(done, 20)); order.push('tools'); return []; } });
   await routes.handle({ path: '/api/workspace', method: 'GET', params: new URLSearchParams(), envelope: () => {}, res: {} });
   assert.deepEqual(order, ['tools', 'sessions']);

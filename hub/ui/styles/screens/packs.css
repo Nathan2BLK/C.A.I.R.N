@@ -97,7 +97,7 @@
 .pp-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; }
 .pp-chips code { display: block; padding: 2px 8px; border-radius: 4px; background: var(--neutral-soft); font-size: var(--p-text-xs); overflow-wrap: anywhere; }
 .pp-list { display: flex; flex-direction: column; gap: var(--p-space-2); padding: 0; list-style: none; font-size: var(--p-text-sm); overflow-wrap: anywhere; }
-.pp-steps { display: flex; flex-direction: column; gap: var(--p-space-3); padding-left: var(--p-space-5); }
+.pp-steps { display: flex; flex-direction: column; gap: var(--p-space-3); padding-left: var(--p-space-5); list-style: decimal; }
 .pp-steps li > span { display: block; margin-top: 2px; }
 .pp-code { margin: 0; padding: var(--p-space-3); border-radius: 6px; background: var(--surface-2); font-size: var(--p-text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .pp-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px var(--p-space-4); padding: 0; list-style: none; font-size: var(--p-text-xs); }

@@ -5,6 +5,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { retrySync } from '../fs/atomic.mjs';
 import { cairnHome } from '../install/state.mjs';
 import { packSelection, readPackRecords } from '../packs.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
@@ -162,7 +163,9 @@ export function currentLock(root) {
 }
 
 // Put `staged` at <home>/packs/<id>, replacing what is there only once the new copy is complete.
-export function place(root, id, staged) {
+// Windows: an antivirus or the search indexer reading a file of the folder makes a rename fail for a moment.
+export function place(root, id, staged, { rename = renameSync } = {}) {
+  const move = (from, to) => retrySync(() => rename(from, to));
   const target = safeHomePath(root, join('packs', id));
   mkdirSync(join(root, 'packs'), { recursive: true });
   const incoming = safeHomePath(root, join('packs', `.incoming-${id}-${process.pid}`));
@@ -170,15 +173,15 @@ export function place(root, id, staged) {
   rmSync(incoming, { recursive: true, force: true });
   copyFolder(staged, incoming);
   const had = existsSync(target);
-  if (had) renameSync(target, outgoing);
+  if (had) move(target, outgoing);
   try {
-    renameSync(incoming, target);
+    move(incoming, target);
   } catch (error) {
-    if (had) renameSync(outgoing, target);
+    if (had) move(outgoing, target);
     rmSync(incoming, { recursive: true, force: true });
     throw error;
   }
-  if (had) rmSync(outgoing, { recursive: true, force: true });
+  if (had) retrySync(() => rmSync(outgoing, { recursive: true, force: true }));
   return target;
 }
 

@@ -95,7 +95,7 @@ function WorkBlock({ block, state, detail, open, onToggle, now, faces = 'faces' 
 }
 
 /** A question from the tool: the one blaze card of the screen, with the tool's own answers. */
-function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
+export function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
   const asker = agentName(state, item.agent) || state.agents[0]?.name || toolName(state.tool);
   return html`<li class="wsc-ask" role="alert">
     <div class="wsc-ask-head">

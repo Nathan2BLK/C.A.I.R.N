@@ -11,6 +11,7 @@ import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
+import { createCallNotes, onlyOpensPages } from '../pages.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -159,6 +160,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   let stream = null; // { kind: 'message'|'thought', id, text }
   let streamSeq = 0;
   const seenCalls = new Set();
+  const said = createCallNotes();
   let sessionOptions = []; // Cairn's shape
   let legacyModels = false; // the agent only knows session/set_model
   // Sub-agents. Copilot starts one with a tool call that names an agent type, then marks that agent's own calls
@@ -222,6 +224,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   function toolCall(update, opening) {
     const id = update.toolCallId;
     if (!id) return;
+    said.add(update);
     const kind = KNOWN_KINDS.has(update.kind) ? update.kind : (update.kind ? 'other' : undefined);
     if (opening || !seenCalls.has(id)) {
       seenCalls.add(id);
@@ -279,6 +282,8 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       const offered = (params.options || []).map((option) => ({ id: option.optionId, label: option.name ?? option.optionId, kind: option.kind ?? 'allow_once' }));
       const call = params.toolCall || {};
       if (call.toolCallId && !seenCalls.has(call.toolCallId)) toolCall({ ...call, status: call.status ?? 'pending' }, true);
+      said.add(call);
+      const pagesOnly = Boolean(call.toolCallId) && call.kind === 'fetch' && onlyOpensPages(said.of(call.toolCallId));
       permissionSeq += 1;
       const id = `p${permissionSeq}`;
       const kind = KNOWN_KINDS.has(call.kind) ? call.kind : 'other';
@@ -288,7 +293,9 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       const from = agentFor(call) ?? callAgents.get(call.toolCallId) ?? null;
       // Copilot asks about the address alone when a command goes online: judge and show the command it belongs to.
       const ran = typeof call.rawInput?.command === 'string' ? null : callCommands.get(call.toolCallId) ?? null;
-      const judged = judgedKind(kind, call.rawInput);
+      // A call asked as something else than it was announced is unclear: nothing is accepted on its new name.
+      const changedKind = !(kind === 'fetch' && ran) && said.of(call.toolCallId).some((one) => one.kind != null && one.kind !== call.kind);
+      const judged = changedKind && !(typeof call.rawInput?.command === 'string' && kind !== 'fetch') ? 'other' : judgedKind(kind, call.rawInput);
       const { answer, risk, why, once: each } = options.judge
         ? options.judge({ agent: from, kind: judged, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: ran ?? (judged === 'execute' ? fullInput(call.rawInput) : null), start: startOf(call.rawInput), input: fullInput(call.rawInput) })
         : { answer: 'ask', risk: null, why: null };
@@ -297,18 +304,18 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       if (options.level === 'plan') auto = autoAnswer('plan', call, offered, cwd);
       if (auto) { /* Plan only refuses it, whatever the rules say */ } else if (answer === 'deny') auto = { option: pick('reject_once', 'reject_always'), outcome: 'denied', why };
       else if (answer === 'allow') auto = { option: pick('allow_once'), outcome: 'allowed', why };
-      else if (!why) auto = autoAnswer(options.level ?? 'ask', call, offered, cwd);
+      else if (!why) auto = autoAnswer(options.level ?? 'ask', changedKind && options.level === 'edits' ? { ...call, kind: 'other' } : call, offered, cwd);
       if (auto && !auto.option) {
         // "Never" holds even when the tool offers no way to say no: the request is cancelled, not put to the person.
         if (answer === 'deny') {
-          emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, title, detail: null, command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null, options: [], risk, why });
+          emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, pagesOnly, title, detail: null, command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null, options: [], risk, why });
           write({ id: msg.id, result: { outcome: { outcome: 'cancelled' } } });
           emit({ type: 'permission.resolved', id, outcome: 'denied', by: 'cairn', why });
           return;
         }
         auto = null;
       }
-      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, title, detail: where.length ? where.join('\n') : null,
+      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, pagesOnly, title, detail: where.length ? where.join('\n') : null,
         command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null,
         // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one.
         options: once(offered, options.level, why || each), risk, why });

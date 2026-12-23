@@ -6,7 +6,7 @@
 // messages, the answers, and the agents' work in between at the level of detail you choose (Essentials, Steps,
 // Everything). Panels (your sessions on the left; agents, plan, files, usage on the right) show, hide and
 // resize; "Customize" keeps how you like it (lib/workspace-prefs.mjs, stored in the hub settings).
-import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoverFailed, sessionName, STARTERS, stateMeta, switchTargets, teamState, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
@@ -14,6 +14,7 @@ import { relTime } from '../lib/format.mjs';
 import { IS_MAC } from '../lib/shortcuts.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
 import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
+import { keepUnsent, readUnsent } from '../lib/unsent.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
 import { Button, IconButton } from '../components/controls.mjs';
@@ -30,8 +31,12 @@ import { SidePanel } from '../components/ws-side.mjs';
 import { ThisComputer } from '../components/ws-machine.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
+import { CopyBar } from '../components/ws-copy.mjs';
 import { AgentFace, DetailDial, PlanCairn } from '../components/agent-face.mjs';
 import { dialStops } from '../lib/agent-face.mjs';
+import { workspaceView } from '../lib/model-ws-projects.mjs';
+import { Overview, ProjectMark } from '../components/ws-overview.mjs';
+import { AddProject, CreationsView, ProjectView } from '../components/ws-project.mjs';
 
 function goSession(id) {
   const next = `#/workspace${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -103,11 +108,16 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   const [seed, setSeed] = useState(() => (askedText ? { text: askedText, key: 1 } : { key: 0 }));
   useEffect(() => { if (askedText && askedText !== seed.text) setSeed({ text: askedText, key: Date.now() }); }, [askedText]);
   const param = route?.params?.id || null;
-  const current = param && param !== 'new' ? param : null;
+  // A session, or one of the wide views: all sessions, all creations, one project.
+  const at = workspaceView(param);
+  const current = at.session ?? null;
+  const wide = ['all', 'creations', 'project'].includes(at.view);
+  const [adding, setAdding] = useState(false);
   useEffect(() => { document.title = standalone ? 'Cairn Workspace' : 'Workspace · Cairn Hub'; }, [standalone]);
   const tools = ws.data?.tools ?? [];
   const found = tools.filter((t) => t.found);
   const sessions = ws.data?.sessions ?? [];
+  const projects = ws.data?.projects ?? [];
   // Every "new chat" (button, list, "New chat here", a starter) opens the first screen, seeded.
   const openNew = (values = {}) => { setSeed({ ...values, key: Date.now() }); goSession('new'); };
   const setPrefs = (change) => updateWorkspacePrefs(change);
@@ -123,7 +133,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
       // Alt ↓ opens a drop-down list; on a Mac, Option + arrow moves the caret in a text.
       if (e.target?.closest?.(IS_MAC ? 'select, input, textarea' : 'select')) return;
-      const ids = groupSessionsBy(sessions, prefs.groupBy, prefs.pinned).flatMap((group) => group.rows.map((x) => x.id));
+      const ids = groupSessionsBy(sessions, prefs.groupBy, prefs.pinned, projects).flatMap((group) => group.rows.map((x) => x.id));
       if (!ids.length) return;
       const at = ids.indexOf(current);
       const next = e.key === 'ArrowDown' ? ids[Math.min(ids.length - 1, at + 1)] : ids[at <= 0 ? 0 : at - 1];
@@ -131,7 +141,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sessions, current, prefs.groupBy, prefs.pinned]);
+  }, [sessions, current, prefs.groupBy, prefs.pinned, projects]);
 
   // Ctrl O: more or less detail. Ctrl B: your sessions. Ctrl . : the side panel. Ctrl N (window): new chat.
   useEffect(() => {
@@ -172,17 +182,29 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
     ${ws.status === 'error' ? html`<${ErrorState} error=${ws.error} onRetry=${ws.reload} what="the workspace" />` : null}
     ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}
-    ${ws.status === 'ready' && found.length ? html`<div ref=${grid} class=${`ws-shell ${showList ? 'has-list' : ''} ${showSide ? 'has-side' : ''} ${current ? 'has-current' : ''}`}>
-      ${showList ? html`<${SessionList} sessions=${sessions} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} onChanged=${ws.reload} />
+    ${ws.status === 'ready' && found.length ? html`<div ref=${grid} class=${`ws-shell ${showList ? 'has-list' : ''} ${showSide ? 'has-side' : ''} ${current || wide ? 'has-current' : ''}`}>
+      ${showList ? html`<${SessionList} sessions=${sessions} projects=${projects} at=${at} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} onChanged=${ws.reload} />
         <${Resizer} panel="list" value=${prefs.listWidth} limits=${LIST_WIDTH} label="Width of the sessions list"
           onLive=${(px) => applyWidth('--ws-list-w', px)} onDone=${(px) => setPrefs({ listWidth: px })} />` : null}
       ${current
         ? html`<${SessionView} key=${current} id=${current} tools=${tools} sessions=${sessions} prefs=${prefs} onPrefs=${setPrefs}
             showSide=${showSide} applyWidth=${applyWidth} onChanged=${ws.reload} onNew=${openNew} />`
+        : wide ? html`<${WideView} at=${at} tab=${route?.query?.tab} sessions=${sessions} projects=${projects} prefs=${prefs} onPrefs=${setPrefs} onNew=${openNew} onAddProject=${() => setAdding(true)} onChanged=${ws.reload} />`
         : html`<${Home} key=${seed.key} seed=${seed} tools=${found} prefs=${prefs} onPrefs=${setPrefs} sessions=${sessions}
-            onStarted=${(session) => { ws.reload(); goSession(session.id); }} />`}
+            onStarted=${(session) => { keepUnsent('new', ''); ws.reload(); goSession(session.id); }} />`}
     </div>` : null}
+    ${adding ? html`<${AddProject} recent=${prefs.last.folders} onClose=${() => setAdding(false)} onAdded=${(project) => { setAdding(false); ws.reload(); goSession(project.id); }} />` : null}
   </div>`;
+}
+
+/** All sessions, all creations, or one project, in the place of the conversation. */
+function WideView({ at, tab, sessions, projects, prefs, onPrefs, onNew, onAddProject, onChanged }) {
+  const listButton = html`<${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} />`;
+  if (at.view === 'creations') return html`<${CreationsView} sessions=${sessions} listButton=${listButton} />`;
+  const project = at.view === 'project' ? projects.find((p) => p.id === at.project) : null;
+  if (at.view === 'project' && !project) return html`<section class="ws-main"><div class="ws-pad"><${EmptyState} icon="route" title="This project is not on the list" body="Its sessions were deleted, or it was taken off the list. The folder is untouched." action=${html`<a class="btn btn-secondary btn-md" href="#/workspace/all">All sessions</a>`} /></div></section>`;
+  if (project) return html`<${ProjectView} key=${project.id} project=${project} tab=${tab === 'creations' ? 'creations' : 'sessions'} sessions=${sessions} projects=${projects} prefs=${prefs} onNew=${onNew} onChanged=${onChanged} listButton=${listButton} />`;
+  return html`<${Overview} sessions=${sessions} projects=${projects} prefs=${prefs} onNew=${onNew} onAddProject=${onAddProject} onChanged=${onChanged} listButton=${listButton} />`;
 }
 
 /** A sentence whose `commands` are shown as code. */
@@ -205,17 +227,22 @@ function PanelButton({ panel, shown, onPrefs }) {
     label=${`${shown ? 'Hide' : 'Show'} ${what} (Ctrl ${panel === 'list' ? 'B' : '.'})`} onClick=${() => onPrefs((p) => withPanel(p, panel, !shown))} />`;
 }
 
-function SessionList({ sessions, current, prefs, onNew, onPrefs, onChanged }) {
+function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, onPrefs, onChanged }) {
   const [query, setQuery] = useState('');
   const shown = filterSessions(sessions, query);
-  const groups = groupSessionsBy(shown, prefs.groupBy, prefs.pinned);
+  const groups = groupSessionsBy(shown, prefs.groupBy, prefs.pinned, projects);
+  const needs = sessions.filter((s) => s.status === 'needs-you' && s.live !== false).length;
   const now = useNow(30000);
   const pin = (id) => onPrefs((p) => ({ ...p, pinned: p.pinned.includes(id) ? p.pinned.filter((x) => x !== id) : [id, ...p.pinned] }));
   return html`<nav class="ws-list" aria-label="Sessions">
     <div class="ws-list-top">
-      <button type="button" class=${`ws-new ${current ? '' : 'is-current'}`} aria-current=${current ? undefined : 'page'} onClick=${() => onNew()}>
+      <button type="button" class=${`ws-new ${at.view === 'home' ? 'is-current' : ''}`} aria-current=${at.view === 'home' ? 'page' : undefined} onClick=${() => onNew()}>
         <${Icon} name="plus" size=${14} /><span>New chat</span>
       </button>
+      ${sessions.length || projects.length ? html`<div class="ws-wide-nav">
+        <a href="#/workspace/all" aria-current=${at.view === 'all' ? 'page' : undefined}><${Icon} name="layout" size=${14} /><span>All sessions</span>${needs ? html`<span class="ws-wide-needs">${needs === 1 ? '1 needs you' : `${needs} need you`}</span>` : null}</a>
+        <a href="#/workspace/creations" aria-current=${at.view === 'creations' ? 'page' : undefined}><${Icon} name="note" size=${14} /><span>Creations</span></a>
+      </div>` : null}
       ${sessions.length > 4 ? html`<label class="ws-search"><${Icon} name="search" size=${14} /><span class="sr-only">Search your sessions</span>
         <input class="input" type="search" value=${query} placeholder="Search" onInput=${(e) => setQuery(e.currentTarget.value)} /></label>` : null}
     </div>
@@ -223,7 +250,7 @@ function SessionList({ sessions, current, prefs, onNew, onPrefs, onChanged }) {
       ${!sessions.length ? html`<p class="ws-list-empty">Your chats and sessions appear here.</p>` : null}
       ${sessions.length && !shown.length ? html`<p class="ws-list-empty">No session matches “${query}”.</p>` : null}
       ${groups.map((group) => html`<section key=${group.id} class=${`ws-group ws-group-${group.id}`}>
-        <h2 class="ws-group-head">${group.label}<span class="ws-count">${group.rows.length}</span></h2>
+        <h2 class="ws-group-head">${group.project ? html`<a href=${`#/workspace/${group.project.id}`} title=${group.project.folder} aria-current=${at.project === group.project.id ? 'page' : undefined}><${ProjectMark} project=${group.project} />${group.label}</a>` : group.label}<span class="ws-count">${group.rows.length}</span></h2>
         <ul>
           ${group.rows.map((s) => {
             const meta = stateMeta(s.status);
@@ -256,6 +283,13 @@ function SessionList({ sessions, current, prefs, onNew, onPrefs, onChanged }) {
 function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
   const draft = useDraft({ tools, seed, prefs, onStarted });
   const input = useRef(null);
+  // The first message is kept like the others (lib/unsent.mjs); words a caller brings go first.
+  const kept = useRef(false);
+  useLayoutEffect(() => {
+    const before = kept.current || seed.text ? '' : readUnsent('new');
+    kept.current = true;
+    if (before) draft.setText(before); else keepUnsent('new', draft.text);
+  }, [draft.text]);
   useEffect(() => { input.current?.focus(); }, []);
   const { tool, compare, chosen, check, warnings } = draft;
   // The Create starter waits for its release with the rest of Create (lib/features.mjs).
@@ -349,8 +383,8 @@ function LiveTrace({ state, live }) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-// A message the person wrote for a tool that did not start: kept for the conversation they go back to.
-const unsent = new Map();
+// The actions of a session that show nothing by themselves while they run: said next to its state.
+const DOING = { stop: 'Ending…', forget: 'Deleting…', settings: 'Changing…', continue: 'Reopening…' };
 
 /** Before the switch: what the new tool will be told, what it will not, and the exact text. */
 function HandoverPreview({ id, state, next, onCancel }) {
@@ -384,7 +418,7 @@ function HandoverFailed({ state }) {
   const back = toolName(state.from.tool);
   const said = [...state.items].reverse().find((item) => item.kind === 'user')?.text ?? '';
   return html`<div class="ws-linked"><p><${Icon} name="route" size=${14} /><span><strong>${toolName(state.tool)} did not take over.</strong> Your conversation in ${back} is unchanged.</span>
-    <${Button} size="sm" onClick=${() => { if (said) unsent.set(state.from.id, said); goSession(state.from.id); }}>Back to ${back} with your message</${Button}></p></div>`;
+    <${Button} size="sm" onClick=${() => { if (said) keepUnsent(state.from.id, said); goSession(state.from.id); }}>Back to ${back} with your message</${Button}></p></div>`;
 }
 
 /** Where this conversation came from, and where it went on, when it changed tool. */
@@ -402,10 +436,11 @@ function Linked({ state }) {
 function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, applyWidth, onChanged, onNew }) {
   const session = useSession(id);
   const { state, summary, status, error, live, reload } = session;
-  const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null), onSwitched: (next) => next && goSession(next.id) });
+  const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => { keepUnsent(id, ''); goSession(null); }, onSwitched: (next) => next && goSession(next.id) });
   const [view, setView] = useState('steps');
-  const [text, setText] = useState(() => unsent.get(id) ?? '');
-  useEffect(() => { unsent.delete(id); }, [id]);
+  const [text, setText] = useState(() => readUnsent(id));
+  // A layout effect: leaving right after the last key would drop a plain effect.
+  useLayoutEffect(() => { keepUnsent(id, text); }, [id, text]);
   // The tool the person picked for the next message; null: stay in this one.
   const [next, setNext] = useState(null);
   const input = useRef(null);
@@ -450,16 +485,17 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       <span class="ws-bar-list"><${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} /></span>
       <div class="ws-bar-text">
         <h2 id="ws-session-title" class="ws-title" title=${state.toolTitle && state.title && state.toolTitle !== state.title ? `Named by ${toolName(state.tool)}. Started with: ${state.title}` : null}>${sessionName(state)}</h2>
-        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span class="ws-bar-tool">${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span class="ws-bar-folder" title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
+        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span class="ws-bar-tool">${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span class="ws-bar-folder" title=${state.scratch ? null : state.source || state.cwd}>${folderLabel(state)}</span>${state.place === 'copy' ? html`<span class="ws-tag" title="The agent works on a copy; your own files stay as they are until you bring the work back">separate copy</span>` : null}</p>
       </div>
       <div class="ws-bar-actions">
+        <span class="ws-doing" role="status">${DOING[busy] ? html`<span class="btn-spinner" aria-hidden="true"></span>${DOING[busy]}` : null}</span>
         ${prefs.progress ? html`<${PlanCairn} plan=${state.plan} />` : null}
         <${DetailDial} label="How much of the work you see" value=${shownAs} stops=${stops}
           onChange=${(v) => { if (v === 'trace') setView('trace'); else { setView('steps'); onPrefs({ detail: v }); } }} />
         <${Chip} label="More" value="More" quiet end hint="New chat here, continue in another tool, delete">
           ${(close) => html`<ul class="ws-menu">
             ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
-            <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
+            <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.source || state.cwd, place: state.place, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
             ${!working ? targets.map((t) => html`<li key=${`${t.id}-${t.same}`}><button type="button" onClick=${() => { close(); pickNext(t); }}><${Icon} name="route" size=${14} />Continue in ${t.label}</button></li>`) : null}
             ${live ? html`<li><button type="button" onClick=${() => { close(); act('stop', {}, 'Stop'); }}><${Icon} name="close" size=${14} />End this session</button></li>` : null}
             ${!live ? html`<li><button type="button" class="is-danger" onClick=${() => { close(); act('forget', {}, 'Delete'); }}><${Icon} name="minus" size=${14} />Delete its history from this computer</button></li>` : null}
@@ -469,6 +505,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       </div>
     </header>
     ${state.group ? html`<${CompareStrip} current=${id} rows=${sessions.filter((s) => s.group === state.group)} />` : null}
+    ${state.place === 'copy' ? html`<${CopyBar} id=${id} state=${state} live=${live} />` : null}
     <div class="ws-body">
       <div class="ws-center">
         <${Linked} state=${state} />

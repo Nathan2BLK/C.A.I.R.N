@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -245,6 +246,46 @@ test('autonomy: "never" refuses at every level, a stricter rule applies at once,
   m.prompt(s.id, 'permission');
   done = await until(s.id, (g) => g.state.turn === 4 && g.summary.status === 'ready', 'fourth turn');
   assert.equal(asked(done).at(-1).outcome, 'allowed');
+});
+
+test('autonomy: a call asked under another name than it was announced is asked, one that keeps it is not', async (t) => {
+  const { m, cwd, until } = setup(t);
+  const file = [{ path: join(cwd, 'src', 'a.js') }];
+  const s = m.start({ tool: 'kiro', cwd, level: 'auto', text: `calls: ${JSON.stringify([
+    { announce: { kind: 'edit', title: 'a' }, kind: 'edit', title: 'a', locations: file },
+    { announce: { kind: 'execute', title: 'b' }, kind: 'edit', title: 'b', locations: file },
+    { announce: { kind: 'execute', title: 'c' }, kind: 'read', title: 'c', locations: file },
+  ])}` });
+  let g = await until(s.id, (x) => x.summary.status === 'needs-you', 'the renamed edit asks');
+  assert.deepEqual(asked(g).map((item) => [item.toolKind, item.outcome ?? null]), [['edit', 'allowed'], ['edit', null]]);
+  m.answer(s.id, g.state.pending[0], 'no');
+  g = await until(s.id, (x) => asked(x).length === 3, 'the renamed read asks');
+  assert.equal(asked(g)[2].outcome ?? null, null);
+  m.answer(s.id, g.state.pending[0], 'no');
+});
+
+test('autonomy: on a separate copy, the copy is the folder, the original and its neighbours are elsewhere', async (t) => {
+  const { m, home, cwd, until } = setup(t);
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.org', ...args], { cwd, stdio: 'ignore' });
+  writeFileSync(join(cwd, 'src', 'a.js'), 'x');
+  git('init'); git('add', '-A'); git('commit', '-m', 'one');
+  const start = { tool: 'kiro', cwd, place: 'copy' };
+  assert.throws(() => m.start({ ...start, level: 'full' }), (e) => e.code === 'confirm_full_trust');
+  assert.equal(m.copies().length, 0, 'a refused start leaves no copy behind');
+  const s = m.start({ ...start, level: 'full', confirm: true, text: 'hello' });
+  const { state } = await until(s.id, (g) => g.summary.status === 'ready', 'started');
+  assert.notEqual(state.cwd, cwd);
+  const ask = async (calls, turn) => {
+    m.prompt(s.id, `calls: ${JSON.stringify(calls.map(([kind, path]) => ({ kind, title: kind, locations: [{ path }] })))}`);
+    for (;;) {
+      const g = await until(s.id, (x) => x.summary.status === 'needs-you' || (x.state.turn === turn && x.summary.status === 'ready'), 'answered');
+      if (!g.state.pending[0]) return asked(g).slice(-calls.length).map((item) => item.by);
+      m.answer(s.id, g.state.pending[0], 'no');
+    }
+  };
+  assert.deepEqual(await ask([['edit', join(state.cwd, 'src', 'a.js')], ['edit', join(home, 'hub', 'settings.json')], ['read', join(state.cwd, '..', 'other', 'a.js')]], 2), ['cairn', 'you', 'you'], 'even in Full trust');
+  m.configure(s.id, { level: 'auto' });
+  assert.deepEqual(await ask([['edit', join(state.cwd, 'src', 'a.js')], ['edit', join(cwd, 'src', 'a.js')]], 3), ['cairn', 'you']);
 });
 
 test('autonomy: a running Claude Code gets changed rules as its own, or the person is told it did not', async (t) => {

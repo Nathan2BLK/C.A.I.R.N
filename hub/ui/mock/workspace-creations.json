@@ -1,0 +1,151 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/creations",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "creations": [
+   {
+    "id": "cr-0000000000000001",
+    "kind": "document",
+    "name": "export.md",
+    "rel": "docs\\export.md",
+    "project": "pr-1a2b3c4d5e01",
+    "isNew": true,
+    "at": "@now(-7m)",
+    "sessions": [
+     {
+      "id": "ws-mock-claude",
+      "name": "Markdown export for notes",
+      "tool": "claude-code"
+     }
+    ],
+    "size": 272,
+    "excerpt": "# Export your notes to Markdown\n\nThe notes page has an **Export** button.\n\n## What is in the file\n\n- One heading per note, newest first\n- The date and the trail of each note\n- Links kept as they are\n\n## Not included\n\nPhotos: the file links to them, it does not hold them.\n",
+    "missing": false,
+    "picture": false
+   },
+   {
+    "id": "cr-0000000000000002",
+    "kind": "code",
+    "name": "trail-notes",
+    "rel": "trail-notes",
+    "project": "pr-1a2b3c4d5e01",
+    "isNew": false,
+    "at": "@now(-7m)",
+    "sessions": [
+     {
+      "id": "ws-mock-claude",
+      "name": "Markdown export for notes",
+      "tool": "claude-code"
+     }
+    ],
+    "size": null,
+    "excerpt": null,
+    "missing": false,
+    "picture": false,
+    "files": [
+     {
+      "rel": "src\\lib\\export.ts",
+      "isNew": true
+     },
+     {
+      "rel": "src\\pages\\notes.tsx",
+      "isNew": false
+     },
+     {
+      "rel": "src\\lib\\export.test.ts",
+      "isNew": true
+     }
+    ],
+    "fileCount": 3
+   },
+   {
+    "id": "cr-0000000000000003",
+    "kind": "table",
+    "name": "mileage-2026.csv",
+    "rel": "data\\mileage-2026.csv",
+    "project": "pr-1a2b3c4d5e02",
+    "isNew": true,
+    "at": "@now(-3m)",
+    "sessions": [
+     {
+      "id": "ws-mock-kiro",
+      "name": "Mileage chart skips December",
+      "tool": "kiro"
+     }
+    ],
+    "size": 145,
+    "excerpt": "month,distance_km,fuel_l,cost_eur\n2026-08,1240,78,142.10\n2026-09,980,63,115.70\n2026-10,1105,70,128.40\n2026-11,860,56,103.20\n2026-12,410,27,49.90\n",
+    "missing": false,
+    "picture": false
+   },
+   {
+    "id": "cr-0000000000000004",
+    "kind": "diagram",
+    "name": "mileage-chart.svg",
+    "rel": "docs\\mileage-chart.svg",
+    "project": "pr-1a2b3c4d5e02",
+    "isNew": true,
+    "at": "@now(-2m)",
+    "sessions": [
+     {
+      "id": "ws-mock-kiro",
+      "name": "Mileage chart skips December",
+      "tool": "kiro"
+     }
+    ],
+    "size": 913,
+    "excerpt": null,
+    "missing": false,
+    "picture": true
+   },
+   {
+    "id": "cr-0000000000000005",
+    "kind": "document",
+    "name": "worktrees-in-plain-words.md",
+    "rel": "worktrees-in-plain-words.md",
+    "project": null,
+    "isNew": true,
+    "at": "@now(-188m)",
+    "sessions": [
+     {
+      "id": "ws-mock-chat",
+      "name": "Git worktrees in plain words",
+      "tool": "claude-code"
+     }
+    ],
+    "size": 224,
+    "excerpt": "# Worktrees, in plain words\n\nA worktree is a **second folder for the same project**, on another branch.\n\n- You keep your work open in the first folder\n- The other task happens in the second one\n- Both share the same history\n",
+    "missing": false,
+    "picture": false
+   }
+  ],
+  "contents": {
+   "cr-0000000000000001": {
+    "as": "markdown",
+    "text": "# Export your notes to Markdown\n\nThe notes page has an **Export** button.\n\n## What is in the file\n\n- One heading per note, newest first\n- The date and the trail of each note\n- Links kept as they are\n\n## Not included\n\nPhotos: the file links to them, it does not hold them.\n",
+    "cut": false,
+    "masked": 0
+   },
+   "cr-0000000000000003": {
+    "as": "table",
+    "text": "month,distance_km,fuel_l,cost_eur\n2026-08,1240,78,142.10\n2026-09,980,63,115.70\n2026-10,1105,70,128.40\n2026-11,860,56,103.20\n2026-12,410,27,49.90\n",
+    "cut": false,
+    "masked": 0,
+    "separator": ","
+   },
+   "cr-0000000000000004": {
+    "as": "picture",
+    "data": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0ODAgMjcwIj48cmVjdCB3aWR0aD0iNDgwIiBoZWlnaHQ9IjI3MCIgZmlsbD0iIzEwMjAxZiIvPjxnIHN0cm9rZT0iIzJjNDc0NCI+PHBhdGggZD0iTTQwIDYwSDQ1MCIvPjxwYXRoIGQ9Ik00MCAxMDVINDUwIi8+PHBhdGggZD0iTTQwIDE1MEg0NTAiLz48cGF0aCBkPSJNNDAgMTk1SDQ1MCIvPjxwYXRoIGQ9Ik00MCAyNDBINDUwIi8+PC9nPjxnIGZpbGw9IiM1YWE5YTAiPjxyZWN0IHg9IjUyIiB5PSIxNjAiIHdpZHRoPSIyMCIgaGVpZ2h0PSI4MCIgcng9IjMiLz48cmVjdCB4PSI4NSIgeT0iMTQ1IiB3aWR0aD0iMjAiIGhlaWdodD0iOTUiIHJ4PSIzIi8+PHJlY3QgeD0iMTE4IiB5PSIxMjAiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxMjAiIHJ4PSIzIi8+PHJlY3QgeD0iMTUxIiB5PSIxMDAiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxNDAiIHJ4PSIzIi8+PHJlY3QgeD0iMTg0IiB5PSI5MCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjE1MCIgcng9IjMiLz48cmVjdCB4PSIyMTciIHk9IjcwIiB3aWR0aD0iMjAiIGhlaWdodD0iMTcwIiByeD0iMyIvPjxyZWN0IHg9IjI1MCIgeT0iNTUiIHdpZHRoPSIyMCIgaGVpZ2h0PSIxODUiIHJ4PSIzIi8+PHJlY3QgeD0iMjgzIiB5PSI4MCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjE2MCIgcng9IjMiLz48cmVjdCB4PSIzMTYiIHk9IjExMCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjEzMCIgcng9IjMiLz48cmVjdCB4PSIzNDkiIHk9Ijk4IiB3aWR0aD0iMjAiIGhlaWdodD0iMTQyIiByeD0iMyIvPjxyZWN0IHg9IjM4MiIgeT0iMTMwIiB3aWR0aD0iMjAiIGhlaWdodD0iMTEwIiByeD0iMyIvPjxyZWN0IHg9IjQxNSIgeT0iMTg2IiB3aWR0aD0iMjAiIGhlaWdodD0iNTQiIHJ4PSIzIi8+PC9nPjwvc3ZnPg=="
+   },
+   "cr-0000000000000005": {
+    "as": "markdown",
+    "text": "# Worktrees, in plain words\n\nA worktree is a **second folder for the same project**, on another branch.\n\n- You keep your work open in the first folder\n- The other task happens in the second one\n- Both share the same history\n",
+    "cut": false,
+    "masked": 0
+   }
+  },
+  "outside": 0
+ },
+ "notes": []
+}

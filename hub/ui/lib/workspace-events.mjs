@@ -21,7 +21,8 @@
 //   agent.started    { id, parent, name, description }  a sub-agent (id = the tool call that started it)
 //   agent.ended      { id, ok }
 //   plan             { entries: [{ text, status }] }
-//   permission.request  { id, callId, title, detail, kind, options: [{ id, label, kind }], risk: { level, reason, actions }, why }
+//   permission.request  { id, callId, title, detail, kind, pagesOnly, options: [{ id, label, kind }], risk: { level, reason, actions }, why }
+//                       (pagesOnly: all the tool said about this call is a web page to open or a web search)
 //   permission.resolved { id, optionId, outcome, by, why }   outcome: allowed | denied | cancelled
 //   usage            { costUsd, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, contextUsed, contextSize }
 //                    session totals as the tool reports them (Claude Code: at the end of each turn; ACP: usage_update).
@@ -66,6 +67,9 @@ export function emptySession(meta = {}) {
     toolTitle: meta.toolTitle ?? null,
     group: meta.group ?? null,
     scratch: Boolean(meta.scratch),
+    // 'copy': the session works on a separate copy of `source` (the person's folder); `cwd` is the copy.
+    place: meta.place ?? null,
+    source: meta.source ?? null,
     options: [],
     version: null,
     status: 'starting',
@@ -414,7 +418,7 @@ export function sessionSummary(state) {
   const pendingItem = state.pending.length ? state.items[state.index[`perm-${state.pending[0]}`]] : null;
   return {
     id: state.id, tool: state.tool, cwd: state.cwd, title: state.title, status: state.status, agentName: state.agentName, agentActive: state.agentActive ?? null, mode: state.mode, from: state.from ?? null, to: state.to ?? null,
-    model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, scratch: Boolean(state.scratch), signedOut: Boolean(state.signedOut), trustUntil: state.trustUntil ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
+    model: state.model, toolSessionId: state.toolSessionId, toolTitle: state.toolTitle ?? null, group: state.group ?? null, scratch: Boolean(state.scratch), signedOut: Boolean(state.signedOut), place: state.place ?? null, source: state.source ?? null, trustUntil: state.trustUntil ?? null, startedAt: state.startedAt, updatedAt: state.updatedAt, endedAt: state.endedAt,
     turns: state.turn, agents: state.agents.length, calls: state.agents.reduce((sum, agent) => sum + agent.calls, 0),
     files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, pending: state.pending.length,
     question: pendingItem ? pendingItem.title : null,

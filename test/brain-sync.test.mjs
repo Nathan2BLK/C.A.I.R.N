@@ -85,7 +85,7 @@ test('state, first push, then clean, then a pull that brings a commit from anoth
   state = brainGitState(brain);
   assert.equal(state.behind, 1);
   assert.ok(state.fetchedAt);
-  assert.match(pushPlan({ id: 'own', own: true, path: brain }).blocked, /pull first/);
+  assert.match(pushPlan({ id: 'own', own: true, path: brain }).blocked, /nothing to push; the remote has 1 commit this brain does not have: pull/);
 
   writeFileSync(join(brain, 'local.md'), note('green'));
   assert.match(pullPlan({ id: 'own', own: true, path: brain }).blocked, /not saved yet/);
@@ -114,11 +114,24 @@ test('a push is refused, and nothing committed, when a file holds a secret, is a
   // An encrypted brain may push red notes; secrets are still refused.
   rmSync(join(brain, '.env'));
   rmSync(join(brain, 'leak.md'));
-  assert.equal(pushPlan({ ...own, encryption: 'sops' }, { visibility }).blocked, null);
-  // A git-crypt label is checked: the note must be covered by .gitattributes.
+  // A sops label cannot be checked and travels with the brain: it counts once the person says so, for this push.
+  for (const label of ['sops', 'age', 'other']) {
+    const asked = pushPlan({ ...own, encryption: label }, { visibility });
+    assert.match(asked.blocked, /which Cairn cannot check/, label);
+    assert.equal(asked.privateNotes.canTrustEncryption, true);
+    assert.equal(pushPlan({ ...own, card: { encryption: label } }, { visibility }).blocked === null, false);
+    assert.equal(pushPlan({ ...own, encryption: label }, { visibility, trustEncryption: true }).blocked, null);
+  }
+  assert.ok(pushPlan(own, { visibility, trustEncryption: true }).blocked, 'no label, nothing to confirm');
+  // A git-crypt label is checked: the note must be covered by .gitattributes, and the filter set up on this computer.
   assert.match(pushPlan({ ...own, encryption: 'git-crypt' }, { visibility }).blocked, /privacy-red/);
   writeFileSync(join(brain, '.gitattributes'), '*.md filter=git-crypt diff=git-crypt\n');
+  const line = pushPlan({ ...own, encryption: 'git-crypt' }, { visibility, trustEncryption: true });
+  assert.match(line.blocked, /git-crypt does not encrypt it on this computer/);
+  assert.equal(line.privateNotes.canTrustEncryption, false);
+  git(brain, 'config', 'filter.git-crypt.clean', '"git-crypt" clean');
   assert.equal(pushPlan({ ...own, encryption: 'git-crypt' }, { visibility }).blocked, null);
+  git(brain, 'config', '--unset', 'filter.git-crypt.clean');
   rmSync(join(brain, '.gitattributes'));
   assert.deepEqual(checkOutgoing(brain, ['health.md'], { encrypted: true }), []);
 });
