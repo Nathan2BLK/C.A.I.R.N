@@ -120,7 +120,14 @@ async function mockGet(path) {
     if (!item) throw new ApiError('The sample data has no text for this one.', { status: 404, resource: name });
     return envelope('packs/item', item, item.cut ? ['Long text: only the start is shown.'] : []);
   }
-  if (name === 'brain-search') {
+  if (name === 'brain-search' && query.get('brain')) {
+    // The map's search in the text: in the sample, the notes that link to a note of that name say its name.
+    const q = (query.get('q') || '').trim().toLowerCase();
+    const { nodes, links } = (await loadMockFile('brain-graph')).data;
+    const named = new Set(nodes.filter((n) => q && n.title.toLowerCase().includes(q)).map((n) => n.id));
+    const saying = new Set(links.filter((l) => named.has(l.target)).map((l) => l.source));
+    env = { ...env, data: { ...env.data, query: q, results: nodes.filter((n) => saying.has(n.id)).map((n) => ({ path: n.id, title: n.title, type: n.type, summary: n.summary })) } };
+  } else if (name === 'brain-search') {
     const q = (query.get('q') || '').trim().toLowerCase();
     const results = (env.data.results || []).filter((r) => !q || `${r.title} ${r.summary} ${r.type}`.toLowerCase().includes(q));
     env = { ...env, data: { ...env.data, query: q, results } };

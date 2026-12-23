@@ -83,13 +83,27 @@ export function graphBase(data, { now = new Date() } = {}) {
   const adj = nodes.map(() => []);
   edges.forEach((e, i) => { adj[e.s].push({ n: e.t, e: i }); adj[e.t].push({ n: e.s, e: i }); });
   nodes.forEach((n, i) => { n.degree = adj[i].length; });
+  // Missing links: one note names the other in its text without linking it (never two notes already linked).
+  const unlinked = [];
+  const unlinkedOf = nodes.map(() => []);
+  for (const u of src.unlinked || []) {
+    const s = index.get(u.source);
+    const t = index.get(u.target);
+    if (s === undefined || t === undefined || s === t) continue;
+    unlinkedOf[s].push({ n: t, u: unlinked.length });
+    unlinkedOf[t].push({ n: s, u: unlinked.length });
+    unlinked.push({ s, t, name: u.name, count: u.count || 1 });
+  }
+  // What search compares, folded once.
+  for (const n of nodes) n.key = { title: foldText(n.title), topics: foldText((n.topics || []).join(' · ')), summary: foldText(n.summary), path: n.wanted ? '' : foldText(n.id) };
   const clusters = labelPropagation(nodes, adj, edges);
   nodes.forEach((n, i) => { n.cluster = clusters.of[i]; });
   const groups = [...new Set(nodes.filter((n) => !n.wanted).map((n) => n.group))].sort((a, b) => a.localeCompare(b));
   const types = [...new Set(nodes.filter((n) => !n.wanted).map((n) => n.type))].sort((a, b) => a.localeCompare(b));
   const dates = nodes.map((n) => n.updated).filter(Boolean).sort();
   return {
-    nodes, edges, adj, index, groups, types, clusters: clusters.list,
+    nodes, edges, adj, index, groups, types, unlinked, unlinkedOf, clusters: clusters.list,
+    unlinkedTotal: (src.total && src.total.unlinked) || unlinked.length,
     range: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
     insights: insights(nodes, adj, clusters),
     total: src.total || { notes: nodes.length, links: edges.length },
@@ -212,12 +226,15 @@ export const foldText = (s) => String(s || '').normalize('NFKD').replace(/[̀-ͯ
  * base.edges shown), `match` (search hits), `dist` (local graph distances, or null) and counts.
  * @param {ReturnType<typeof graphBase>} base
  * @param {{query?: string, hiddenTypes?: string[], showOrphans?: boolean, showWanted?: boolean, links?: 'all'|'typed',
- *   focus?: number|null, depth?: number, until?: string|null, searchFilters?: boolean}} f
+ *   focus?: number|null, depth?: number, until?: string|null, hits?: Array<{i: number}>|null}} f
+ * `hits` (lib/map-search.mjs) are the notes a search found; `query` alone looks for its words in names, topics and paths.
  */
 export function filterGraph(base, f = {}) {
   const hiddenTypes = new Set(f.hiddenTypes || []);
   const typedOnly = f.links === 'typed';
-  const q = foldText((f.query || '').trim());
+  const terms = f.hits ? [] : foldText((f.query || '').trim()).split(/\s+/).filter(Boolean);
+  const found = f.hits ? new Set(f.hits.map((h) => h.i)) : null;
+  const matching = (n, i) => (found ? found.has(i) : terms.length > 0 && terms.every((t) => n.key.title.includes(t) || n.key.path.includes(t) || n.key.topics.includes(t)));
   const visible = new Uint8Array(base.nodes.length);
   const match = new Uint8Array(base.nodes.length);
   let matches = 0;
@@ -225,7 +242,6 @@ export function filterGraph(base, f = {}) {
     if (n.wanted ? f.showWanted === false : hiddenTypes.has(n.type)) return;
     if (f.until && !n.wanted && n.updated && n.updated > f.until) return;
     visible[i] = 1;
-    if (q && (foldText(n.title).includes(q) || foldText(n.id).includes(q) || (n.topics || []).some((t) => foldText(t).includes(q)))) { match[i] = 1; matches += 1; }
   });
   let dist = null;
   if (f.focus !== null && f.focus !== undefined && base.nodes[f.focus]) {
@@ -242,12 +258,12 @@ export function filterGraph(base, f = {}) {
     if (!visible[i] || deg[i] || i === f.focus) return;
     if (n.wanted || f.showOrphans === false) visible[i] = 0;
   });
-  if (q && f.searchFilters) base.nodes.forEach((_, i) => { if (!match[i]) visible[i] = 0; });
   const shownEdges = edges.filter((k) => visible[base.edges[k].s] && visible[base.edges[k].t]);
   let shown = 0;
   let wantedShown = 0;
-  base.nodes.forEach((n, i) => { if (visible[i]) { shown += 1; if (n.wanted) wantedShown += 1; } });
-  return { visible, match, matches, dist, edges: shownEdges, shown: shown - wantedShown, wantedShown };
+  base.nodes.forEach((n, i) => { if (!visible[i]) return; shown += 1; if (n.wanted) wantedShown += 1; if (matching(n, i)) { match[i] = 1; matches += 1; } });
+  const drawn = new Set(shownEdges);
+  return { visible, match, matches, dist, edges: shownEdges, has: (edge) => drawn.has(edge), shown: shown - wantedShown, wantedShown };
 }
 
 /**
@@ -284,8 +300,29 @@ export function notePanel(base, i) {
     // Grouped by relation for the side panel: "links here" (backlinks) and "links to".
     linksTo: relGroups([...children, ...friends], 'out'),
     linkedFrom: relGroups([...parents, ...friends], 'in'),
+    // Notes this one names without linking them, and notes that name this one.
+    names: gaps(base, i, 's'),
+    namedBy: gaps(base, i, 't'),
     cluster: base.clusters[n.cluster] || null,
   };
+}
+
+function gaps(base, i, side) {
+  return base.unlinkedOf[i].map(({ n: j, u }) => ({ i: j, title: base.nodes[j].title, type: base.nodes[j].type, name: base.unlinked[u].name, count: base.unlinked[u].count, mine: base.unlinked[u][side] === i }))
+    .filter((g) => g.mine).sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
+}
+
+/** The link to type in Obsidian: by file name when the title is not one (Obsidian resolves files), title kept as the text shown. */
+export function wikiLink(n) {
+  const file = n.wanted ? n.title : n.id.split('/').pop().replace(/\.md$/i, '');
+  return file === n.title ? `[[${file}]]` : `[[${file}|${n.title.replace(/[[\]|]/g, ' ')}]]`;
+}
+
+/** The request to give an agent so it adds the missing links of a note, or of the brain. Names and paths only. */
+export function linkRequest(base, list, max = 25) {
+  const shown = list.slice(0, max);
+  return ['Add the missing links between these notes of my brain. In each note, turn the first place that names the other note into a [[link]] and change nothing else. Skip a line when the words do not mean that note.', '',
+    ...shown.map((g) => `- ${base.nodes[g.s].id}: “${g.name}” -> ${wikiLink(base.nodes[g.t])}`)].join('\n');
 }
 
 /** Months between two YYYY-MM-DD dates, as YYYY-MM-DD month ends, for the time-lapse slider. */
@@ -306,10 +343,10 @@ export function monthSteps(range) {
   return out;
 }
 
-/** The accessible list behind the canvas: notes shown, most linked first, with their link counts. */
+/** The accessible list behind the canvas: notes shown, what a search found first, then most linked, with their link counts. */
 export function listRows(base, view, limit = 400) {
   const rows = [];
-  base.nodes.forEach((n, i) => { if (view.visible[i]) rows.push({ i, title: n.title, type: n.wanted ? 'wanted note' : n.type, group: n.wanted ? '' : n.group, links: n.degree, inDeg: n.inDeg, outDeg: n.outDeg, wanted: n.wanted }); });
-  rows.sort((a, b) => b.links - a.links || a.title.localeCompare(b.title));
+  base.nodes.forEach((n, i) => { if (view.visible[i]) rows.push({ i, title: n.title, type: n.wanted ? 'wanted note' : n.type, group: n.wanted ? '' : n.group, links: n.degree, inDeg: n.inDeg, outDeg: n.outDeg, wanted: n.wanted, match: view.match[i] }); });
+  rows.sort((a, b) => b.match - a.match || b.links - a.links || a.title.localeCompare(b.title));
   return { rows: rows.slice(0, limit), more: Math.max(0, rows.length - limit) };
 }

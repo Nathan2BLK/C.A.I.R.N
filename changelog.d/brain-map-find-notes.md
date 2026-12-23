@@ -1,0 +1,4 @@
+## [Upcoming 1.2.0]
+
+### Added
+- **Map: find a note by what it says, and see the links that are missing.** *Find a note* (`/`) lists ranked answers, from the names first and then from the text of the notes; the arrow keys show each one on the map, Enter goes there, and *Back* returns to the note you came from. *Missing links* lists the notes that name another note without linking it, draws them as dotted lines, and copies the link or a ready request for your agent; Cairn writes nothing itself. Notes on the map have the same card on hover and the same right-click menu as the rest of Cairn. Thousands of notes stay smooth: moving the pointer over 4,000 notes no longer slows the page, and names appear as you zoom in. API: `unlinked` in `GET /api/brain/graph`, `brain` on `GET /api/brain/search`.
