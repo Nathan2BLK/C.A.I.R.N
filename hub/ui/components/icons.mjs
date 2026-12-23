@@ -46,6 +46,8 @@ const P = {
   note: 'M6 3.5h8.5L19 8v12.5H6zM14 3.5V8.5h5M9 13h6M9 16.5h4',
   route: 'M5.5 18.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18.5 9.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM7 15.5C9 9 13 7.5 16.5 7.5',
   layout: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
+  // Control: a compass, the instrument you steer by.
+  control: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM15.6 8.400l-2.100 5.100-5.100 2.100 2.100-5.100 5.100-2.100Z',
   shield: 'M12 3.5 5 6v5.5c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6l-7-2.5Z',
   pack: 'M4 8l8-4 8 4v8l-8 4-8-4V8ZM4 8l8 4 8-4M12 12v8',
   terminal: 'M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M12.5 15h4',

@@ -18,6 +18,7 @@ import { setDiagnosticsVersion } from './lib/diagnostics.mjs';
 import { IS_MAC } from './lib/shortcuts.mjs';
 import { shellMode } from './lib/shell-mode.mjs';
 import { HomeScreen } from './screens/home.mjs';
+import { ControlScreen } from './screens/control.mjs';
 import { ImprovementsScreen } from './screens/improvements.mjs';
 import { SettingsScreen } from './screens/settings.mjs';
 import { FeedbackScreen } from './screens/feedback.mjs';
@@ -48,6 +49,7 @@ import { RECENT_KEY, readRecent, recentRows, searchTermFromPath } from './lib/mo
 // Route name -> screen. To add a screen: add it to ROUTES in lib/router.mjs and here (see CONTRIBUTING-UI.md).
 const SCREENS = {
   home: () => html`<${HomeScreen} />`,
+  control: (route) => html`<${ControlScreen} route=${route} />`,
   improvements: (route) => html`<${ImprovementsScreen} route=${route} />`,
   brain: (route) => html`<${BrainScreen} route=${route} />`,
   team: (route) => html`<${TeamScreen} route=${route} />`,

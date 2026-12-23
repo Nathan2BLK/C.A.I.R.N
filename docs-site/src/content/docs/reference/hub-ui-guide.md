@@ -48,6 +48,7 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `lib/look.mjs` | The look of Settings › Appearance (motion, text, corners, rail): `normalizeLook`, `lookProblems` (the server's check), `lookAttributes` for `<html>` data attributes |
 | `components/ticker.mjs`, `lib/ticker.mjs` | `<Ticker value>`: numbers count to their value (Stat, Home readouts); `tickerParts`/`tickerText` keep the shown shape |
 | `components/controls.mjs` `useGlide`, `HoldButton` | A marker that glides to the chosen item (Segmented, SubNav); hold to confirm for what cannot be undone |
+| `screens/control.mjs`, `lib/model-control.mjs`, `components/control-panel.mjs`, `panels/` | Control (`#/control`): *Needs you* on top (`useControlSignals`, also for Home), then tiles. Its own tiles (Now, Rights, Models, Spend) read the data of the other screens through `nowModel`, `rightsModel`, `modelsModel`, `ownSignals`. **A new part of Cairn shows here instead of adding a rail entry**: it fills its slot `panels/<id>.mjs` (the contract is at the top of `panels/index.mjs`: `id, title, lede, Tile, Page?, useSignal?, feature?`) and its stylesheet `styles/panels/<id>.css` (classes `cp-<id>-`), and touches no shared file. `Page` opens at `#/control/<id>`; Control gives it the title, the sentence and the way back. Blocks: `ControlTile`, `Readout`, `ReadoutRow`, `SignalList`. Control shows and links, it changes nothing itself |
 | `lib/platform.mjs` | `PLATFORM` (`windows`, `mac`, `linux`), `osName`, `examplePath`, `copyPathHint`, `gitInstallHint`: OS-aware wording and example paths (never a `C:\` path on macOS or Linux) |
 | `lib/diagnostics.mjs` | `diagnosticsText({ error, kind })` for "Copy diagnostics": version, OS, screen, failing request; paths folded to `~`, quoted text left out |
 | `lib/format.mjs` | Numbers, units, dates (`fmtDate`, `fmtDateTime`, `fmtTime`, one `LOCALE`), plain-language helpers (`plural`, `plainNote`, `explainFinding`, `plainFinding`, `scenarioTitle`, `SCENARIO_CATALOG`, `unitMeta`) |
@@ -59,6 +60,8 @@ How to add or finish a screen in the Cairn Hub UI. Read `DESIGN.md` (visual rule
 | `mock/` | Sample data in API.md shapes, `mock/actions/<name>.json` (preview, result or job), `mock/firstrun/` |
 
 ## Add a screen
+
+First ask whether it is a screen at all: something a person watches or sets about their agents belongs on Control, as a panel (`panels/`, see the table above), not on the rail.
 
 1. The route already exists in `lib/router.mjs` (`ROUTES`): name, path, label, icon, rail group and `g` key. Add one there only for a new top-level screen; `group: 'none'` keeps it off the rail (What's new opens from the top bar).
 2. Create `screens/<name>.mjs` exporting `<Name>Screen({ route })`:

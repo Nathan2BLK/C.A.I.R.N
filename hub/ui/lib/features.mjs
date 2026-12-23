@@ -38,6 +38,12 @@ export async function setFeature(name, on) {
   return res;
 }
 
+/** `(name) => boolean` for a list of things that may each wait for a feature: no name always shows. */
+export function useFeatures() {
+  const state = useStore(features);
+  return (name) => !name || featureIsOn(state, name);
+}
+
 /** True when a route shows now (lib/router.mjs `feature`): a route without one always does. */
 export const routeShownNow = (route) => routeShown(route, features.get());
 
