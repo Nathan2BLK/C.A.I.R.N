@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { renderedSkills } from '../../adapters/skills.mjs';
 import { lintDefinitions } from '../lint/definitions.mjs';
-import { packFindings, selectedPackAgents, withPacksHome } from '../packs.mjs';
+import { packFindings, selectedPackAgents, withPackReads, withPacksHome } from '../packs.mjs';
 import { kiroWorkflows } from '../../adapters/kiro/index.mjs';
 import { personalRoot, personalProblems } from '../personal/pack.mjs';
 import { policyReport } from '../policy/org.mjs';
@@ -148,7 +148,7 @@ export async function kiroFindings({ home, packs, adapters }) {
 }
 
 export async function runChecks(options) {
-  return withPacksHome(resolve(options.home), () => runChecksIn(options));
+  return withPacksHome(resolve(options.home), () => withPackReads(() => runChecksIn(options)));
 }
 
 async function runChecksIn({ home, packs, adapters, root }) {

@@ -246,7 +246,7 @@ test('hub: the brains list carries each brain\'s backup state; brain-sync previe
   const done = await post('brain-sync', { id: 'own', op: 'push', reason: 'Start the brain' });
   assert.equal(done.status, 200);
   assert.equal(git(remote, 'log', '-1', '--format=%s', 'main'), 'Start the brain');
-  assert.match(resultToast('brain-sync', done.json.data).title, /own saved to origin\/main/);
+  assert.match(resultToast('brain-sync', done.json.data).title, /Main vault saved to origin\/main/);
 
   const fetched = await post('brain-sync', { id: 'own', op: 'fetch' });
   assert.equal(fetched.status, 200);

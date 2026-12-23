@@ -212,7 +212,8 @@ and links, and waits for a second click (`--yes` in a terminal). Look at them on
 Cairn never deletes work on a copy without asking: removing a copy, or deleting the history of its session, stops
 and asks again while changes were not brought back. Files git ignores that were made on the copy (notes, build
 output, a `.env`) count too: bringing back leaves them on the copy, so copy what you need yourself before you
-confirm.
+confirm. So does a git project of its own inside the copy (cloned or created there, or a submodule with files in
+it): git keeps only its commit id, not its files.
 
 ## From a terminal
 
