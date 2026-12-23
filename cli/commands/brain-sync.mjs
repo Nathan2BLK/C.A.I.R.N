@@ -2,13 +2,14 @@
 //   cairn brain sync [--brain <id>|--all] [--json]          state only, no network
 //   cairn brain sync --push [-m <message>] [--keep-private-local] [--yes]
 //                                                           preview, then commit and push with --yes
-//   cairn brain sync --pull | --fetch                        fast-forward from the remote | refresh only
+//   cairn brain sync --pull | --fetch                        bring the remote's commits | refresh only
+// When both sides have new commits, a pull and a push merge them note by note (core/brain/merge-brain.mjs).
 // Without --yes a push only prints what it would send; the checks (secrets, key files, privacy-red
 // notes that would leave in clear for anyone to read) run in both cases and a finding refuses it.
 // --keep-private-local pushes the rest and keeps privacy-red notes on this computer (never committed).
 import { findVault } from '../../core/brain/config.mjs';
 import { knownBrains, OWN_BRAIN } from '../../core/brain/route.mjs';
-import { applyPull, applyPush, brainGitState, fetchBrain, pullPlan, pushPlan, syncSummary } from '../../core/brain/sync.mjs';
+import { applyPull, applyPush, brainGitState, describeMerge, fetchBrain, pullPlan, pushPlan, syncSummary } from '../../core/brain/sync.mjs';
 
 const WORD = {
   clean: 'saved', changes: 'changes not saved', ahead: 'commits not pushed', behind: 'remote is ahead', diverged: 'diverged',
@@ -99,7 +100,7 @@ function syncCommand(options) {
     const plan = pullPlan(brain);
     if (plan.blocked) throw new Error(`Refused: ${plan.blocked}.`);
     const result = applyPull(brain);
-    return parsed.json ? out(result) : out([`${brain.id}: ${result.pulled ? `${result.pulled} commit(s) pulled` : 'already up to date'}.`]);
+    return parsed.json ? out(result) : out([`${brain.id}: ${result.pulled ? `${result.pulled} commit(s) pulled` : 'already up to date'}.`, ...describeMerge(result.merge)]);
   }
   const plan = pushPlan(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal });
   if (!parsed.yes || plan.blocked) {
@@ -115,5 +116,5 @@ function syncCommand(options) {
     return plan.blocked ? 2 : 0;
   }
   const result = applyPush(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal });
-  return parsed.json ? out(result) : out([`${brain.id}: ${result.commits} commit(s) pushed to ${result.target}.${result.keptLocal?.length ? ` ${result.keptLocal.length} private note(s) kept on this computer.` : ''}`]);
+  return parsed.json ? out(result) : out([`${brain.id}: ${result.commits} commit(s) pushed to ${result.target}.${result.keptLocal?.length ? ` ${result.keptLocal.length} private note(s) kept on this computer.` : ''}`, ...describeMerge(result.merge)]);
 }
