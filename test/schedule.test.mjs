@@ -168,6 +168,40 @@ test('schedule run: a web page opens only when the task allows the web', async (
   assert.equal((await runAiTask(aiTask(box, { text: 'permission please', web: true }), { manager: box.manager })).refused, 1);
 });
 
+test('schedule run: an edit is accepted by itself only when the call was an edit from the start', async (t) => {
+  const box = sandbox(t);
+  repository(box.project);
+  const edit = { kind: 'edit', locations: [{ path: join(box.project, 'a.txt') }] };
+  const calls = [{ announce: edit, ...edit }, { announce: { kind: 'execute', rawInput: { command: 'npm test' } }, ...edit }, { announce: { kind: 'other' }, ...edit }];
+  const out = await runAiTask(aiTask(box, { tool: 'kiro', maxBudgetUsd: null, level: 'edits', folder: box.project, text: `calls: ${JSON.stringify(calls)}` }), { manager: box.manager });
+  assert.equal(out.summary, 'yes no no');
+});
+
+test('schedule run: with the web allowed, only what is a page from start to end is opened', async (t) => {
+  const box = sandbox(t);
+  const url = 'https://example.org/';
+  const page = { kind: 'fetch', rawInput: { url } };
+  const run = async (calls, web = true) => (await runAiTask(aiTask(box, { tool: 'kiro', maxBudgetUsd: null, text: `calls: ${JSON.stringify(calls)}`, web }), { manager: box.manager }));
+  const good = [page, { announce: page, ...page }, { announce: page, kind: 'fetch' }, { kind: 'fetch', rawInput: { query: 'cairn stones' } }];
+  assert.equal((await run(good)).summary, 'yes yes yes yes');
+  assert.equal((await run(good, false)).summary, 'no no no no');
+  const bad = [
+    { kind: 'execute', rawInput: { command: 'npm test' } },
+    { announce: { kind: 'execute', rawInput: { command: 'npm test' } }, ...page },
+    { announce: { kind: 'execute' }, ...page },
+    { announce: { kind: 'other', rawInput: { url } }, ...page },
+    { announce: { kind: 'fetch', rawInput: { command: 'npm test' } }, ...page },
+    { announce: { rawInput: 'npm test' }, ...page },
+    { kind: 'fetch', rawInput: { url, method: 'POST' } },
+    { kind: 'fetch', rawInput: { url, body: 'x' } },
+    { kind: 'fetch', rawInput: { url: 'file:///etc/hosts' } },
+    { kind: 'fetch' },
+  ];
+  const out = await run(bad);
+  assert.equal(out.summary, bad.map(() => 'no').join(' '));
+  assert.equal(out.refused, bad.length);
+});
+
 test('schedule run: an ACP tool gets the same refusals', async (t) => {
   const box = sandbox(t);
   const result = await runAiTask(aiTask(box, { tool: 'copilot', text: 'permission please' }), { manager: box.manager });

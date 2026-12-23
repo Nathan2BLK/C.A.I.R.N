@@ -224,7 +224,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
           const options = [{ id: 'allow', label: 'Allow', kind: 'allow_once' }];
           if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length) options.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
           options.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
-          emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind,
+          emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind, pagesOnly: ['WebFetch', 'WebSearch'].includes(request.tool_name),
             title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null,
             command: described.command ?? null, agentNote: described.agentNote ?? null, options });
         } else {
