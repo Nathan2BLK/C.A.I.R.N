@@ -586,7 +586,7 @@ Old links (`#/brain?q=…`, `?note=…`) still open the notes of the brain shown
 
 ### `cairn brain sync`: save a brain to its remote
 
-A brain kept in a git repository is backed up only once it is pushed. The **Backup** tab of each brain's page (Brain screen, then the brain's tile) shows its backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits; **Check the remote** only fetches. The same in a terminal:
+A brain kept in a git repository is backed up only once it is pushed. The **Backup** tab of each brain's page (Brain screen, then the brain's tile) shows its backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits (when both sides have new ones, Cairn merges them note by note, see below); **Check the remote** only fetches. The same in a terminal:
 
 **No repository yet?** Step 4 of the guided setup sets one up. When the GitHub CLI (`gh`) is installed and signed in (`gh auth login`), **Make it for me…** previews, then makes a private, empty repository in your own account and ties the brain to it; Cairn never sees your token. Without `gh`, the step opens GitHub's new-repository page with the name and *Private* filled in. You still send the first backup yourself. See [A first brain, and its backup](/docs/use/tools/hub/#a-first-brain-and-its-backup).
 
@@ -598,6 +598,15 @@ cairn brain sync --brain life --pull
 ```
 
 Before anything is committed, every file the push would send is checked, and the push is refused (exit 2) when one looks like a secret (the line is named, never repeated) or is a key or `.env` file. Commits not pushed yet are checked too, and a first push checks every tracked file.
+
+**Two people, one brain.** When the remote has commits you do not have, a push or a pull brings both sides together note by note; there is nothing to merge in a terminal. Changes in different notes, or in different places of one note, are simply both there. `log.md` and the journal of the day keep every line of both. In the front matter, the strictest `privacy` and `classification` win, `updated` takes the latest date, lists such as `tags` are put together, and a retired note stays retired. JSON settings of the brain are merged key by key.
+
+- **The same passage changed on both sides**: the version shared first stays in place, and the other is kept word for word in a `## Conflict` section at the end of the note, with who wrote it. Keep the right text, delete the section, push. `cairn brain doctor` lists the notes that still have one (and notes with git markers or copies left by OneDrive, Dropbox or Syncthing).
+- **Two different new notes with the same name**, or a file that cannot be merged (a picture): both are kept, yours as `Name (You).md`.
+- **Deleted on one side, edited on the other**: the edited note stays.
+- **When Cairn cannot decide** (a file on one side has the name of a folder on the other, two brains with no common history), nothing is written and the message says why.
+
+Your brain folder changes only at the very end, in one step that git refuses if a file was edited meanwhile, and nothing is ever force-pushed. The version before a merge stays in the brain's history; the result of the command gives its commit. Merged notes pass the same checks as any other before they leave.
 
 **Private (privacy-red) notes** follow the brain's **Private notes on push** rule (Settings tab, `--private-notes` on `brain brains add`, `privateNotes` in `_brain/card.json` for the main vault):
 

@@ -6,11 +6,15 @@
 // a secret in a changed file or in a commit not pushed yet, a key or .env file, a privacy-red note
 // from a brain that is not encrypted, or when the brain is not one the person may push (a read-only
 // clone Cairn made, a foreign brain). Nothing is committed before every check passes.
+//
+// Someone else pushed meanwhile: a pull, or a push, brings both versions together note by note
+// (merge-brain.mjs) instead of stopping. A foreign brain or a read-only one is never merged.
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PRIVATE_NOTE_RULES } from './cards.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { isRed } from './labels.mjs';
+import { mergeBrain } from './merge-brain.mjs';
 import { emptyGitConfig, git as safeGit, gitAsync } from '../security/git.mjs';
 import { scanText } from '../security/scan.mjs';
 
@@ -502,6 +506,47 @@ export function keepOutOfGit(path, files, { git = runGit } = {}) {
   return file;
 }
 
+const commits = (count) => (count === 1 ? '1 commit' : `${count} commits`);
+// How often a push is tried again when someone else pushed in between.
+const PUSH_TRIES = 4;
+const REJECTED = /non-fast-forward|fetch first|\[rejected\]|cannot lock ref|failed to update ref|failed to push some refs/i;
+
+// What merging brought, for the caller to say (null when nothing was merged). `before` is the commit the brain
+// was at, still in its history.
+function addMerge(total, merge) {
+  const next = total ?? { before: merge.before, files: 0, merged: [], conflicts: [], clashes: [], copies: [], kept: [] };
+  next.files += merge.files;
+  for (const key of ['merged', 'conflicts', 'clashes', 'copies', 'kept']) next[key] = [...next[key], ...merge[key]];
+  return next;
+}
+
+/** What a merge did, one plain sentence each: what needs a person first. */
+export function describeMerge(merge) {
+  if (!merge) return [];
+  const some = (list) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? `, and ${list.length - 5} more` : ''}`;
+  return [
+    ...(merge.conflicts.length ? [`To settle: the same passage was changed on both sides in ${some(merge.conflicts.map((item) => item.path))}. Both versions are in the note, under "## Conflict".`] : []),
+    ...merge.copies.map((item) => `Two different versions of ${item.path}: the shared one keeps the name, this computer's is ${item.copy}.`),
+    ...merge.clashes.map((item) => `${item.path}: ${some(item.keys)} was set to two values; the shared one is kept.`),
+    ...(merge.kept.length ? [`Deleted on one side and edited on the other, so kept: ${some(merge.kept)}.`] : []),
+    ...(merge.merged.length ? [`Merged: ${some(merge.merged)}.`] : []),
+    `The version before is still in the history (${String(merge.before).slice(0, 12)}).`,
+  ];
+}
+
+/** Fetch, then bring the upstream in: fast-forward, or a note by note merge. { behind, merge } */
+function bringUpstream(brain, run, git) {
+  run(brain.path, ['fetch', '--quiet', '--no-recurse-submodules'], { timeout: 300_000 });
+  const [behind, ahead] = run(brain.path, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD']).split(/\s+/).map(Number);
+  if (!behind) return { behind, merge: null };
+  if (!ahead) {
+    run(brain.path, ['merge', '--ff-only', '--quiet', '@{upstream}']);
+    return { behind, merge: null };
+  }
+  if (brain.format === 'foreign') throw new Error(`diverged: ${ahead} local and ${behind} remote commits in a brain Cairn does not write to; merge them in a terminal`);
+  return { behind, merge: mergeBrain(brain.path, '@{upstream}', { git }) };
+}
+
 function message(raw, brain) {
   const text = typeof raw === 'string' ? raw.replace(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_MESSAGE) : '';
   return text || `Save ${brain.own ? 'the main vault' : `the ${brain.id} brain`} from Cairn (${new Date().toISOString().slice(0, 10)})`;
@@ -529,11 +574,10 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
   if (!state.hasRemote) return block('this brain has no remote yet: add one (git remote add origin <url>) to back it up');
   if (state.detached) return block('the brain is not on a branch (detached HEAD)');
   if (state.conflicts) return block('the brain has unresolved merge conflicts');
-  if (state.behind) return block(`the remote has ${state.behind === 1 ? '1 commit' : `${state.behind} commits`} this brain does not have: pull first`);
   const allFiles = (state.changeCount > MAX_LISTED
     ? parseStatus(optional(() => git(brain.path, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])) ?? '')
     : state.changes);
-  if (!allFiles.length && !state.ahead && state.upstream) return block('nothing to push: the remote already has everything');
+  if (!allFiles.length && !state.ahead && state.upstream) return block(state.behind ? `nothing to push; the remote has ${commits(state.behind)} this brain does not have: pull` : 'nothing to push: the remote already has everything');
   // The registry line wins over the brain's own card (the main vault has only its card).
   const askedRule = brain.privateNotes ?? brain.card?.privateNotes;
   const rule = keepPrivateLocal ? 'local' : PRIVATE_NOTES.includes(askedRule) ? askedRule : 'auto';
@@ -633,6 +677,7 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
   if (sentRed > 0 && remote && ['private', 'local'].includes(remote.visibility) && red.some((f) => !encryptedOnRemote(f))) {
     plan.notes.push(`${sentRed === 1 ? '1 private note goes' : `${sentRed} private notes go`} to ${remote.visibility === 'local' ? 'a folder remote' : 'a private repository'} (checked just now: a stranger cannot read it). Whoever you share the repository with can.`);
   }
+  if (state.behind) plan.notes.push(`The remote has ${commits(state.behind)} this brain does not have: Cairn brings them in first and merges note by note. A passage changed on both sides is kept twice, in a Conflict section of the note.`);
   if (!label && !detected) plan.notes.push('This brain is not encrypted: the remote stores these notes as they are. Keep it private.');
   return plan;
 }
@@ -644,6 +689,7 @@ export function applyPush(brain, { message: asked, git = runGit, keepPrivateLoca
   const run = trimmed(git);
   const kept = plan.privateNotes?.keptLocal ?? [];
   let committed = null;
+  let merge = null;
   try {
     if (plan.files.length) {
       run(brain.path, ['add', '-A', '--', '.', ...kept.map((file) => `:(exclude,literal)${file}`)]);
@@ -653,7 +699,23 @@ export function applyPush(brain, { message: asked, git = runGit, keepPrivateLoca
       committed = run(brain.path, ['rev-parse', 'HEAD']);
     }
     if (plan.setUpstream) run(brain.path, ['push', '--quiet', '-u', plan.state.remoteName, 'HEAD'], { timeout: 300_000 });
-    else run(brain.path, ['push', '--quiet'], { timeout: 300_000 });
+    else {
+      for (let tries = 1; ; tries += 1) {
+        const brought = bringUpstream(brain, run, git);
+        if (brought.merge) {
+          merge = addMerge(merge, brought.merge);
+          // The merged notes are checked like any other before they leave.
+          const again = pushPlan(brain, { message: asked, git, keepPrivateLocal, visibility });
+          if (again.problems.length) throw Object.assign(new Error(`Refused: ${again.blocked}`), { code: 'refused' });
+        }
+        try {
+          run(brain.path, ['push', '--quiet'], { timeout: 300_000 });
+          break;
+        } catch (error) {
+          if (tries >= PUSH_TRIES || !REJECTED.test(String(error.stderr ?? error.message))) throw error;
+        }
+      }
+    }
   } catch (error) {
     const reason = gitError(error);
     const hint = /user\.(name|email)|tell me who you are|auto-detect email|empty ident/i.test(reason) ? ' Set your name once: git config --global user.name "Your Name" and git config --global user.email you@example.com.'
@@ -663,14 +725,14 @@ export function applyPush(brain, { message: asked, git = runGit, keepPrivateLoca
   // New private notes kept on this computer stop showing as changes.
   const untrackedKept = kept.filter((file) => !isTracked(brain.path, file, git));
   if (untrackedKept.length) optional(() => keepOutOfGit(brain.path, untrackedKept, { git }));
-  return { id: plan.id, committed, files: plan.files.length, commits: plan.commits.length + (committed ? 1 : 0), target: plan.target, keptLocal: kept, state: brainGitState(brain.path, { git }) };
+  return { id: plan.id, committed, files: plan.files.length, commits: plan.commits.length + (committed ? 1 : 0), target: plan.target, keptLocal: kept, merge, state: brainGitState(brain.path, { git }) };
 }
 
 function isTracked(path, file, git) {
   return optional(() => { git(path, ['ls-files', '--error-unmatch', '--', file]); return true; }) ?? false;
 }
 
-/** Bring the remote's commits (fast-forward only; local changes are never touched). */
+/** Bring the remote's commits: a fast-forward, or a note by note merge when both sides have new ones. */
 export function pullPlan(brain, { git = runGit } = {}) {
   const state = brainGitState(brain.path, { git });
   const base = { op: 'pull', id: brain.id, path: brain.path, state, blocked: null, notes: [] };
@@ -679,7 +741,7 @@ export function pullPlan(brain, { git = runGit } = {}) {
   if (!state.isRepo) return { ...base, blocked: notRepoReason(state) };
   if (!state.upstream) return { ...base, blocked: state.hasRemote ? 'this branch has no upstream yet: push it once first' : 'this brain has no remote' };
   if (state.changeCount) return { ...base, blocked: 'the brain has changes not saved yet: push them first (Cairn never overwrites them)' };
-  return { ...base, command: `git -C "${brain.path}" pull --ff-only`, notes: ['Fetches the remote, then moves this brain forward only if it has not diverged.'] };
+  return { ...base, command: `git -C "${brain.path}" pull`, notes: ['Fetches the remote and brings its notes in. When both sides changed, Cairn merges note by note: nothing is lost, and a passage changed on both sides is kept twice, in a Conflict section of the note.'] };
 }
 
 export function applyPull(brain, { git = runGit } = {}) {
@@ -687,11 +749,8 @@ export function applyPull(brain, { git = runGit } = {}) {
   if (plan.blocked) throw Object.assign(new Error(`Refused: ${plan.blocked}.`), { code: 'refused' });
   const run = trimmed(git);
   try {
-    run(brain.path, ['fetch', '--quiet', '--no-recurse-submodules'], { timeout: 300_000 });
-    const [behind, ahead] = run(brain.path, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD']).split(/\s+/).map(Number);
-    if (behind && ahead) throw new Error(`diverged: ${ahead} local and ${behind} remote commits; merge them in a terminal`);
-    if (behind) run(brain.path, ['merge', '--ff-only', '--quiet', '@{upstream}']);
-    return { id: brain.id, pulled: behind, state: brainGitState(brain.path, { git }) };
+    const { behind, merge } = bringUpstream(brain, run, git);
+    return { id: brain.id, pulled: behind, merge, state: brainGitState(brain.path, { git }) };
   } catch (error) {
     throw Object.assign(new Error(`Not pulled: ${gitError(error)}.`), { code: 'pull_failed' });
   }
