@@ -1,7 +1,7 @@
 // The Assisted and Full trust levels. First the commands (core/security/command-scope.mjs): what runs without asking is a short allow list, inside the
 // session folder. Each refused line below is a way out that must stay closed.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -198,23 +198,25 @@ test('assisted commands: a search or a wildcard that would read a password file 
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cairn-sweep-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const folder of ['src/deep', 'clean/sub', 'node_modules/x']) mkdirSync(join(root, folder), { recursive: true });
-  for (const file of ['.env', 'secrets.json', 'src/a.txt', 'src/deep/id_rsa', 'clean/b.txt', 'clean/sub/c.txt', 'node_modules/x/key.pem']) writeFileSync(join(root, file), 'x');
+  for (const file of ['.env', 'secrets.json', 'src/a.txt', 'src/deep/id_rsa', 'clean/b.txt', 'clean/sub/c.txt', 'clean/secrets.mjs', 'node_modules/x/key.pem']) writeFileSync(join(root, file), 'x');
   const linux = { platform: 'linux' };
-  for (const command of ['grep -r KEY .', 'grep -rn KEY', 'grep -re KEY', 'grep -r KEY src', 'rg KEY', 'rg -e KEY src', 'rg --hidden KEY', 'cat *', 'head -n 3 *.json', 'cat s*/deep/*', 'grep KEY *', 'diff -r clean src']) {
-    assert.match(commandRefusal(root, command, linux) ?? '', /may hold a password or a key/, command);
-  }
-  // What stays ordinary work: a folder without such a file, a named file, a listing, and the search word itself.
-  for (const command of ['grep -r KEY clean', 'grep -r "a.*b" clean', 'rg "*" clean', 'rg KEY clean', 'cat clean/*', 'cat src/*', 'grep KEY src/a.txt', 'diff clean/b.txt src/a.txt', 'find . -name a.txt', 'ls -la', 'wc -l *']) {
-    assert.equal(commandRefusal(root, command, linux), null, command);
-  }
-  // ripgrep leaves hidden files alone unless told to read them.
+  const asked = (command, seams = linux) => assert.match(commandRefusal(root, command, seams) ?? '', /may hold a password or a key/, command);
+  const alone = (command, seams = linux) => assert.equal(commandRefusal(root, command, seams), null, command);
+  for (const command of ['grep -r KEY .', 'grep -rn KEY', 'grep -re KEY', 'grep -r KEY src', 'grep KEY -r', 'rg KEY', 'rg -e KEY src', 'rg --hidden KEY', 'cat *', 'head -n 3 *.json', 'cat s*/deep/*', 'grep KEY *', 'diff -r clean src']) asked(command);
+  // An option with a value does not hide where the search goes, nor another way to say "every folder below".
+  for (const command of ['grep -r -A 3 KEY', 'grep -rn -C 2 KEY', 'grep --recurs KEY .', 'grep -d recurse KEY .', 'grep --directories=recurse KEY .', 'grep -drecurse KEY', 'diff clean src', 'diff --recurs clean src', 'git diff --no-index clean src']) asked(command);
+  // What stays ordinary work: a folder without such a file, a named file, a listing, the search word itself, code named after secrets.
+  for (const command of ['grep -r KEY clean', 'grep -A 3 -r KEY clean', 'grep -r "a.*b" clean', 'rg "*" clean', 'rg KEY clean', 'rg -t js KEY clean', 'cat clean/*', 'cat src/*', 'grep KEY src/a.txt', 'diff clean/b.txt src/a.txt', 'diff -r clean clean', 'find . -name a.txt', 'ls -la', 'wc -l *']) alone(command);
+  // ripgrep leaves hidden files alone unless told to read them, or handed a pattern of names.
   rmSync(join(root, 'secrets.json'));
   rmSync(join(root, 'src', 'deep', 'id_rsa'));
-  assert.equal(commandRefusal(root, 'rg KEY', linux), null);
-  assert.match(commandRefusal(root, 'rg -uu KEY', linux), /`\.env`/);
+  alone('rg KEY');
+  for (const command of ['rg -uu KEY', 'rg --hidden -t js KEY', 'rg -g "*env" KEY .', 'rg --iglob "*ENV" KEY']) assert.match(commandRefusal(root, command, linux), /`\.env`/, command);
   // PowerShell: a listing piped into a reader reads what was listed.
-  assert.match(commandRefusal(root, 'gci -r | select-string KEY', { platform: 'win32' }), /`\.env`/);
-  assert.equal(commandRefusal(root, 'gci clean -Recurse | select-string KEY', { platform: 'win32' }), null);
+  const windows = { platform: 'win32' };
+  for (const command of ['gci -r | select-string KEY', 'gci -Depth 5 | gc', 'gci -Filter *.txt -Recurse | gc']) assert.match(commandRefusal(root, command, windows) ?? '', /`\.env`/, command);
+  assert.equal(readdirSync(join(root, 'clean')).length, 3);
+  alone('gci clean -Recurse | select-string KEY', windows);
 });
 
 test('autonomy: in a tool that does not name its agents, a strict rule for one agent holds for all', () => {
