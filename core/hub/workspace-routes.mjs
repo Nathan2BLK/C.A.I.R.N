@@ -25,6 +25,7 @@
 //                                                        | { action: "remove", discard }: refused (409 copy_has_work) while work was
 //                                                          not brought back, unless discard is true
 //                                                        forget { discard } follows the same rule for the session's copy
+//   POST /api/workspace/landings/<id>/<undo|redo>        take what was brought from a copy out of the folder again, or put it back (all or nothing)
 //   POST /api/workspace/sessions/<id>/<verb>             prompt { text } | answer { request, option } | interrupt | stop | continue { text } | forget
 //                                                        | settings { level, option: { id, value } }: change approvals or one of the
 //                                                          tool's own options (model, effort, speed, mode) mid-session
@@ -36,6 +37,7 @@ import { writeSettings } from './settings.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { workPlaces } from '../workspace/copies.mjs';
 import { openPath, OPEN_WAYS } from '../support/open.mjs';
+import { LANDING_ID } from '../workspace/landings.mjs';
 import { CREATION_ID, CREATION_KINDS } from '../workspace/creations.mjs';
 import { PROJECT_ID } from '../workspace/projects.mjs';
 import { SignInError, SignInService } from '../workspace/signin.mjs';
@@ -150,6 +152,14 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         const body = await readBody(req);
         if (body.tidy !== true) throw new HubError(400, 'invalid_body', 'Send { "tidy": true }.');
         envelope(res, 'workspace/copies', { data: ensure().tidyCopies() });
+        return true;
+      }
+      const landing = /^\/api\/workspace\/landings\/([^/]+)\/(undo|redo)$/.exec(path);
+      if (landing) {
+        if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        if (!LANDING_ID.test(landing[1])) throw new HubError(404, 'unknown_landing', 'No such change.');
+        await readBody(req);
+        envelope(res, `workspace/landing-${landing[2]}`, { data: { landing: landing[2] === 'undo' ? ensure().undoLanding(landing[1]) : ensure().putBackLanding(landing[1]) } });
         return true;
       }
       if (path === '/api/workspace/sessions') {

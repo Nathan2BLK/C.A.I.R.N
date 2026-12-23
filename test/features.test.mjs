@@ -52,7 +52,7 @@ test('features: off by default, on early from the config, and CAIRN_FEATURES win
   const home = tempHome(t);
   const off = [...FEATURE_NAMES];
   for (const name of off) assert.equal(featureOn(name, { home, env: {} }), false, name);
-  assert.deepEqual(parseFeatureList('forecast-calendar, nope ,brain-map'), ['brain-map', 'forecast-calendar']);
+  assert.deepEqual(parseFeatureList(`nope, ${[...off].reverse().join(' ,')}`), off, 'known names only, in the order of the list');
   assert.deepEqual(parseFeatureList(['all']), FEATURE_NAMES);
   assert.deepEqual(parseFeatureList(7), []);
   assert.throws(() => featureOn('nope', { home, env: {} }), /Unknown feature switch/);
@@ -77,13 +77,13 @@ test('features: a config that cannot be read turns nothing on', (t) => {
 });
 
 test('features: a feature that has shipped has no switch left', () => {
-  // Create and the controlled experiments arrived in 1.1.0: part of Cairn, nothing to turn on.
-  assert.deepEqual(FEATURE_NAMES.filter((name) => ['create', 'experiments'].includes(name)), []);
+  // Create and the controlled experiments arrived in 1.1.0, the others in 1.2.0: part of Cairn, nothing to turn on.
+  const shipped = ['create', 'experiments', 'brain-map', 'brain-adaptation', 'pack-recipes', 'forecast-calendar'];
+  assert.deepEqual(FEATURE_NAMES.filter((name) => shipped.includes(name)), []);
 });
 
-test('features: the hub lists the switches, refuses a switched-off feature and turns one on with the token', async (t) => {
+test('features: the hub lists the switches and turns one on with the token', async (t) => {
   const off = [...FEATURE_NAMES];
-  if (!off.includes('brain-map')) return t.skip('The Map is on: nothing to refuse');
   const saved = process.env.CAIRN_FEATURES;
   delete process.env.CAIRN_FEATURES;
   const home = tempHome(t);
@@ -106,24 +106,19 @@ test('features: the hub lists the switches, refuses a switched-off feature and t
   const list = await call('GET', '/api/features');
   assert.equal(list.status, 200);
   assert.deepEqual(list.json.data.features.map((f) => f.name), FEATURE_NAMES);
-  assert.equal(list.json.data.features.find((f) => f.name === 'brain-map').on, false);
-
-  const graph = await call('GET', '/api/brain/graph');
-  assert.equal(graph.status, 404);
-  assert.equal(graph.json.error.code, 'feature_off');
-  assert.match(graph.json.error.message, /arrives in Cairn/);
-
-  assert.equal((await call('POST', '/api/actions/feature-set', { feature: 'brain-map', on: true })).status, 403, 'no token, no change');
+  assert.equal(list.json.data.features.some((f) => f.on), false);
+  assert.equal((await call('POST', '/api/actions/feature-set', { feature: 'nope', on: true })).status, 403, 'no token, no change');
   assert.equal((await call('POST', '/api/actions/feature-set', { feature: 'nope', on: true }, auth)).status, 400);
-  assert.equal((await call('POST', '/api/actions/feature-set', { feature: 'brain-map', on: 'yes' }, auth)).status, 400);
-  const preview = await call('POST', '/api/actions/feature-set', { feature: 'brain-map', on: true, preview: true }, auth);
-  assert.equal(preview.json.data.command, 'cairn config set preferences.earlyFeatures brain-map');
-  assert.equal((await call('GET', '/api/brain/graph')).json.error?.code, 'feature_off', 'a preview changes nothing');
-  const set = await call('POST', '/api/actions/feature-set', { feature: 'brain-map', on: true }, auth);
+  if (!off.length) return;
+  const [first] = off;
+  assert.equal((await call('POST', '/api/actions/feature-set', { feature: first, on: 'yes' }, auth)).status, 400);
+  const preview = await call('POST', '/api/actions/feature-set', { feature: first, on: true, preview: true }, auth);
+  assert.equal(preview.json.data.command, `cairn config set preferences.earlyFeatures ${first}`);
+  assert.equal((await call('GET', '/api/features')).json.data.features.find((f) => f.name === first).on, false, 'a preview changes nothing');
+  const set = await call('POST', '/api/actions/feature-set', { feature: first, on: true }, auth);
   assert.equal(set.status, 200, JSON.stringify(set.json));
-  assert.equal(set.json.data.result.features.find((f) => f.name === 'brain-map').early, true);
-  assert.notEqual((await call('GET', '/api/brain/graph')).json.error?.code, 'feature_off');
-  const back = await call('POST', '/api/actions/feature-set', { feature: 'brain-map', on: false }, auth);
+  assert.equal(set.json.data.result.features.find((f) => f.name === first).early, true);
+  const back = await call('POST', '/api/actions/feature-set', { feature: first, on: false }, auth);
   assert.equal(back.json.data.command, 'cairn config set preferences.earlyFeatures null');
-  assert.equal((await call('GET', '/api/brain/graph')).json.error?.code, 'feature_off');
+  assert.equal(back.json.data.result.features.find((f) => f.name === first).on, false);
 });

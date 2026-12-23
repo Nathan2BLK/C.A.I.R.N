@@ -6,7 +6,8 @@
 //
 // This is a limit on what is approved, not a sandbox: a project's tests and builds run the project's own code,
 // with the person's rights on the computer. The screen and the documentation say so.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { editRefusal } from './edit-scope.mjs';
 import { isInside, pathApi, realPathOf } from './real-path.mjs';
 
@@ -129,6 +130,124 @@ for (const name of ['python', 'python3', 'py']) PROGRAMS[name] = (a) => (a[0] ==
 const SECRET_FILE = /(?:^|[\\/:])(?:\.env(?!\.(?:example|sample|template|dist)$)[\w.-]*|\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.\w+)?|secrets?\.\w+|[\w.-]+\.(?:pem|key|pfx|p12|jks|keystore|kdbx))$/i;
 export const secretFile = (path) => SECRET_FILE.test(String(path ?? '')) || /(?:^|[\\/:])\.(?:[*?[]|e[*?[]|en[*?[])/i.test(String(path ?? ''));
 
+// Programs that print what files hold. Named files are judged by their name; these also read files nobody named:
+// a search through a folder, or a wildcard.
+const PRINTS = new Set(['cat', 'type', 'head', 'tail', 'grep', 'findstr', 'rg', 'cut', 'diff', 'nl', 'sort', 'uniq', 'get-content', 'gc', 'select-string', 'sls', 'git']);
+const LISTS = new Set(['get-childitem', 'gci', 'ls', 'dir', 'find']);
+const SEARCHES = new Set(['grep', 'rg', 'findstr', 'select-string', 'sls']);
+// Options of a search that take the next word as their value: that word is neither what is looked for nor a place.
+const TAKES_VALUE = {
+  grep: /^(?:-[A-Za-z]*[ABCmefdD]|--(?:after-context|before-context|context|max-count|regexp|file|directories|devices|include|exclude|exclude-dir|exclude-from|label|color|colour|binary-files))$/,
+  rg: /^(?:-[A-Za-z.]*[ABCmefgtTjMErd]|--(?:after-context|before-context|context|max-count|regexp|file|glob|iglob|type|type-not|type-add|threads|max-columns|encoding|replace|max-depth|maxdepth|max-filesize|sort|sortr|color|colors|engine|pre|pre-glob|ignore-file|path-separator|context-separator|field-match-separator|field-context-separator|dfa-size-limit|regex-size-limit))$/,
+};
+const SWEEP_LIMIT = 20_000;
+const SKIPPED = new Set(['.git', 'node_modules']);
+// A file of code named like a secret (`secrets.mjs`) is the program that handles them, not a place to keep one.
+const CODE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|cs|php|swift|c|h|cpp|hpp|md|mdx|html|css)$/i;
+const holdsSecret = (path) => secretFile(path) && !CODE.test(path);
+/** `--recurs` for `--recursive`: an option cut short, as the programs accept it. */
+const cut = (flag, full) => { const name = flag.split('=')[0]; return name.length >= 4 && full.startsWith(name); };
+const isFolder = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+
+/** The first file with a secret's name under `roots` (links are not followed), `true` when there is too much to look at, or null. */
+function secretUnder(roots, { deep, hidden }) {
+  let looked = 0;
+  const queue = [...roots];
+  while (queue.length) {
+    const folder = queue.shift();
+    let entries = [];
+    try { entries = readdirSync(folder, { withFileTypes: true }); } catch { continue; }
+    looked += entries.length;
+    if (looked > SWEEP_LIMIT) return true;
+    for (const entry of entries) {
+      if (!hidden && entry.name.startsWith('.')) continue;
+      if (entry.isDirectory()) { if (deep && !SKIPPED.has(entry.name)) queue.push(join(folder, entry.name)); continue; }
+      if (holdsSecret(`/${entry.name}`)) return join(folder, entry.name);
+    }
+  }
+  return null;
+}
+
+/** What a wildcard names in `dir`, by full path (at most a few thousand are looked at; `null` when there are more). */
+function wildcardMatches(dir, part) {
+  let bases = [dir];
+  let looked = 0;
+  for (const piece of part.split(/[\\/]/).filter((p) => p && p !== '.')) {
+    if (!/[*?[]/.test(piece)) { bases = bases.map((base) => join(base, piece)); continue; }
+    let pattern;
+    try { pattern = new RegExp(`^${piece.replace(/\[[^\]]*\]|[*?[]|[.+^$(){}|\\\]]/g, (at) => (at === '*' ? '.*' : at === '?' || at.length > 1 ? '.' : `\\${at}`))}$`, 'i'); } catch { return null; }
+    const found = [];
+    for (const base of bases) {
+      let names = [];
+      try { names = readdirSync(base); } catch { /* not a folder */ }
+      looked += names.length;
+      if (looked > 5000) return null;
+      for (const name of names) if (pattern.test(name)) found.push(join(base, name));
+    }
+    bases = found;
+  }
+  return bases;
+}
+
+/**
+ * Why a command that prints file contents is asked although no word of it names a secret: it goes through a
+ * folder (`grep -r`, `rg`, `findstr /s`, `diff` of folders, a listing piped into a reader) or takes a wildcard,
+ * and a file with a secret's name is in its way. By name only, like `secretFile`. Where the command can be read
+ * two ways, the wider one counts: the folder it runs in is looked at too.
+ */
+function sweepRefusal(name, args, dirs, { platform, piped }) {
+  if (!PRINTS.has(name)) return null;
+  const flags = flagsOf(args);
+  if (name === 'git') {
+    // The two uses of git that read files as they are on the disk, tracked or not.
+    const use = args.find((word) => !word.startsWith('-'));
+    if (!(use === 'grep' || (use === 'diff' && flags.some((flag) => cut(flag, '--no-index'))))) return null;
+  }
+  const switches = platform === 'win32' ? args.filter((word) => /^\/[a-z]{1,2}$/i.test(word)).map((word) => word.toLowerCase()) : [];
+  const through = (word) => flags.some((flag) => cut(flag, `--${word}`));
+  let deep = name === 'rg' || name === 'git'
+    || (name === 'grep' && (flags.some((flag) => /^-[A-Za-z0-9]*[rRd]/.test(flag)) || through('recursive') || through('dereference-recursive') || through('directories')))
+    || (name === 'findstr' && switches.includes('/s'))
+    || Boolean(piped?.deep);
+  // ripgrep leaves hidden files alone unless told otherwise, or handed a pattern of names; every other reader takes what it is given.
+  const hidden = name !== 'rg' || flags.some((flag) => /^(?:--hidden|--no-ignore|--glob|--iglob|-[A-Za-z]*[.ug])/.test(flag));
+  // The words that can be places: not the options, not the values of options, not what a search looks for.
+  const takes = TAKES_VALUE[name] ?? null;
+  const words = args.filter((word, at) => !word.startsWith('-') && !switches.includes(word.toLowerCase()) && !(takes && at > 0 && takes.test(args[at - 1])))
+    .filter((word, at) => !(name === 'git' && at === 0));
+  const given = flags.some((flag) => /^(?:-[A-Za-z]*[ef]|--regexp|--file|-pattern)/i.test(flag));
+  const named = SEARCHES.has(name) && !given ? words.slice(1) : words;
+  const roots = [];
+  const tell = (found) => (found === true ? 'a search through more files than Cairn can check for passwords and keys'
+    : `a search that would read \`${basename(found)}\`, which may hold a password or a key`);
+  for (const dir of dirs) {
+    let placed = false;
+    for (const word of named) {
+      if (/[*?[]/.test(word)) {
+        const matches = wildcardMatches(dir, word);
+        if (matches === null) return tell(true);
+        const secret = matches.find((match) => holdsSecret(match));
+        if (secret) return tell(secret);
+        if (matches.length) placed = true;
+        if (deep) roots.push(...matches);
+        continue;
+      }
+      const path = resolve(dir, word);
+      if (!existsSync(path)) continue;
+      placed = true;
+      // diff of two folders reads every file of both, with or without -r.
+      if (name === 'diff' && isFolder(path)) deep = true;
+      if (deep || name === 'diff') roots.push(path);
+    }
+    // A listing before the pipe: what it went through. Else, no place that exists was named: the folder the command runs in.
+    if (piped) roots.push(...(piped.roots.map((word) => resolve(dir, word)).filter(isFolder).length ? piped.roots.map((word) => resolve(dir, word)).filter(isFolder) : [dir]));
+    else if (deep && !placed) roots.push(dir);
+  }
+  if (!roots.length) return null;
+  const found = secretUnder([...new Set(roots)], { deep, hidden });
+  return found ? tell(found) : null;
+}
+
 const ENV_WORD = /^(?:CI=(?:1|true)|NODE_ENV=test|(?:FORCE_COLOR|NO_COLOR)=[01])$/;
 
 /**
@@ -214,6 +333,8 @@ export function commandRefusal(cwd, text, { platform = process.platform, realpat
     if (why) return why;
     dirs = [api.resolve(cwd, start)];
   }
+  // A listing earlier on the line (`gci -r | select-string x`, `find . | grep x`): what it went through may be read next.
+  let piped = null;
   for (const words of parsed.commands) {
     let rest = words;
     while (rest.length && ENV_WORD.test(rest[0])) rest = rest.slice(1);
@@ -246,6 +367,9 @@ export function commandRefusal(cwd, text, { platform = process.platform, realpat
     }
     if (!Object.hasOwn(PROGRAMS, name)) return `\`${name}\` is not one of the commands Cairn lets through`;
     if (!PROGRAMS[name](args)) return `this use of \`${name}\` is asked`;
+    const swept = sweepRefusal(name, args, dirs, { platform, piped: platform === 'win32' && PRINTS.has(name) ? piped : null });
+    if (swept) return swept;
+    if (LISTS.has(name)) piped = { deep: name === 'find' || flagsOf(args).some((flag) => /^-(?:r|rec\w*|s|depth)$/i.test(flag) || /^-[A-Za-z]*R/.test(flag)) || args.some((word) => /^\/s$/i.test(word)), roots: args.filter((word) => !word.startsWith('-') && !/^\/[a-z]{1,2}$/i.test(word) && !/[*?[]/.test(word)) };
   }
   return null;
 }
