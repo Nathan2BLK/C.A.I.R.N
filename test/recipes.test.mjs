@@ -23,8 +23,6 @@ import { packContentsView } from '../hub/ui/lib/model-setup.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = join(root, 'cli', 'bin', 'cairn.mjs');
-const ON = { ...process.env, CAIRN_FEATURES: 'pack-recipes' };
-const OFF = { ...process.env, CAIRN_FEATURES: 'none' };
 
 const temp = (t) => { const dir = mkdtempSync(join(tmpdir(), 'cairn-recipes-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 const put = (dir, files) => { for (const [name, text] of Object.entries(files)) { const file = join(dir, name); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, typeof text === 'string' ? text : JSON.stringify(text)); } return dir; };
@@ -251,11 +249,10 @@ test('one MCP tool, only when an enabled pack has a recipe; it runs nothing by i
   scaffoldPack({ id: 'demo-pack', dir: source, kinds: ['recipes'] });
   assert.equal(validatePack(source, { strict: true }).ok, true);
   addPack({ home, source });
-  const options = { home, env: ON };
+  const options = { home, env: process.env };
   assert.equal(recipeTool(options), null, 'added but not enabled');
   setPackEnabled({ home, name: 'demo-pack', enabled: true });
-  assert.equal(recipeTool({ home, env: OFF }), null, 'switched off');
-  assert.deepEqual(enabledRecipes({ home, env: OFF }), []);
+  assert.equal(enabledRecipes({ home }).length > 0, true);
   const tool = recipeTool(options);
   assert.equal(tool.annotations.readOnlyHint, true);
   // SEC-26: closed schemas, or typed maps with a bound.
@@ -285,7 +282,7 @@ test('cairn mcp serve offers recipe_run and redacts secrets in its answer', asyn
   setPackEnabled({ home, name: 'demo-pack', enabled: true });
   const secret = `ghp_${'a1B2'.repeat(9)}`;
   const work = put(join(base, 'work'), { 'export.csv': `group,date,amount\n${secret},2026-01-01,1\n` });
-  const child = spawn(process.execPath, [cli, 'mcp', 'serve', '--vault', vault], { cwd: work, env: { ...ON, CAIRN_HOME: home, CAIRN_BRAIN_FORCE_JSON: '1' } });
+  const child = spawn(process.execPath, [cli, 'mcp', 'serve', '--vault', vault], { cwd: work, env: { ...process.env, CAIRN_HOME: home, CAIRN_BRAIN_FORCE_JSON: '1' } });
   const ask = (messages) => new Promise((done) => { let out = ''; child.stdout.on('data', (chunk) => { out += chunk; }); child.on('close', () => done(out.trim().split('\n').map((line) => JSON.parse(line)))); child.stdin.end(`${messages.map((message) => JSON.stringify({ jsonrpc: '2.0', ...message })).join('\n')}\n`); });
   const call = (id, args) => ({ id, method: 'tools/call', params: { name: 'recipe_run', arguments: args } });
   const [listed, ran, refused] = await ask([{ id: 1, method: 'tools/list' }, call(2, { name: 'total-by-group', input: { file: 'export.csv' } }), call(3, { name: 'total-by-group', input: { file: '../src/recipes/examples/export.csv' } })]);
@@ -296,13 +293,10 @@ test('cairn mcp serve offers recipe_run and redacts secrets in its answer', asyn
   assert.match(refused.result.content[0].text, /not inside the work folder/);
 });
 
-test('cairn recipe: list, show, run and test, behind its switch', (t) => {
+test('cairn recipe: list, show, run and test', (t) => {
   const dir = temp(t);
   scaffoldPack({ id: 'demo-pack', dir: join(dir, 'p'), kinds: ['recipes'] });
-  const cairn = (args, env = ON) => spawnSync(process.execPath, [cli, 'recipe', ...args], { cwd: join(dir, 'p'), encoding: 'utf8', env: { ...env, CAIRN_HOME: join(dir, 'home') } });
-  const off = cairn(['list'], OFF);
-  assert.equal(off.status, 1);
-  assert.match(off.stderr, /arrives in Cairn 1\.2\.0/);
+  const cairn = (args) => spawnSync(process.execPath, [cli, 'recipe', ...args], { cwd: join(dir, 'p'), encoding: 'utf8', env: { ...process.env, CAIRN_HOME: join(dir, 'home') } });
   const from = ['--pack', '.'];
   assert.equal(JSON.parse(cairn(['show', 'total-by-group', ...from, '--json']).stdout).schema, 'cairn.recipe-show/1');
   assert.match(cairn(['show', 'total-by-group', ...from]).stdout, /1\. Read the "file" you give, as a CSV table/);

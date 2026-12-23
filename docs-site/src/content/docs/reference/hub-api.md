@@ -570,13 +570,9 @@ Which brains an agent would open for a question, with the same rules as MCP `bra
 
 ### `GET /api/brain/adaptation?brain=`
 
-Part of the `brain-adaptation` feature: while it is switched off, this answers 404 `feature_off`.
-
 How Cairn reads a registered brain that does not follow its format (`cairn.brain-adaptation/1`, `core/brain/adaptation.mjs`), measured in a worker from up to 2,000 of its pages; no model, nothing written. `data`: `brain`, `format`, `formatName`, `evidence`, `level` (`good`, `partial`, `poor`), `pages` (`total`, `measured`, `withFrontMatter`), `fields` (per role `title`, `summary`, `type`, `tags`, `updated`: `field`, `pages`, `by` = `measured` or `you`; a role read from its usual names is absent), `read` (pages where each role is found), `available` (up to 60 fields to choose from: `name`, `pages`; a field that may be a privacy label is left out), `links`, `folders`, `otherFiles`, `limits` (`id`, `text`: what is not read) and `inUse` (false when Cairn found fields the registry does not keep yet). A brain in Cairn's format is 409 `refused`, an unknown id 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. The *How it is read* tab of a brain's page reads it.
 
 ### `GET /api/brain/graph?brain=`
-
-Part of the `brain-map` feature: while it is switched off (see `GET /api/features`), this answers 404 `feature_off`.
 
 The brain explorer's map (`cairn.brain-graph/1`, built by `core/brain/graph.mjs` in a worker, kept 20 seconds per brain, dropped by any brain action). `brain` is a registered brain id or `own` (the main vault); without it, the active brain. Any readable brain answers without switching the active one; an unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. Visibility is that brain's own: privacy red behind `showRestricted` for a brain of your own, only `public` and `internal` for a shared brain, the declared floor for a foreign brain. `data`: `nodes` (`id` = path, `title`, `type`, `group` = zone or top folder, `updated`, `created`, `summary` cut at 280 characters, `topics`, `privacy`, `classification`), `links` (directed: `source`, `target`, `rels` = frontmatter property names or `mentions`, `weight`), `wanted` (links to a note nobody wrote: `id` `?<name>`, `title`, `refs`, `from`), `unlinked` (missing links: `source` names `target` in its text without a link between the two either way; `name`, `count`; at most 2,000, most named first, among the notes on the map only), `groups` (`name`, `zone`, `notes`), `total` (`notes`, `links`, `unlinked`), `cut` (`notes` over `max`, 4,000), `hidden` (`notes`, and `links` to them: dropped, never shown as wanted), `skipped` (`files`, `attachments`), `brain` (`id`, `kind`). The *Map* tab of a brain's page reads it.
 
