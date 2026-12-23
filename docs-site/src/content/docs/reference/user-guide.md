@@ -62,6 +62,7 @@ cairn budget                # always-loaded word budgets per tool for the enable
 cairn check --strict        # lint, budgets and render determinism together (what CI runs)
 cairn audit                 # deterministic audit: budgets, unused agents and skills, duplicates, drift, cost
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
+cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model (early feature)
 cairn policy                # the organisation policy of the installed org packs, and every violation
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
@@ -168,6 +169,7 @@ cairn config get preferences.earlyFeatures
 |---|---|---|
 | `brain-map` | The Map tab of each brain | 1.2 |
 | `brain-adaptation` | [How Cairn reads a brain in another format](#how-cairn-reads-it-the-adaptation-card): `cairn brain adaptation` | 1.2 |
+| `pack-recipes` | [Recipes in packs](#recipes-exact-answers-without-a-model): fixed steps Cairn carries out itself, without a model | 1.2 |
 | `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
 
 Nothing else changes when you turn one on or off: what you made with it stays (a field map Cairn saved for a brain stays), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
@@ -766,6 +768,23 @@ cairn pack review <name | folder>          # read its files for blatant risks
 
 The **card** joins what Cairn measures with what the author declares (see [The card of your pack](#the-card-of-your-pack)). It says where each need comes from; a program that is missing gets a proposed install, which Cairn never runs. The **review** answers `high`, `review` or `low`, with the file and line of each reason: a download piped into a shell, hidden characters, a secret, a tool granted without asking and the like. It runs nothing from the pack and blocks nothing, and `low` means nothing was found, not that the pack is safe. See [the extension model](/docs/reference/extension-spec/#pack-review).
 
+### Recipes: exact answers without a model
+
+> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures pack-recipes` (see [Early features](#early-features)).
+
+An AI that counts, adds up or compares long lists by hand reads every line, costs tokens and can be wrong. A pack can hold **recipes** instead: tasks written once as fixed steps, which Cairn carries out itself. The agent names the recipe and the file, and gets the finished answer; the file never goes through the model.
+
+```bash
+cairn recipe list                                  # the recipes of the packs you turned on
+cairn recipe show total-by-group                   # what you give, and each step in plain words
+cairn recipe run total-by-group file=export.csv since=2026-02-01
+cairn recipe test                                  # replay the examples of every recipe
+```
+
+A recipe never starts by itself: you run it, or an agent asks for it through the `recipe_run` tool. It only reads, and only files inside the folder you are in (or `--folder`). Numbers are exact, and a file it cannot read properly stops it with the line, instead of giving a wrong total. The answer says which file it comes from, how many rows, and what was left out.
+
+To write one, start a pack with a working example: `cairn pack new my-pack --kinds recipes`, then change the columns to yours and check with `cairn recipe test --pack my-pack`. The steps you can use (read, match, keep, calculate, lookup, group, compare, sort…) are in the [specification](/docs/reference/extension-spec/#recipes). Give each recipe an example with the answer you expect: Cairn replays it each time the pack is added or updated, and refuses the pack when the answer differs.
+
 ### Leave weekends and holidays out of the forecast
 
 > **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures forecast-calendar` (see [Early features](#early-features)).
@@ -1213,6 +1232,8 @@ All three agent integrations expose the same local `cairn` MCP server:
 | `brain_log` | Adds a compact activity log entry. |
 | `brain_handoff_write` | Writes a session handoff note (done, next steps, files, branches; machine and date added) to the vault's Journal and closes the previous open one. |
 | `brain_handoff_latest` | Returns the most recent open handoff, possibly written on your other machine (never one labelled `privacy: red`). |
+
+`recipe_run` joins the list when a pack you turned on has a recipe (see [Recipes](#recipes-exact-answers-without-a-model)).
 
 Every answer of every tool goes through the secret redaction (the rules above): a secret that reached a note another way (an edit in Obsidian, a foreign brain, an import) is sent as `[redacted: <kind>]`. When the search index cannot be refreshed, each result's privacy is read again from its file before it is returned.
 

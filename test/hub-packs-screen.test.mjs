@@ -30,7 +30,7 @@ test('packs screen: each pack gets counts, one stone per agent (dashed when off)
   const m = setupModel(install, { notes: [] });
   const v = packsView(m.packs);
   const org = v.packs.find((p) => p.name === 'example-org');
-  assert.deepEqual(org.counts, { agents: 2, agentsOn: 1, skills: 1, modes: 0, mcp: 0 });
+  assert.deepEqual(org.counts, { agents: 2, agentsOn: 1, skills: 1, modes: 0, mcp: 0, recipes: 0 });
   assert.deepEqual(org.stones.map((s) => s.off), [false, true]);
   assert.equal(org.layerId, 'org');
   const brainSkill = v.packs.find((p) => p.name === 'brain-skill');
