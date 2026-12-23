@@ -1,8 +1,8 @@
 {
   "schema": "cairn.release-story/1",
   "version": "next",
-  "headline": "Make your own agents, see who is working, and know whether a change helps",
-  "summary": "The Workspace gets its own window and agents get a face. Packs, Create and Feedback get their own screens, your brain can be backed up to your GitHub in one click, and a controlled experiment tells you whether a change to your setup helps.",
+  "headline": "Your agents work while you are away, and you see what they do",
+  "summary": "The Workspace gets its own window and lets you change AI tool mid-conversation. Tasks run on a schedule. Packs and Create get their own screens, the hub answers to hover and right-click, and Quality tells you whether a change helps.",
   "highlights": [
     {
       "id": "create",
@@ -24,8 +24,8 @@
     },
     {
       "id": "packs",
-      "title": "Packs on the rail, and one switch per agent",
-      "pitch": "Packs sits next to Brain on the left rail: every pack is a card with what it holds, and its page lets you turn single agents off without leaving the pack. cairn pack agent does the same from a terminal. Create has its own screen too, and the controls feel livelier.",
+      "title": "Packs on the rail, and you see what each one does",
+      "pitch": "Every pack is a card with what it holds, needs and risks. Open it to see each agent, skill and server, and turn single agents off without leaving the pack. cairn pack review reads its files for blatant risks. Scripts stay allowed: it informs, it never blocks.",
       "image": {
         "name": "packs",
         "alt": "The Packs screen: each pack as a card with its agents as stones, some dashed when switched off.",
@@ -41,15 +41,9 @@
       "docs": "docs/USER-GUIDE.md#packs-and-usage"
     },
     {
-      "id": "pack-card",
-      "title": "See what a pack needs and risks before you add it",
-      "pitch": "cairn pack card shows what a pack holds, what it needs and what it does, with a part its author writes and a part Cairn measures. cairn pack review reads its files for blatant risks and says why. Scripts stay allowed: the review informs, it never blocks.",
-      "docs": "docs/SPEC.md#pack-card"
-    },
-    {
       "id": "workspace",
-      "title": "A Workspace of its own, where you see who is working",
-      "pitch": "In the Cairn app, the Workspace opens in its own window, apart from the control board. Each agent has a face that shows whether it is working, waiting for you, or done. One dial chooses how much you see, and the plan builds up as a cairn, one stone per finished part.",
+      "title": "A Workspace of its own, and any AI tool in the same conversation",
+      "pitch": "The Workspace opens in its own window. Each agent has a face that shows whether it is working, waiting or done. Start in Copilot, carry on in Kiro or Claude Code from your next message. A signed-out tool signs in again from there, and each session says if the Cairn team is on it.",
       "image": {
         "name": "workspace",
         "alt": "The Workspace: a session with the agents' stone faces, the detail dial and the plan as a cairn in the title bar.",
@@ -65,19 +59,46 @@
       "docs": "docs/howto/workspace.md#make-it-yours"
     },
     {
-      "id": "github",
-      "title": "Your brain on your GitHub, your feedback in ours",
-      "pitch": "In the guided setup, Make it for me creates a private repository in your own GitHub account and ties your brain to it; Cairn never sees your token. The Feedback screen cleans what you write on your computer, shows it, then opens the filled-in form on GitHub. Cairn sends nothing itself.",
+      "id": "scheduled",
+      "title": "Work that runs while you are away",
+      "pitch": "Give an AI tool or one of your scripts a time: every morning, on weekdays, or a real cron expression, always said in plain words. An AI task only reads, or edits one folder, and never runs a command. Limits on time and runs per day are set from the start, and a task that keeps failing turns itself off.",
+      "image": {
+        "name": "scheduled",
+        "alt": "The Scheduled screen: your own tasks and Cairn's jobs, each with its next run in plain words.",
+        "shot": {
+          "route": "#/scheduled",
+          "wait": 1400
+        }
+      },
       "try": {
-        "label": "Open Feedback",
-        "href": "#/feedback"
+        "label": "Open Scheduled",
+        "href": "#/scheduled"
+      },
+      "docs": "docs/howto/schedule.md"
+    },
+    {
+      "id": "gestures",
+      "title": "Rest the pointer to see, right-click to act",
+      "pitch": "Packs, agents, brains and sessions show a card when you point at them and a menu when you right-click. Keep cards aside to compare them, drag across days in Usage to add them up, and drag across a busy session on Team › Work to see it up close.",
+      "image": {
+        "name": "gestures",
+        "alt": "Team › Work: the trace of a session, with each agent's passages and your requests to pick.",
+        "shot": {
+          "route": "#/team?view=work",
+          "wait": 1600,
+          "scroll": ".wt-lane-label"
+        }
+      },
+      "try": {
+        "label": "Open Team › Work",
+        "href": "#/team?view=work"
       },
       "docs": "docs/USER-GUIDE.md"
     },
     {
       "id": "experiments",
-      "title": "Find out whether a change really helps",
-      "pitch": "cairn eval run plays the same small tasks with and without your change, paired and in fresh folders, on a profile of its own so your real tool folders are never touched. It stops at the spend cap you set and says how sure it is. cairn eval check tells you first whether your tool is ready.",
+      "title": "Know whether a change really helps",
+      "pitch": "Quality now compares sessions of the same size, tool by tool, and says No clear change when it cannot tell. Improve lists what to fix and drafts it when you ask. To be sure, cairn eval run plays the same small tasks with and without your change, within the spend cap you set.",
       "figures": [
         {
           "value": "36",
