@@ -10,7 +10,7 @@ import { parseJson } from '../fs/json.mjs';
 export const MCP_NAME = /^[A-Za-z0-9._/-]+$/;
 // Tools that read an MCP config. VS Code shares the Copilot config (~/.copilot/mcp-config.json);
 // Claude Code reads managed servers from the Cairn plugin and the user's own from ~/.claude.json.
-export const MCP_HARNESSES = ['copilot', 'vscode', 'kiro', 'claude-code'];
+export const MCP_HARNESSES = ['copilot', 'vscode', 'kiro', 'claude-code', 'codex'];
 export const MCP_TRANSPORTS = ['stdio', 'http'];
 // Core packs whose MCP declarations are always available, whether or not they are enabled; other
 // packs' declarations count only when the pack is enabled.

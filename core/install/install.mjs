@@ -59,6 +59,9 @@ export function allowedInstallRoots(home) {
     join(user, '.kiro'),
     // Only the generated plugin folder: the rest of ~/.claude (settings, memory, sessions) is the user's.
     join(user, '.claude', 'skills', 'cairn'),
+    join(user, '.codex'),
+    // The open Agent Skills folder (agentskills.io): only the skills Cairn writes there carry its marker.
+    join(user, '.agents', 'skills'),
     vscodeUserDirectory(root),
   ].map((path) => resolve(path));
 }

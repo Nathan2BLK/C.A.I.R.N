@@ -239,9 +239,9 @@ test('profile: Codex and unknown tools are refused with the reason, before anyth
   const seams = { env: { ...process.env }, write: (text) => out.push(text), writeErr: (text) => errors.push(text), tools: async () => [row], profiles: provider };
   const options = { suite: SUITE, tool: 'codex', arms: 'baseline,cairn', reps: '1', home: b.home, 'max-sessions': '2', yes: true };
   assert.equal((await runExperiment({ ...options, 'dry-run': true }, seams)).code, 0);
-  assert.match(out.join(''), /warning: a real run would refuse this tool: Codex \(through its ACP adapter\) has no Cairn render/);
+  assert.match(out.join(''), /warning: a real run would refuse this tool: Codex \(through its ACP adapter\) has no `cairn` arm/);
   assert.equal((await runExperiment(options, seams)).code, 1);
-  assert.match(errors.join(''), /has no Cairn render/);
+  assert.match(errors.join(''), /has no `cairn` arm/);
   assert.equal(existsSync(join(b.home, 'evals')), false, 'nothing was created');
   assert.throws(() => profileInfo({ home: b.home, toolId: 'codex' }), ProfileRefused);
 });
@@ -429,7 +429,7 @@ test('cli: `cairn eval profile` prints the sign-in step inside the isolated prof
   assert.match(kiro.stdout, /cairn eval check --tool kiro/);
   const codex = run('--tool', 'codex');
   assert.equal(codex.status, 1);
-  assert.match(codex.stderr, /has no Cairn render/);
+  assert.match(codex.stderr, /has no `cairn` arm/);
   assert.equal(run().status, 1);
   assert.equal(existsSync(join(b.home, 'evals', 'profiles')), false, 'printing the step creates nothing');
 });
@@ -438,6 +438,6 @@ test('cli: `cairn eval run --dry-run` on an isolatable tool says nothing about p
   const b = box(t);
   const result = spawnSync(process.execPath, [CLI, 'eval', 'run', '--home', b.home, '--suite', SUITE, '--tool', 'codex', '--arms', 'baseline,cairn', '--dry-run'], { encoding: 'utf8', env: { ...process.env, CAIRN_HOME: '' }, timeout: 60_000 });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /warning: a real run would refuse this tool: Codex \(through its ACP adapter\) has no Cairn render/);
+  assert.match(result.stdout, /warning: a real run would refuse this tool: Codex \(through its ACP adapter\) has no `cairn` arm/);
   assert.equal(readdirSync(b.home).includes('evals'), false);
 });

@@ -44,9 +44,9 @@ test('verify: a fresh install is ok for every tool, with one row per check', asy
   const result = verify();
   assert.equal(result.status, 'ok', JSON.stringify(result.tools.flatMap(({ checks }) => checks).filter(({ status }) => status !== 'ok'), null, 2));
   assert.equal(result.ok, true);
-  assert.deepEqual(result.tools.map(({ id, installed: present }) => [id, present]), [['copilot', true], ['vscode', true], ['kiro', true], ['claude-code', true]]);
-  for (const entry of result.tools) {
-    const hooks = ['kiro', 'claude-code'].includes(entry.id) ? ['hooks'] : [];
+  assert.deepEqual(result.tools.map(({ id, installed: present }) => [id, present]), [['copilot', true], ['vscode', true], ['kiro', true], ['claude-code', true], ['codex', false]]);
+  for (const entry of result.tools.filter(({ installed: present }) => present)) {
+    const hooks = ['copilot', 'kiro', 'claude-code'].includes(entry.id) ? ['hooks'] : [];
     assert.deepEqual(entry.checks.map(({ check }) => check).filter((check) => check !== 'shared'), ['agents', 'stale-agents', 'dispatch', 'mcp', ...hooks, 'models', 'drift']);
   }
   assert.equal(result.summary.fail, 0);

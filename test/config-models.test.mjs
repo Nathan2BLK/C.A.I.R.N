@@ -21,7 +21,7 @@ test('models: defaults are empty (no override unless the user set one)', () => {
 
 test('models: TIERS matches the shipped tier vocabulary and MODEL_TOOLS are the adapters that render a model key', () => {
   assert.deepEqual([...TIERS], ['light', 'standard', 'deep']);
-  assert.deepEqual([...MODEL_TOOLS], ['copilot', 'kiro', 'claude-code']);
+  assert.deepEqual([...MODEL_TOOLS], ['copilot', 'kiro', 'claude-code', 'codex']);
 });
 
 test('models: validateModelsConfig refuses a bad shape', () => {
