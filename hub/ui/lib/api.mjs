@@ -563,6 +563,17 @@ function mockSignIn(path, body) {
   return envelope('workspace/signin', { tool: structuredClone(row) }, ['Sample data: no tool is started.']);
 }
 
+// Sample weights; putting a session to sleep takes it off the list, nothing is stopped.
+const mockAsleep = new Set();
+const MB = 1024 ** 2;
+const MOCK_WEIGHT = { 'ws-mock-claude': [742 * MB, 6], 'ws-mock-kiro': [518 * MB, 4], 'ws-mock-chat': [386 * MB, 2] };
+async function mockMachine() {
+  const { sessions } = (await mockGet('/api/workspace')).data;
+  const open = sessions.filter((s) => MOCK_WEIGHT[s.id] && !mockAsleep.has(s.id));
+  return { memory: { total: 16384 * MB, free: (6100 + 386 * mockAsleep.size) * MB, cairn: 118 * MB }, limit: 8, sleepAfter: 0,
+    sessions: open.map((s) => ({ ...s, bytes: MOCK_WEIGHT[s.id][0], programs: MOCK_WEIGHT[s.id][1], canSleep: s.status === 'ready' })) };
+}
+
 let mockRules = { all: { send: 'ask', delete: 'ask' }, agents: { researcher: { online: 'alone' } } };
 
 async function mockWorkspace(path, body) {
@@ -571,6 +582,7 @@ async function mockWorkspace(path, body) {
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
+    if (clean === '/api/workspace/machine') return envelope('workspace/machine', await mockMachine());
     if (/\/copy$/.test(clean)) return envelope('workspace/copy', structuredClone(MOCK_COPY));
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
@@ -591,6 +603,7 @@ async function mockWorkspace(path, body) {
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
   }
+  if (/\/sleep$/.test(clean)) { mockAsleep.add(clean.split('/')[4]); return envelope('workspace/session', { status: 'asleep' }, ['Sample data: nothing is stopped.']); }
   if (clean === '/api/workspace/rules') { mockRules = body.rules; return envelope('workspace/rules', { rules: mockRules, minutes: 60 }); }
   if (/\/switch$/.test(clean) && body.preview) {
     const { state } = (await mockGet(clean.replace(/\/switch$/, ''))).data;
