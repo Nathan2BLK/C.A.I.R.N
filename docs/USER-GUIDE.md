@@ -762,6 +762,21 @@ The limits are set in `_brain/config.json`; an invalid value falls back to its d
 
 The same check runs when a tool reads a note. If the passage it is given says "not done yet" and a newer note covers the subject, the answer of `brain ask`, `brain_context` and `brain_get` carries one more line, `doubt`: the sentence, its date and the newer note to open. It is counted in the answer's token budget, it is fixed rules only, and a note is never changed or hidden because of it. Brains of more than 3,000 notes are checked by `brain garden` only.
 
+
+### `cairn brain tend`: three notes a day
+
+The garden lists everything a brain needs. `cairn brain tend` gives you **today's three**, and so does **Today**, at the top of the brain's page in the app: a wrong fact first, then a chore, then a hint. Nothing is written and no model runs.
+
+```powershell
+cairn brain tend                   # your brain (or the active one)
+cairn brain tend --brain team
+cairn brain tend --json
+```
+
+In a brain set to **shared** (its Settings tab), the notes are shared out between the people who committed to it in the last 60 days, and you. Every computer works out the same shares from the brain itself, so two people who are up to date never get the same note, and nobody has to assign anything. Shares are drawn again each Monday, so the notes of someone away do not wait for good; the three of the day change each day, so a note you skip does not come back every morning.
+
+When a note only needed to be read again, **Still true…** (or the command printed) records today's date in `verified`. For the others, the line says what to change.
+
 ### `cairn brain timeline`: a project's history for a presentation
 
 ```powershell

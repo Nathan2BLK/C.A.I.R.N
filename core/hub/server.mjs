@@ -299,6 +299,7 @@ export function createHub({
     { method: 'GET', path: '/api/brain/search/all', auth: 'token', handle: read('brain/search/all', (params) => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 20) })) },
     { method: 'GET', path: '/api/brain/note', auth: 'token', handle: read('brain/note', (params) => data.brainNote({ path: params.get('path') ?? '', mode: params.get('mode') ?? 'summary', section: params.get('section') ?? '', brain: params.get('brain') ?? '' })) },
     { method: 'GET', path: '/api/brain/health', auth: 'open', handle: read('brain/health', () => data.brainHealth()) },
+    { method: 'GET', path: '/api/brain/tend', auth: 'token', handle: read('brain/tend', () => data.brainTend()) },
     { method: 'GET', path: '/api/brain/brains', auth: 'open', handle: read('brain/brains', () => data.brains()) },
     { method: 'GET', path: '/api/brain/templates', auth: 'open', handle: read('brain/templates', () => data.brainTemplates()) },
     { method: 'GET', path: '/api/brain/timeline', auth: 'open', handle: read('brain/timeline', () => data.brainTimeline()) },

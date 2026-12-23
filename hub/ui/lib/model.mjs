@@ -12,7 +12,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'pack-modules': 'Choose the parts of a pack', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings', 'brain-adaptation': 'Choose the fields Cairn reads',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings', 'brain-adaptation': 'Choose the fields Cairn reads', 'brain-note-checked': 'Record that a note is still true',
   'repair-file': 'Repair a file',
 };
 
@@ -534,6 +534,15 @@ export function previewModel(name, data = {}, context = {}) {
       followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
+  if (name === 'brain-note-checked' && data.plan) {
+    const p = data.plan;
+    return {
+      summary: `Records that “${p.title}” was read again today and is still true. Its text does not change.`,
+      changes: [{ path: p.path, op: 'modify', lines: [{ type: 'add', text: String(p.set || '').replace('=', ': ') }] }],
+      command: data.command || null, reversible: true, undo: 'Change the date in the note, or go back in its git history.',
+      followUp: null, notes: [], blocked: null, job: false,
+    };
+  }
   if (name === 'brain-relink' && data.plan) {
     const p = data.plan;
     return {
@@ -722,6 +731,7 @@ export function resultToast(name, data = {}) {
   if (name === 'config-vault' && r && r.after && r.created) {
     return { tone: r.repository === false ? 'warn' : 'ok', title: 'Your brain is made and connected', body: `${String(r.after).replace(/\\/g, '/')}: ${plural(r.files || 0, 'file')}. ${r.repository === false ? 'git was not found, so it has no history yet.' : 'It is on this computer only: back it up when you are ready.'}` };
   }
+  if (name === 'brain-note-checked' && r && r.path) return { tone: 'ok', title: 'Recorded', body: `“${r.title}” is marked as checked today.` };
   if (name === 'brain-remote' && r && r.id) {
     if (r.created) return { tone: 'ok', title: 'Private repository made', body: `${r.repository || 'It'} is private and empty on GitHub, and your brain is tied to it. Nothing was sent yet: send the first backup when you are ready.` };
     return { tone: 'ok', title: r.changed ? 'Backup place set' : 'Nothing to change', body: r.changed ? 'Nothing was sent yet. Send the first backup when you are ready.' : 'This brain was already tied to that repository.' };

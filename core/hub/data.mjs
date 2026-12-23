@@ -53,6 +53,7 @@ import { leadTool } from '../tools/presence.mjs';
 import { packPins, packSourceOperation, packUpdateRows } from './packs-source.mjs';
 import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
+import { checkedPlan, tendBrain } from '../brain/tend.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
 import { readAdaptation } from '../brain/adapt.mjs';
 import { LEARN_JOB, learningView } from '../learn/learn.mjs';
@@ -652,6 +653,26 @@ export class HubData {
     const timeline = buildTimeline(target.root);
     const notes = timeline.cut.count ? [`${plural(timeline.cut.count, 'older entry', 'older entries')} not shown (the newest ${timeline.cut.max} are kept)`] : [];
     return { notes, data: { ...timeline, activeBrain: this.activeBrainInfo() } };
+  }
+
+  // GET /api/brain/tend: today's three notes of the brain shown (core/brain/tend.mjs), read when a screen asks.
+  brainTend() {
+    this.requireVault();
+    const target = this.activeBrainTarget();
+    const activeBrain = this.activeBrainInfo();
+    if (target.foreign) return { notes: [], data: { items: [], mine: 0, total: 0, people: 0, hidden: 0, date: null, canWrite: false, foreign: true, activeBrain } };
+    const list = tendBrain(target.root, { now: this.now(), audience: target.audience, brainId: target.id, showPrivate: this.settings().settings.showRestricted });
+    return { notes: [], data: { ...list, canWrite: activeBrain.access === 'write', foreign: false, activeBrain } };
+  }
+
+  /** The note a person read again and found still true: { root, plan }, or a refusal. */
+  brainNoteChecked(path) {
+    this.requireVault();
+    const target = this.activeBrainTarget();
+    if (target.foreign || target.access !== 'write') throw new HubError(409, 'refused', 'Refused: this brain is read-only here.');
+    const plan = checkedPlan(target.root, path, { now: this.now(), audience: target.audience, showPrivate: this.settings().settings.showRestricted });
+    if (!plan) throw new HubError(404, 'not_found', 'This note is not waiting to be read again. Look at the list once more: it may have changed.');
+    return { root: target.root, plan };
   }
 
   brainTemplates() {

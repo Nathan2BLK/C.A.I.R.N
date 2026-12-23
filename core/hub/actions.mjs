@@ -26,6 +26,7 @@ import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
 import { knownBrains } from '../brain/route.mjs';
 import { pullPlan, pushPlan } from '../brain/sync.mjs';
+import { setBrainNote } from '../brain/write.mjs';
 import { applyVaultCreate, applyVaultRepo, vaultCreatePlan, vaultPlan, vaultRepoPlan, writeVaultConfig } from './vault.mjs';
 import { applyBrainRemote, applyBrainRepoCreate, brainRemotePlan, brainRepoCreatePlan } from './brain-remote.mjs';
 import { looksLikeRepo } from '../brain/github-brain.mjs';
@@ -167,7 +168,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-modules', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, ...LEARN_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-modules', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'brain-note-checked', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, ...LEARN_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -974,6 +975,17 @@ export async function runAction(name, body, hub) {
     const result = applyBrainRelink(plan, { vault: data.vault });
     data.invalidate('brain');
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
+  }
+  if (name === 'brain-note-checked') {
+    // "Still true": the date in `verified`, on a note the garden asked to read again. The path comes from that list.
+    checkKeys(name, body, ['path']);
+    if (typeof body.path !== 'string' || !body.path || body.path.length > 1024) bad('path is required: the note, as the list gives it');
+    const { root, plan } = data.brainNoteChecked(body.path);
+    if (preview) return { status: 200, notes: [], data: { action: name, preview: true, plan, command: plan.command, writes: [plan.path] } };
+    // A note with another field to fix first is refused by the same checks as `cairn brain set`: said, not a crash.
+    try { setBrainNote(root, plan.path, [plan.set]); } catch (error) { throw new HubError(409, 'refused', `The note was not changed: ${error.message}`); }
+    data.invalidate('brain');
+    return { status: 200, notes: [], data: { action: name, preview: false, result: { path: plan.path, title: plan.title } } };
   }
   if (name === 'usage-quota-access') {
     const plan = githubAccessAction(body, hub, preview);
