@@ -25,6 +25,10 @@ export const SIDE_TABS = Object.freeze(['agents', 'plan', 'files', 'usage', 'det
 export const FACES = Object.freeze(['faces', 'initials', 'none']);
 export const LIST_WIDTH = Object.freeze({ min: 220, max: 440, default: 280 });
 export const SIDE_WIDTH = Object.freeze({ min: 280, max: 560, default: 340 });
+/** Minutes without a message before an open session is put to sleep; 0: never by itself. */
+export const SLEEP_AFTER = Object.freeze([0, 15, 30, 60]);
+/** How many sessions may be open at once. */
+export const OPEN_LIMITS = Object.freeze([4, 8, 12, 16]);
 export const MAX_PINNED = 50;
 export const MAX_RECENT_FOLDERS = 6;
 
@@ -45,6 +49,8 @@ export const WORKSPACE_PREFS_DEFAULT = Object.freeze({
   look: 'chat',
   groupBy: 'state',
   sendKey: 'enter',
+  sleepAfter: 0,
+  openLimit: 8,
   chips: Object.freeze(CHIPS.map((chip) => chip.value)),
   pinned: Object.freeze([]),
   last: Object.freeze({ tool: null, level: null, folders: Object.freeze([]), options: Object.freeze({}) }),
@@ -92,6 +98,8 @@ export function normalizeWorkspacePrefs(raw) {
     look: oneOf(value.look, ['chat', 'trail'], d.look),
     groupBy: oneOf(value.groupBy, ['state', 'folder', 'tool'], d.groupBy),
     sendKey: oneOf(value.sendKey, ['enter', 'mod-enter'], d.sendKey),
+    sleepAfter: oneOf(value.sleepAfter, SLEEP_AFTER, d.sleepAfter),
+    openLimit: oneOf(value.openLimit, OPEN_LIMITS, d.openLimit),
     chips,
     pinned: Array.isArray(value.pinned) ? [...new Set(value.pinned.filter((id) => typeof id === 'string' && SESSION_ID.test(id)))].slice(0, MAX_PINNED) : [],
     last: {

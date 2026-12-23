@@ -143,6 +143,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   let child = null;
   let ended = false;
   let stopping = false;
+  let sleeping = false;
   let nextId = 1;
   const waiting = new Map(); // request id -> { resolve, reject, timer, method }
   const permissions = new Map(); // our request id -> { rpcId, options }
@@ -463,6 +464,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     args,
     command,
     get sessionId() { return sessionId; },
+    get pid() { return child?.pid ?? null; },
     get alive() { return Boolean(child) && !ended; },
     get busy() { return busy; },
     get queued() { return queue.length; },
@@ -480,7 +482,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         closeStream();
         cancelPermissions();
         const reason = stopping ? 'stopped' : code === 0 ? 'done' : 'failed';
-        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null, ...(out ? { signedOut: true } : {}) });
+        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? detail || stderr.slice(-8).join('\n') || `${tool.name} exited with code ${code}.` : null, ...(out ? { signedOut: true } : {}), ...(stopping && sleeping ? { asleep: true } : {}) });
       };
       child.on('error', (error) => finish(null, null, `${tool.name} could not start: ${error.code ?? error.message}`));
       child.on('close', (code, signal) => finish(code, signal));
@@ -527,9 +529,11 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       cancelPermissions('you');
       if (sessionId) notify('session/cancel', { sessionId });
     },
-    stop() {
+    /** `asleep`: stopped to free memory; the next message opens it again. */
+    stop({ asleep = false } = {}) {
       if (!child || ended) return;
       stopping = true;
+      sleeping = asleep;
       cancelPermissions('you');
       try { child.stdin.end(); } catch { /* closed */ }
       const timer = setTimeout(() => stopTree(child), 2000);

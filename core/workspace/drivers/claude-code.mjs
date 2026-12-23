@@ -129,6 +129,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
   const args = claudeArgs({ ...options, sessionId: options.resume ? null : sessionId });
   let child = null;
   let stopping = false;
+  let sleeping = false;
   let ended = false;
   let turn = options.turn ?? 0;
   let busy = false;
@@ -284,6 +285,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     sessionId,
     args,
     command: displayCommand('claude', args),
+    get pid() { return child?.pid ?? null; },
     get alive() { return Boolean(child) && !ended; },
     get busy() { return busy; },
     get queued() { return queue.length; },
@@ -305,7 +307,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         if (ended) return;
         ended = true;
         const reason = stopping ? 'stopped' : code === 0 ? 'done' : 'failed';
-        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? stderr.slice(-8).join('\n') || `Claude Code exited with code ${code}.` : null });
+        emit({ type: 'session.ended', code, signal, reason, detail: reason === 'failed' ? stderr.slice(-8).join('\n') || `Claude Code exited with code ${code}.` : null, ...(stopping && sleeping ? { asleep: true } : {}) });
       });
     },
     prompt(text, { brief = null } = {}) {
@@ -360,9 +362,11 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       controlSeq += 1;
       write({ type: 'control_request', request_id: `cairn-interrupt-${controlSeq}`, request: { subtype: 'interrupt' } });
     },
-    stop() {
+    /** `asleep`: stopped to free memory; the next message opens it again. */
+    stop({ asleep = false } = {}) {
       if (!child || ended) return;
       stopping = true;
+      sleeping = asleep;
       try { child.stdin.end(); } catch { /* closed */ }
       const timer = setTimeout(() => stopTree(child), 3000);
       timer.unref?.();

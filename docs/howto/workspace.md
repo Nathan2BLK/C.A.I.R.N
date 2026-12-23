@@ -130,13 +130,28 @@ team*.
 - When the agent asks, its own options are shown: allow once, allow for the session, deny. Nothing is approved
   without a click; an unanswered question is withdrawn when the turn ends. This card is never folded.
 - The list on the left has a search, pins, and groups: by state (**Needs you**, **Working**, **Your turn**,
-  **Ended**), by folder or by tool. Each session shows the name its tool gave it.
+  **Asleep**, **Ended**), by folder or by tool. Each session shows the name its tool gave it.
 - The side panel (button at the right of the title, or `Ctrl .`) has tabs: **Agents** (each agent as a lane,
   with its tool calls, tokens counted live and its model), **Plan**, **Files** changed, **Usage** in the tool's own
   unit, and **Details** (the command, how to open the same session in the tool).
 - **Trace** (when several agents worked) draws who handed what to whom, live.
 - Write a follow-up at any time: it is sent when the agent finishes the turn. **Stop** ends the current turn.
   **More** has: new chat here, continue in another tool, stop the session, delete its history.
+
+## Keep the computer light
+
+Each open session keeps its tool running, even while it waits for you. **This computer**, under the list of sessions,
+shows the memory that is free, what each open session uses, and since when it waits. Nothing is measured while the
+panel is closed.
+
+- **Sleep** closes the tool of a session that waits for you and frees its memory. The conversation stays, and your
+  next message opens it again where it was. A session that works, asks you something or runs in Full trust does not
+  sleep. A program the agent left running, such as a local server, stops with it.
+- **Sleep by itself after** 15, 30 or 60 minutes without a message. It is on *Never* until you choose.
+- **Open at once, at most**: 4, 8, 12 or 16 sessions. Asleep and ended sessions do not count.
+
+The numbers are the system's own, tool and programs it started together; memory they share is counted for each, so
+the total is a little high.
 
 ## Make it yours
 

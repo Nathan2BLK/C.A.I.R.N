@@ -91,7 +91,7 @@ export function useSessionActions(id, { onChanged, reload, onForgotten, onSwitch
     try {
       const env = await workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/${verb}`, body);
       onChanged && onChanged();
-      if (verb === 'continue') reload && reload();
+      if (verb === 'continue' || env.data?.woken) reload && reload();
       if (verb === 'switch') onSwitched && onSwitched(env.data.session);
       if (verb === 'forget') {
         if (env.data?.kept) toast({ tone: 'info', title: 'History deleted, files kept', body: `The agent left files in this chat's folder: ${env.data.kept}`, timeout: 12000 });
