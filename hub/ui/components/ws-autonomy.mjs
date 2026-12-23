@@ -102,6 +102,6 @@ export function RulesEditor({ onBack = null }) {
       })}
     </ul>
     ${st.error ? html`<p class="ws-chip-note is-error" role="alert">Not saved: ${st.error}</p>` : null}
-    <p class="ws-chip-note">“Ask me” and “Never” hold at every level, and apply at once. “Alone” counts at the Assisted level; for “Run commands” it also covers commands Cairn does not recognise. When two rules fit, the stricter one wins. A rule for one agent needs the tool to say which agent asks: Kiro and Codex do not say it for their helpers, so use “Every agent” there. What a tool's own settings already allow is not asked to Cairn.</p>
+    <p class="ws-chip-note">“Ask me” and “Never” hold at every level, and apply at once. “Alone” counts at the Assisted level; for “Run commands” it also covers commands Cairn does not recognise. When two rules fit, the stricter one wins. A rule for one agent needs the tool to say which agent asks: Kiro and Codex do not, so there an “Ask me” or a “Never” set for one agent holds for the whole session. What a tool's own settings already allow is not asked to Cairn.</p>
   </div>`;
 }

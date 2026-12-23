@@ -10,6 +10,7 @@ import { Button } from './controls.mjs';
 import { Icon } from './icons.mjs';
 import { toast } from './toast.mjs';
 import { Chip, Choices } from './ws-controls.mjs';
+import { LandingLine } from './ws-landing.mjs';
 
 /** The chip of a new chat: where the session works. Only shown once a project folder is picked. */
 export function PlaceChip({ draft, up = false }) {
@@ -60,7 +61,7 @@ export function CopyBar({ id, state, live }) {
   const working = Boolean(d?.busy) || state.status === 'working';
   const gone = d && !d.exists;
   const bring = (confirmed = false) => run('bring', { action: 'bring', confirm: confirmed }, (data) => toast({ tone: 'ok', title: data.brought ? `Brought back to ${source}` : 'Nothing new to bring back',
-    body: data.brought ? `${data.brought === 1 ? '1 changed file is' : `${data.brought} changed files are`} now in your folder, as changes you can review and save.` : null }));
+    body: data.brought ? `${data.brought === 1 ? '1 changed file is' : `${data.brought} changed files are`} now in your folder, as changes you can review and save.${data.landing ? ' Undo is under the title of the session.' : ` ${data.undoWhy}`}` : null }));
   const remove = (discard) => run('remove', { action: 'remove', discard }, () => toast({ tone: 'info', title: 'Copy removed', body: 'The session\'s history stays. Your folder was not touched.' }));
   const risky = d && d.exists && (!d.known || d.unrecovered > 0 || d.ignored > 0);
   const careFiles = d ? d.files.filter((f) => f.care) : [];
@@ -74,6 +75,7 @@ export function CopyBar({ id, state, live }) {
         onClick=${() => (d.care ? (setLook(true), setOpen(false)) : bring())}>Bring back to my folder${d.care ? '…' : ''}</${Button}>` : null}
       ${d && d.exists ? html`<${Button} type="button" size="sm" variant="ghost" aria-expanded=${String(open)} onClick=${() => { setOpen(!open); setConfirm(false); }}>${open ? 'Hide' : 'Details'}</${Button}>` : null}
     </span>
+    ${d?.landing ? html`<div class="ws-copybar-landing"><${LandingLine} landing=${d.landing} onChanged=${load} /></div>` : null}
     ${look && d?.care ? html`<div class="ws-copybar-more"><div class="ws-copybar-confirm" role="alert">
       <p><b>Look at ${count(d.care, 'file', 'files')} first.</b> Once in your folder, ${d.care === 1 ? 'it' : 'they'} can act there without asking you again.</p>
       <ul class="ws-files" aria-label="Files to look at before bringing back">

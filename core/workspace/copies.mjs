@@ -16,9 +16,8 @@
 // inside the copy (cloned or created there, or a submodule filled there): git records only its commit id,
 // never its files, so bringing back leaves it out and says so.
 //
-// Bringing back writes into the person's folder, so files that run commands or steer a tool there (tool
-// settings, CI workflows, hooks, env files; `protectedPath`) and links are named first and need a yes.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+// Bringing the work back into the person's folder, and undoing that, is in landings.mjs.
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git as safeGit } from '../security/git.mjs';
@@ -29,7 +28,7 @@ import { parseJson } from '../fs/json.mjs';
 // A copy sits deeper than the folder it comes from, so on Windows its longest paths may pass 260 characters:
 // git handles them only when asked to.
 const LONG_PATHS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
-const git = (cwd, args, options) => safeGit(cwd, [...LONG_PATHS, ...args], options);
+export const git = (cwd, args, options) => safeGit(cwd, [...LONG_PATHS, ...args], options);
 
 export const COPY_ID = /^ws-[a-z0-9-]{4,40}$/;
 export const MAX_COPY_FILES = 400;
@@ -52,15 +51,15 @@ function readMeta(copiesDir, id) {
   } catch { return null; }
 }
 
-function writeMeta(copiesDir, meta) {
+export function writeMeta(copiesDir, meta) {
   mkdirSync(copiesDir, { recursive: true });
   const tmp = `${metaPath(copiesDir, meta.id)}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(meta, null, 1)}\n`);
   renameSync(tmp, metaPath(copiesDir, meta.id));
 }
 
-const line = (text) => String(text ?? '').trim();
-const firstLine = (error) => line(String(error?.stderr || error?.message || '').split('\n').find((l) => l.trim()) ?? '').slice(0, 300);
+export const line = (text) => String(text ?? '').trim();
+export const firstLine = (error) => line(String(error?.stderr || error?.message || '').split('\n').find((l) => l.trim()) ?? '').slice(0, 300);
 
 /**
  * Can `folder` have a separate copy? It must sit in a git repository that has at least one commit.
@@ -104,25 +103,28 @@ export function copyNotes(source) {
 
 /**
  * Make the copy for session `id`: a worktree of the folder's repository at its current commit, on the new
- * branch cairn/<id>. Returns the description kept beside it.
+ * branch cairn/<id>. `base` (a commit of that repository) starts it there instead: the copies of a comparison
+ * all start from the same one, even when a commit lands in between. Returns the description kept beside it.
  */
-export function createCopy({ copiesDir, id, folder, now = () => new Date() }) {
+export function createCopy({ copiesDir, id, folder, base = null, now = () => new Date() }) {
   if (!COPY_ID.test(String(id))) throw new CopyError(400, 'invalid_copy', 'Not a copy id.');
   const source = inspectSource(folder);
   if (!source.ok) throw new CopyError(409, source.code, source.why);
+  const from = base ?? source.head;
+  if (!/^[0-9a-f]{40,64}$/.test(from)) throw new CopyError(400, 'invalid_copy', 'Not a commit to start a copy from.');
   mkdirSync(copiesDir, { recursive: true });
   const path = join(realPathOf(copiesDir) ?? copiesDir, id);
   if (existsSync(path) || existsSync(metaPath(copiesDir, id))) throw new CopyError(409, 'copy_exists', `A copy named ${id} exists already.`);
   const branch = `cairn/${id}`;
   try {
-    git(source.root, ['worktree', 'add', '--quiet', '-b', branch, '--', path, source.head], { timeout: 300_000 });
+    git(source.root, ['worktree', 'add', '--quiet', '-b', branch, '--', path, from], { timeout: 300_000 });
   } catch (error) {
     throw new CopyError(409, 'copy_failed', `Cairn could not make the separate copy: ${firstLine(error) || 'git refused'}. Nothing was changed in your folder.`);
   }
   const real = realPathOf(path) ?? path;
   const meta = {
     schema: 'cairn.workspace.copy/1', id, path: real, cwd: source.prefix ? join(real, source.prefix) : real,
-    source: realPathOf(folder) ?? folder, root: source.root, prefix: source.prefix, base: source.head, fromBranch: source.branch,
+    source: realPathOf(folder) ?? folder, root: source.root, prefix: source.prefix, base: from, fromBranch: source.branch,
     branch, createdAt: now().toISOString(), sessions: [id], brought: null,
   };
   writeMeta(copiesDir, meta);
@@ -142,8 +144,8 @@ export function linkSession(copiesDir, id, sessionId, on = true) {
   return meta;
 }
 
-const refOf = (meta) => `refs/cairn/brought/${meta.id}`;
-const IDENTITY = { GIT_AUTHOR_NAME: 'Cairn', GIT_AUTHOR_EMAIL: 'cairn@localhost', GIT_COMMITTER_NAME: 'Cairn', GIT_COMMITTER_EMAIL: 'cairn@localhost' };
+export const refOf = (meta) => `refs/cairn/brought/${meta.id}`;
+export const IDENTITY = { GIT_AUTHOR_NAME: 'Cairn', GIT_AUTHOR_EMAIL: 'cairn@localhost', GIT_COMMITTER_NAME: 'Cairn', GIT_COMMITTER_EMAIL: 'cairn@localhost' };
 
 /** Git projects of their own that were made on the copy (paths without the final slash): git cannot add their files. */
 function nestedOnCopy(meta) {
@@ -168,6 +170,9 @@ function snapshotTree(meta) {
     try {
       const own = line(git(meta.path, ['rev-parse', '--path-format=absolute', '--git-path', 'index']));
       copyFileSync(own, env.GIT_INDEX_FILE);
+      // Git tells "changed in the second it was checked out, same size" from the age of the index: keep it.
+      const { atime, mtime } = statSync(own);
+      utimesSync(env.GIT_INDEX_FILE, atime, mtime);
     } catch { git(meta.path, ['read-tree', 'HEAD'], { env }); }
     const apart = new Set(nestedOnCopy(meta));
     git(meta.path, ['add', '-A', '--', '.', ...[...apart].map((path) => `:(top,exclude,literal)${path}`)], { env, timeout: 300_000 });
@@ -190,20 +195,21 @@ function snapshotTree(meta) {
   }
 }
 
-const treeOf = (meta, commitish) => line(git(meta.root, ['rev-parse', '--verify', '--quiet', `${commitish}^{tree}`]));
+export const treeOf = (meta, commitish) => line(git(meta.root, ['rev-parse', '--verify', '--quiet', `${commitish}^{tree}`]));
 
 // `care` marks a file the person should look at before it lands in their folder: 'steers' when it can run
 // commands or change how a tool behaves there, 'link' when it is a link (it may lead outside the folder).
-function changedFiles(meta, from, to) {
+// With `objects`, each file also carries the mode and object id it has in `to` (to build a tree from some of them).
+export function changedFiles(meta, from, to, { objects = false } = {}) {
   const out = git(meta.root, ['diff', '--no-renames', '--raw', '--abbrev=40', '-z', from, to], { maxBuffer: 256 * 1024 * 1024 });
   const parts = out.split('\0').filter(Boolean);
   const files = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
-    const [, mode, , , letter] = parts[i].split(' ');
+    const [, mode, , oid, letter] = parts[i].split(' ');
     const path = parts[i + 1];
     const change = letter === 'A' ? 'added' : letter === 'D' ? 'deleted' : 'changed';
     const care = change === 'deleted' ? null : mode === '120000' ? 'link' : protectedPath(path) ? 'steers' : null;
-    files.push(care ? { change, path, care } : { change, path });
+    files.push({ change, path, ...(care ? { care } : {}), ...(objects ? { mode, oid } : {}) });
   }
   return files;
 }
@@ -242,43 +248,6 @@ export function copyStatus(meta) {
 
 /** True when removing the copy would lose nothing. */
 export const safeToRemove = (status) => !status.exists || (status.known && status.unrecovered === 0 && !status.ignored);
-
-/**
- * Bring the copy's work back: the changes made on the copy since the last time (or since it was made) are
- * applied to the person's folder as ordinary uncommitted changes. All of them or nothing: when the folder
- * changed in the same places, git refuses, the folder is left untouched and the work stays on the copy.
- * Refused with `copy_needs_look` while the work holds files that run commands or steer a tool in the folder,
- * or links, unless `confirm` is true: the person saw their names first.
- */
-export function bringBack({ copiesDir, id, confirm = false, now = () => new Date() }) {
-  const meta = readMeta(copiesDir, id);
-  if (!meta) throw new CopyError(404, 'unknown_copy', 'This session has no separate copy.');
-  const status = copyStatus(meta);
-  if (!status.exists) throw new CopyError(409, 'copy_gone', 'The separate copy is no longer on this computer.');
-  if (!status.known) throw new CopyError(409, 'copy_unreadable', `Cairn could not read the copy (${status.why}). Nothing was changed. The copy is at ${meta.path}.`);
-  if (!status.unrecovered) return { brought: 0, files: [], status };
-  if (status.care && confirm !== true) {
-    const names = status.files.filter((file) => file.care).map((file) => file.path);
-    throw Object.assign(new CopyError(409, 'copy_needs_look', `${status.care === 1 ? '1 file' : `${status.care} files`} in this work can run commands or change how your tools behave once in your folder, or ${status.care === 1 ? 'is a link' : 'are links'}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${status.care - 8} more` : ''}. Look at ${status.care === 1 ? 'it' : 'them'} on the copy (${meta.path}), then confirm to bring everything back. Nothing was changed in your folder.`), { care: names });
-  }
-  const kept = meta.brought?.tree ?? treeOf(meta, meta.base);
-  const patch = git(meta.root, ['diff', '--binary', '--full-index', '--no-renames', kept, status.tree], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 });
-  const apply = (extra) => git(meta.root, ['apply', '--whitespace=nowarn', ...extra, '-'], { input: patch, timeout: 300_000 });
-  try { apply(['--check']); } catch (error) {
-    throw new CopyError(409, 'copy_conflict', `Your folder changed in the same places since the copy was made, so the work does not fit as it is (${firstLine(error) || 'git refused'}). Nothing was changed in your folder, and the work is safe on the copy: ${meta.path} (branch ${meta.branch}).`);
-  }
-  try { apply([]); } catch (error) {
-    throw new CopyError(500, 'copy_apply_failed', `Bringing the work back stopped part-way (${firstLine(error) || 'git failed'}). Check your folder with git status. The work is still whole on the copy: ${meta.path}.`);
-  }
-  // Remember what was brought, held by a ref so git never prunes it while the copy lives.
-  try {
-    const commit = line(git(meta.root, ['commit-tree', status.tree, '-p', meta.base, '-m', `Cairn: work brought back from ${meta.id}`], { env: IDENTITY }));
-    git(meta.root, ['update-ref', refOf(meta), commit]);
-  } catch { /* the tree id alone still answers "was this brought back" until git prunes it */ }
-  meta.brought = { tree: status.tree, at: now().toISOString(), files: status.unrecovered };
-  writeMeta(copiesDir, meta);
-  return { brought: status.unrecovered, files: status.files, status: copyStatus(meta) };
-}
 
 /**
  * Remove a copy: its folder, its branch and its description. Refused with `copy_has_work` while it holds work
