@@ -232,6 +232,11 @@ Before bringing back, Cairn points out the files that can run commands or change
 your folder (tool settings such as `.claude/` or `.vscode/`, CI workflows, hooks, `.env` files, `package.json`)
 and links, and waits for a second click (`--yes` in a terminal). Look at them on the copy first.
 
+**Undo** takes what you brought back out of your folder again: exactly those changes, nothing you did elsewhere. If
+the same lines changed since, Cairn touches nothing and says so. The work is not lost: it counts as not brought back
+on its copy again, and **Put it back** returns it, even when the copy was removed since. Cairn keeps the last 40
+changes in `~/.cairn/workspace/landings/`.
+
 Cairn never deletes work on a copy without asking: removing a copy, or deleting the history of its session, stops
 and asks again while changes were not brought back. Files git ignores that were made on the copy (notes, build
 output, a `.env`) count too: bringing back leaves them on the copy, so copy what you need yourself before you
@@ -250,6 +255,7 @@ cairn workspace list                   # past sessions
 cairn workspace run --tool kiro --cwd E:\Code\my-app --copy "Add the export"   # on a separate copy
 cairn workspace copies                 # the copies and what each holds; --tidy removes the empty ones
 cairn workspace bring <session id>     # add a copy's changes to your folder
+cairn workspace undo <session id>      # take them out again; once more puts them back
 ```
 
 `run` prints each step, asks on the terminal when the agent needs approval (refuses when there is no terminal), stops
