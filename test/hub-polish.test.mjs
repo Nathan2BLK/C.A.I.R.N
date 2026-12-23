@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { HubData } from '../core/hub/data.mjs';
-import { healthChips, overviewModel, previewModel, proposalTitle } from '../hub/ui/lib/model.mjs';
+import { healthChips, overviewModel, previewModel, proposalTitle, resultToast } from '../hub/ui/lib/model.mjs';
 import { plainNote, scenarioTitle } from '../hub/ui/lib/format.mjs';
 import { GLOSSARY } from '../hub/ui/lib/glossary.mjs';
 import { SCENARIO_CATALOG } from '../hub/ui/lib/scenarios.mjs';
@@ -145,4 +145,10 @@ test('a low or narrow window keeps the last rail entry, the Workspace header and
   assert.match(css('screens/improvements.mjs'), /onReview=\$\{showDetail\}/);
   // The preview card is placed again once its last line is known: it ran off the bottom of the window on Team.
   assert.match(css('components/thing-layer.mjs'), /\[el, info\.key, lit\]/);
+});
+
+test('ui: a finished usage collection says what was read, not a file path', () => {
+  const said = (n) => resultToast('collect', { result: { sessionsSummarized: n }, log: ['Session summary: 3 sessions written to /home/me/.cairn/hub/sessions.json.'] }).title;
+  assert.equal(said(1), 'Usage collected: 1 recent session read');
+  assert.match(said(0), /No recent session/);
 });

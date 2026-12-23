@@ -339,3 +339,8 @@
 .trend.has-span .trend-bar:not(.is-in) { opacity: 0.28; }
 .trend.has-span .trend-bar.is-in { opacity: 1; }
 .trend-span-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px var(--p-space-4); min-height: 32px; margin: var(--p-space-3) 0 0; }
+
+/* Another range was asked: the figures of the earlier one stay, dimmed, until the new ones are here. */
+.uq-range-wait { display: flex; align-items: center; gap: var(--p-space-2); margin: 0; }
+.uq-old-range { display: contents; }
+.uq-old-range > * { opacity: 0.55; }

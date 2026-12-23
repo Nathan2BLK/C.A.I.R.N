@@ -401,6 +401,8 @@ async function mockProposalAction(name, body) {
   return envelope(`actions/${name}`, { action: name, preview: false, result: { id: detail.id, ...patch } }, verb === 'reject' ? [] : ['run the install action to update the rendered files']);
 }
 
+const RESTARTED = 'Cairn restarted since this page was opened. The page reconnects by itself when it can; if it does not, open Cairn again.';
+
 async function liveFetch(path, init) {
   let res;
   try {
@@ -408,12 +410,17 @@ async function liveFetch(path, init) {
     const headers = { 'X-Cairn-Token': token(), ...(init?.headers || {}) };
     res = await fetch(path, { cache: 'no-store', ...init, headers });
   } catch (err) {
+    watchSoon(500); // it may be restarting: the page says so, and reconnects as soon as it is back
     throw new ApiError('Cairn is not reachable.', { status: 0, resource: path, detail: String(err) });
   }
   const type = res.headers.get('content-type') || '';
   if (!type.includes('json')) throw new ApiError(`Unexpected response (${res.status}).`, { status: res.status || 0, resource: path });
   const json = await res.json();
-  if (!res.ok) { const e = new ApiError(json?.error?.message || json?.message || `Request failed (${res.status}).`, { status: res.status, resource: path, detail: json }); e.code = json?.error?.code; e.field = json?.error?.field ?? null; e.jobId = json?.error?.jobId ?? json?.jobId; throw e; }
+  // Each start of Cairn has its own key. A page opened before a restart holds the old one: look for the new boot
+  // now, which reloads the page, instead of at the next tick 30 s later.
+  const restarted = json?.error?.code === 'bad_token';
+  if (restarted) watchSoon(0);
+  if (!res.ok) { const e = new ApiError(restarted ? RESTARTED : json?.error?.message || json?.message || `Request failed (${res.status}).`, { status: res.status, resource: path, detail: json }); e.code = json?.error?.code; e.field = json?.error?.field ?? null; e.jobId = json?.error?.jobId ?? json?.jobId; throw e; }
   if (json.schema !== SCHEMA) throw new ApiError(`Unknown schema ${json.schema}.`, { status: res.status, resource: path });
   return json;
 }
