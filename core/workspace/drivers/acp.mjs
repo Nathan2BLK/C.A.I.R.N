@@ -13,7 +13,7 @@ import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
 import { createCallNotes, onlyOpensPages } from '../pages.mjs';
 import { kiroContextPercent } from '../../../hub/ui/lib/context-model.mjs';
-import { clipOutput, exitOf } from '../clip-output.mjs';
+import { clipOutput, exitOf, OUTPUT_CAP } from '../clip-output.mjs';
 
 const COMMAND_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
