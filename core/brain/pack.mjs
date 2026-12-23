@@ -1,3 +1,4 @@
+import { doubtLine, doubtsOnAnswer } from './doubts.mjs';
 import { DATA_NOTICE, instructionSignals } from './injection.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -107,7 +108,19 @@ function budgetFor(vault, requested) {
  */
 const DATE = /^\d{4}-\d{2}-\d{2}/;
 
-function assemblePack({ query: asked, entries, confidence, hint, budget, limit, excerpts, extra = {} }) {
+/** The excerpts of an answer by brain folder (path -> text), leaving out brains in another format. */
+function textsByVault(results, top) {
+  const groups = new Map();
+  for (const [position, { path, excerpt }] of results.entries()) {
+    const { vault, foreign } = top[position];
+    if (!excerpt || foreign) continue;
+    if (!groups.has(vault)) groups.set(vault, new Map());
+    groups.get(vault).set(path, excerpt);
+  }
+  return groups;
+}
+
+function assemblePack({ query: asked, entries, confidence, hint, budget, limit, excerpts, reader = {}, extra = {} }) {
   // The question is echoed back, and only the results can be trimmed: a very long question is shortened
   // to a quarter of the budget so the budget stays a guarantee.
   const query = estimateTokens(asked) > Math.floor(budget / 4) ? clip(asked, Math.floor(budget / 4)) : asked;
@@ -153,6 +166,16 @@ function assemblePack({ query: asked, entries, confidence, hint, budget, limit, 
       remaining -= estimateTokens(JSON.stringify({ section: head.section, excerpt })) + 4;
     }
   }
+  // A passage that says "not done yet" while a newer note covers the subject is marked where it is read.
+  for (const [root, texts] of textsByVault(results, top)) {
+    for (const [path, doubt] of doubtsOnAnswer(root, texts, reader)) {
+      const line = doubtLine(doubt);
+      const cost = estimateTokens(JSON.stringify({ doubt: line })) + 2;
+      if (cost > remaining) break;
+      remaining -= cost;
+      results.find((result, position) => result.path === path && top[position].vault === root).doubt = line;
+    }
+  }
   const pack = {
     query,
     confidence: confidence.band,
@@ -173,6 +196,7 @@ function assemblePack({ query: asked, entries, confidence, hint, budget, limit, 
       delete last.excerpt;
       delete last.section;
       delete last.flags;
+      delete last.doubt;
       if (!results.some((result) => result.excerpt !== undefined)) delete pack.dataNotice;
     } else {
       results.pop();
@@ -195,12 +219,13 @@ export async function buildContextPack(vault, query, options = {}) {
   const { ranked, confidence, plan, index, ladder } = await retrieveFromBrain(vault, query, { ...options, limit });
   const pack = assemblePack({
     query,
-    entries: ranked.map((entry) => ({ ...entry, vault, plan: entry.plan ?? plan })),
+    entries: ranked.map((entry) => ({ ...entry, vault, foreign: options.foreign, plan: entry.plan ?? plan })),
     confidence,
     hint: hintFor(confidence, ladder),
     budget,
     limit,
     excerpts: options.excerpts,
+    reader: { mcp: options.mcp, audience: options.audience, now: options.now },
   });
   return { pack, index, ladder };
 }
@@ -244,7 +269,7 @@ export async function buildRoutedPack(vault, query, options = {}) {
       ...(own ? {} : { mcp: true, audience: CROSS_BRAIN_AUDIENCE, readOnly: true, foreign: foreignProfile(brain) }),
     });
     read.push({ id, results: found.ranked.length, strategy: found.ladder.strategy, index: own ? found.index : null, ladder: found.ladder });
-    for (const entry of found.ranked.slice(0, limit)) entries.push({ ...entry, vault: brain.path, plan: entry.plan ?? found.plan, brain: id });
+    for (const entry of found.ranked.slice(0, limit)) entries.push({ ...entry, vault: brain.path, foreign: own ? null : foreignProfile(brain), plan: entry.plan ?? found.plan, brain: id });
     if (BANDS.indexOf(found.confidence.band) > BANDS.indexOf(confidence.band)) {
       confidence = found.confidence;
       hintLadder = found.ladder;
@@ -258,6 +283,8 @@ export async function buildRoutedPack(vault, query, options = {}) {
   };
   const pack = assemblePack({
     query, entries, confidence, hint: hintFor(confidence, hintLadder), budget, limit, excerpts: options.excerpts, extra,
+    // The strictest reader of the route: a newer note of another brain is named only when it may cross over.
+    reader: { mcp: true, audience: route.selected.every(({ id }) => id === OWN_BRAIN) ? null : CROSS_BRAIN_AUDIENCE },
   });
   return { pack, route, read };
 }

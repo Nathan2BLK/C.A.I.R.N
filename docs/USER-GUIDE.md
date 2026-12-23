@@ -56,7 +56,7 @@ cairn budget                # always-loaded word budgets per tool for the enable
 cairn check --strict        # lint, budgets and render determinism together (what CI runs)
 cairn audit                 # deterministic audit: budgets, unused agents and skills, duplicates, drift, cost
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
-cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model (early feature)
+cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model
 cairn policy                # the organisation policy of the installed org packs, and every violation
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
@@ -155,18 +155,13 @@ Some features are finished and tested but presented in a later version, so that 
 To use one now, open **Settings › Early features** in the app and turn it on, or from a terminal:
 
 ```bash
-cairn config set preferences.earlyFeatures brain-map,forecast-calendar   # a list; `null` turns them all off again
+cairn config set preferences.earlyFeatures <name>,<name>   # a list; `null` turns them all off again
 cairn config get preferences.earlyFeatures
 ```
 
-| Name | What it is | Arrives in |
-|---|---|---|
-| `brain-map` | The Map tab of each brain | 1.2 |
-| `brain-adaptation` | [How Cairn reads a brain in another format](#how-cairn-reads-it-the-adaptation-card): `cairn brain adaptation` | 1.2 |
-| `pack-recipes` | [Recipes in packs](#recipes-exact-answers-without-a-model): fixed steps Cairn carries out itself, without a model | 1.2 |
-| `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
+No feature is waiting at the moment, so the section does not show in Settings.
 
-Nothing else changes when you turn one on or off: what you made with it stays (a field map Cairn saved for a brain stays), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
+Nothing else changes when you turn one on or off: what you made with it stays, and in the version that brings it the feature is simply there, for good: its switch leaves this list.
 
 ## Daily brain use
 
@@ -289,7 +284,7 @@ How the words are matched:
 
 Across languages, be honest about the limit: without a glossary or a provider, only words the two languages share cross over. The repository measures it (`evals/brain/queries-multilingual.json`, 50 questions in French, English, Chinese and Japanese): same-language, accent-free and no-space questions reach 100% recall at 5, cross-language questions 42% alone and 92% with a 20-line glossary. See [EVAL.md](EVAL.md).
 
-Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence. Never the question, never note content. `cairn brain usage` sums it.
+Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence, and an opaque key for each note given (a hash of its id, so `cairn brain garden` can count use). Never the question, never a note's name or content. `cairn brain usage` sums it.
 
 `cairn usage savings [--days N] [--json]` turns that ledger into an estimate of what the brain saved, for a presentation or the hub (`GET /api/usage/savings`): the questions asked to the brain (`ask` and `search`) and how many it answered, the tokens the answers returned, the tokens of the full notes they came from (whole files, with the same estimator as the budgets), the tokens avoided and the ratio. It is labelled an estimate, with its method in one line. `ask` and `search` rows record the size of their source notes (`source_tokens`, `source_notes`, `source_missing`) since this version; older rows are reported as *not measurable*, never guessed.
 
@@ -684,16 +679,23 @@ cairn brain garden --json
 | `superseded-linked` | warn | A current note links to a superseded (or deprecated, archived, obsolete) note; the replacement's own links do not count. |
 | `broken-link` | warn | A wikilink, embed or Markdown link to no file, note title or alias of the brain (links in code are not read). |
 | `stale-undated`, `inbox-undated` | info | No date to tell the age from. |
+| `out-of-date` | warn | The note says something is not finished ("not merged yet", "still pending", "en attente"), nobody checked it for 7 days or more, and a **newer** note covers the same subject, or says the pull request it names is merged. Read both, then update the sentence, or record the check (`cairn brain set <note> verified=<today>`). |
+| `replaced-current` | warn | Another note says it replaces this one (`supersedes`), but this one still reads as current, so your tools can be given either. |
+| `open-claim` | info | The same kind of sentence, old, with no newer note about it. Not listed for work items, whose job is to hold open points. |
+| `never-used` | info | No AI tool was given this note, counted only once there are at least 60 days and 100 questions to tell from. |
 
 It does not repeat what other checks report, it counts them and names the command: a missing summary or one outside 40-200 characters is a `cairn brain lint` finding, and two notes whose bodies are 80 % the same text are a `cairn brain doctor` finding (`near-duplicate`). At most 50 findings per kind are listed; the rest are counted (`omitted` in `--json`). Unreadable files and notes hidden by classification are counted too (`skipped`).
 
 The limits are set in `_brain/config.json`; an invalid value falls back to its default and is printed:
 
 ```json
-{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14 } }
+{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14, "openDays": 7 } }
 ```
 
-`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). `openDays` is the age from which a "not done yet" sentence is checked against newer notes (`null`: never). Within a kind, the notes your tools were given most often come first. There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+
+The same check runs when a tool reads a note. If the passage it is given says "not done yet" and a newer note covers the subject, the answer of `brain ask`, `brain_context` and `brain_get` carries one more line, `doubt`: the sentence, its date and the newer note to open. It is counted in the answer's token budget, it is fixed rules only, and a note is never changed or hidden because of it. Brains of more than 3,000 notes are checked by `brain garden` only.
+
 ### `cairn brain timeline`: a project's history for a presentation
 
 ```powershell
@@ -764,8 +766,6 @@ The **card** joins what Cairn measures with what the author declares (see [The c
 
 ### Recipes: exact answers without a model
 
-> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures pack-recipes` (see [Early features](#early-features)).
-
 An AI that counts, adds up or compares long lists by hand reads every line, costs tokens and can be wrong. A pack can hold **recipes** instead: tasks written once as fixed steps, which Cairn carries out itself. The agent names the recipe and the file, and gets the finished answer; the file never goes through the model.
 
 ```bash
@@ -780,8 +780,6 @@ A recipe never starts by itself: you run it, or an agent asks for it through the
 To write one, start a pack with a working example: `cairn pack new my-pack --kinds recipes`, then change the columns to yours and check with `cairn recipe test --pack my-pack`. The steps you can use (read, match, keep, calculate, lookup, group, compare, sort…) are in the [specification](SPEC.md#recipes). Give each recipe an example with the answer you expect: Cairn replays it each time the pack is added or updated, and refuses the pack when the answer differs.
 
 ### Leave weekends and holidays out of the forecast
-
-> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures forecast-calendar` (see [Early features](#early-features)).
 
 The quota cards on **Usage** project where your Copilot or Kiro credits will be at the reset, at the pace you have kept so far. If you do not work at weekends or go on holiday, that projection is too high: the pace already includes the days you rested and the days ahead count as if you will work them all.
 
@@ -1080,8 +1078,6 @@ A brain that does not follow Cairn's format (no `_brain` folder, unknown or miss
 Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`), or adopt it in place.
 
 #### How Cairn reads it: the adaptation card
-
-An early feature: turn on *Adaptation card for outside brains* in Settings › Early features, or set `CAIRN_FEATURES=brain-adaptation`.
 
 ```bash
 cairn brain adaptation ~/notes/wiki                    # look at a folder before adding it

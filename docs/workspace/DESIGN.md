@@ -222,6 +222,15 @@ last tree brought back (or the starting commit) is applied to the person's folde
 all of it or nothing. No commit is made in the person's repository. The tree brought back is held by
 `refs/cairn/brought/<id>` so the next bring-back carries only what is new.
 
+**Taking it out again.** `core/workspace/landings.mjs`: each application is a *landing*, kept as the exact patch
+plus a small description (files, trees before and after, SHA-256 of the patch) in
+`<Cairn home>/workspace/landings/`. `undoLanding` applies the patch in reverse, checked first: all of it or nothing
+(`undo_conflict`). The copy's "last tree brought back" returns to what it was, so the work counts as not brought
+back again and the copy cannot be removed without asking. Only the last landing of a copy can move
+(`landing_not_last`). `putBackLanding` returns it, also when the copy is gone; an undone landing whose copy is
+gone is never pruned, because it is then the only place that work exists. `land` also takes chosen files, from
+several copies of the same start, matched against git's own list of changes; one file cannot come from two copies.
+
 **Looking before bringing back.** Bringing back writes into the person's folder. Pending files that can run
 commands or steer a tool there (`protectedPath` of `core/security/edit-scope.mjs`: tool settings, CI workflows,
 hooks, env files, `package.json`) and links are marked `care` in the status; `bringBack` refuses
