@@ -14,7 +14,7 @@ import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
 import { handover } from './handover.mjs';
 import { assess, decide, FULL_TRUST_MINUTES, seenAfter } from './autonomy.mjs';
-import { hasStrictRule, normalizeRules, rulesProblem, strictestRules } from '../../hub/ui/lib/autonomy-rules.mjs';
+import { hasStrictRule, normalizeRules, rulesForAnyAgent, rulesProblem, strictestRules } from '../../hub/ui/lib/autonomy-rules.mjs';
 import { toolTitle } from './titles.mjs';
 import { validAgent, validModel, validOptionValue, validToolSessionId } from './argv-values.mjs';
 import { rememberToolOptions } from './options.mjs';
@@ -23,6 +23,9 @@ import { parseJson } from '../fs/json.mjs';
 import { bringBack, COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, workPlaces } from './copies.mjs';
 import { ProjectStore, PROJECT_COLORS, PROJECT_ID, cleanName, projectFolder, projectId } from './projects.mjs';
 import { CreationIndex } from './creations.mjs';
+
+// The tools that name the agent behind each request (their helpers included). The others are judged as one.
+const SAYS_AGENT = new Set(['claude-code', 'copilot']);
 
 export const MAX_LIVE = 8;
 export const MAX_MEMORY = 5000;
@@ -249,7 +252,9 @@ export class WorkspaceManager {
     const context = { cwd: rec.state.cwd, cairnHome: this.cairnHome, seen: rec.meta.seen ?? {}, seams: { platform: this.platform } };
     const risk = assess(request, context);
     const level = rec.state.mode === 'full' && !(Date.now() < (rec.trustUntil ?? 0)) ? 'ask' : rec.state.mode ?? 'ask';
-    const { answer, why, rule } = decide({ level, risk, rules: this.#rulesFor(rec), agents: this.#askers(rec, request.agent) });
+    // A tool that never says which agent asks: a rule for one agent holds for all of the session.
+    const rules = SAYS_AGENT.has(rec.meta.tool) ? this.#rulesFor(rec) : rulesForAnyAgent(this.#rulesFor(rec));
+    const { answer, why, rule } = decide({ level, risk, rules, agents: this.#askers(rec, request.agent) });
     return { answer, why, once: hasStrictRule(this.#rulesFor(rec)), risk: { level: risk.level, reason: risk.reason, actions: risk.actions, ...(rule === 'ask' || risk.guarded ? { held: true } : {}) } };
   }
 
