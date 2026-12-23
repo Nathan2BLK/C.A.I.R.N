@@ -12,8 +12,9 @@ import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
 import { createCallNotes, onlyOpensPages } from '../pages.mjs';
+import { clipOutput, exitOf } from '../clip-output.mjs';
 
-const OUTPUT_CAP = 4000;
+const COMMAND_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
 const STATUS = { pending: 'pending', in_progress: 'in_progress', completed: 'completed', failed: 'failed' };
 
@@ -232,8 +233,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       if (agent) callAgents.set(id, agent);
       if (update.rawInput?.command) { if (callCommands.size > 500) callCommands.clear(); callCommands.set(id, fullInput(update.rawInput)); }
       const helper = typeof update.rawInput?.agent_type === 'string' && update.rawInput.agent_type ? update.rawInput : null;
+      // The whole command: read by the proof of what the agent says (hub/ui/lib/proof.mjs), never by an approval.
+      const ran = update.rawInput?.command ? fullInput(update.rawInput) : null;
       emit({ type: 'tool.call', id, agent, name: update.title ?? null, kind: helper ? 'agent' : kind ?? 'other', title: update.title || 'Tool call', detail: inputSummary(update.rawInput),
-        locations: pathsOf(update.locations), status: STATUS[update.status] ?? 'pending' });
+        ...(typeof ran === 'string' && ran ? { command: ran.slice(0, COMMAND_CAP) } : {}), locations: pathsOf(update.locations), status: STATUS[update.status] ?? 'pending' });
       if (helper) {
         openAgents.set(id, { name: helper.agent_type, key: null });
         emit({ type: 'agent.started', id, parent: agent || 'main', name: helper.agent_type.slice(0, 80), description: typeof helper.description === 'string' ? helper.description.slice(0, 200) : null });
@@ -241,8 +244,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       if (opening) return;
     }
     const output = textOf(update.content) || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
+    // `exit`: how the command ended, only when the tool says it (many mark a call completed whatever its exit status).
+    const exit = exitOf(update.rawOutput);
     emit({ type: 'tool.update', id, status: STATUS[update.status] ?? undefined, title: update.title ?? undefined,
-      output: output ? output.slice(0, OUTPUT_CAP) : undefined, locations: pathsOf(update.locations) });
+      output: output ? clipOutput(output) : undefined, ...(exit === null ? {} : { exit }), locations: pathsOf(update.locations) });
     if (openAgents.has(id) && (update.status === 'completed' || update.status === 'failed')) {
       openAgents.delete(id);
       emit({ type: 'agent.ended', id, ok: update.status === 'completed' });

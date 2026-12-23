@@ -12,6 +12,7 @@ import { parseJson } from '../../fs/json.mjs';
 import { hasStrictRule } from '../../../hub/ui/lib/autonomy-rules.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
 import { isPageInput } from '../pages.mjs';
+import { clipOutput } from '../clip-output.mjs';
 
 // auto and full keep Claude Code asking: Cairn answers, so its rules see every request (autonomy.mjs).
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan', auto: 'default', full: 'default' };
@@ -59,7 +60,7 @@ export function claudeOptions({ model = null, effort = null, live = true } = {})
     { id: 'effort', name: 'Effort', category: 'effort', type: 'select', value: effort || 'default', live: false, description: 'How long the model thinks. Set when the session starts.', choices: CLAUDE_EFFORTS.map((e) => ({ ...e, group: null })) },
   ];
 }
-const OUTPUT_CAP = 4000;
+const COMMAND_CAP = 4000;
 
 /** Where Grep and Glob look: the session folder unless they say another; a pattern can lead out too. */
 function searchedIn(name, input, cwd) {
@@ -97,9 +98,21 @@ export function describeClaudeTool(name, input = {}) {
 }
 
 function resultText(content) {
-  if (typeof content === 'string') return content.slice(0, OUTPUT_CAP);
-  if (Array.isArray(content)) return content.map((part) => (part?.type === 'text' ? part.text : part?.type === 'image' ? '[image]' : '')).join('\n').slice(0, OUTPUT_CAP);
-  return content == null ? '' : JSON.stringify(content).slice(0, OUTPUT_CAP);
+  if (typeof content === 'string') return clipOutput(content);
+  if (Array.isArray(content)) return clipOutput(content.map((part) => (part?.type === 'text' ? part.text : part?.type === 'image' ? '[image]' : '')).join('\n'));
+  return content == null ? '' : clipOutput(JSON.stringify(content));
+}
+
+/**
+ * How a Bash call ended, for the proof of what the agent says (hub/ui/lib/proof.mjs). Claude Code marks the result
+ * as an error when the command ends with another status than 0 and opens it with "Exit code N". A command left in
+ * the background has no end yet: nothing is said.
+ */
+export function bashExit(block, background) {
+  if (background) return null;
+  if (!block.is_error) return 0;
+  const said = /^\s*Exit code (\d{1,3})\b/.exec(typeof block.content === 'string' ? block.content : resultText(block.content));
+  return said ? Number(said[1]) : null;
 }
 
 const STOP_FOR = { success: 'end_turn', error_max_turns: 'max_turns', error_max_budget_usd: 'max_budget', error_during_execution: 'error' };
@@ -148,6 +161,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     emit({ type: 'usage', step: id, agent: agent || null, model: model || null, ...numbers });
   };
   const agentCalls = new Set();
+  const bashCalls = new Map(); // Bash call id -> left in the background
   const pendingPermissions = new Map(); // request_id -> { input }
   let controlSeq = 0;
   let interrupted = false;
@@ -209,7 +223,10 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
           else if (block.type === 'thinking' && block.thinking) emit({ type: 'thought', id, agent: parent, text: block.thinking });
           else if (block.type === 'tool_use') {
             const { command: _command, agentNote, ...described } = describeClaudeTool(block.name, block.input);
-            emit({ type: 'tool.call', id: block.id, agent: parent, name: block.name, ...described, detail: described.detail ?? agentNote ?? null, status: 'in_progress' });
+            // The whole command and whether it was left in the background: read by the proof, never by an approval.
+            const ran = block.name === 'Bash' && typeof _command === 'string' ? { command: _command.slice(0, COMMAND_CAP), background: block.input?.run_in_background === true } : null;
+            if (ran) { if (bashCalls.size > 500) bashCalls.clear(); bashCalls.set(block.id, ran.background); }
+            emit({ type: 'tool.call', id: block.id, agent: parent, name: block.name, ...described, ...(ran ?? {}), detail: described.detail ?? agentNote ?? null, status: 'in_progress' });
             if (described.kind === 'agent') {
               agentCalls.add(block.id);
               emit({ type: 'agent.started', id: block.id, parent: parent || 'main', name: block.input?.subagent_type || 'general-purpose', description: block.input?.description ?? null });
@@ -225,7 +242,8 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         const blocks = Array.isArray(msg.message?.content) ? msg.message.content : [];
         for (const block of blocks) {
           if (block.type !== 'tool_result') continue;
-          emit({ type: 'tool.update', id: block.tool_use_id, status: block.is_error ? 'failed' : 'completed', output: resultText(block.content) });
+          const exit = bashCalls.has(block.tool_use_id) ? bashExit(block, bashCalls.get(block.tool_use_id)) : null;
+          emit({ type: 'tool.update', id: block.tool_use_id, status: block.is_error ? 'failed' : 'completed', output: resultText(block.content), ...(exit === null ? {} : { exit }) });
           if (agentCalls.has(block.tool_use_id)) emit({ type: 'agent.ended', id: block.tool_use_id, ok: !block.is_error });
         }
         break;

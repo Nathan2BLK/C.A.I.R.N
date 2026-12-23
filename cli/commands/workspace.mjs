@@ -5,6 +5,7 @@
 //   cairn workspace run --tool <id> [--cwd <dir>] [--copy] [--level ask|edits|plan|auto] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
 //   cairn workspace copies [--tidy] [--json] [--home <dir>]
 //   cairn workspace bring <session id> [--yes] [--home <dir>]
+//   cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
 // `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
 // (refused when there is no terminal to ask), stops after the first turn and keeps the history for the hub.
 import { spawn } from 'node:child_process';
@@ -14,6 +15,7 @@ import { childEnv } from '../../core/security/child-env.mjs';
 import { WorkspaceManager } from '../../core/workspace/manager.mjs';
 import { SignInService, signInLaunch } from '../../core/workspace/signin.mjs';
 import { PERMISSION_LEVELS, workspaceTools } from '../../core/workspace/tools.mjs';
+import { VERDICT_WORDS } from '../../hub/ui/lib/proof.mjs';
 
 // Full trust needs its warning and its stop button on screen: only the Workspace offers it.
 const CLI_LEVELS = PERMISSION_LEVELS.filter((level) => level !== 'full');
@@ -24,6 +26,7 @@ const USAGE = `Usage:
   cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--copy] [--level ${CLI_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
   cairn workspace copies [--tidy] [--json] [--home <dir>]
   cairn workspace bring <session id> [--yes] [--home <dir>]
+  cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
 
 --copy runs the session on a separate copy of --cwd (a git worktree kept by Cairn); your folder stays as it
 is until \`cairn workspace bring <session id>\` applies the work to it. A copy is not a sandbox.
@@ -31,9 +34,28 @@ copies lists the separate copies and what each holds; --tidy removes those that 
 have no session left. A copy with work that was not brought back, or with files git ignores that exist
 only there, is never removed by --tidy.
 bring names the files that can run commands or steer a tool in your folder (tool settings, CI workflows,
-hooks, env files, package.json) and links, and brings nothing until you repeat it with --yes.`;
+hooks, env files, package.json) and links, and brings nothing until you repeat it with --yes.
+proof sets what the agent said at the end of a turn (tests pass, it builds, committed, done) against what the
+session shows: the commands that ran, how each ended, the files changed after. Each claim is proved, not
+verified or contradicted, with the reason. Cairn runs nothing for it. Exit code: 0 proved or nothing
+claimed, 2 not verified, 3 contradicted (1: no such session or turn).`;
 
-const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model']);
+const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model', '--turn']);
+
+const PROOF_MARK = { proved: '[proved]      ', unverified: '[not verified]', contradicted: '[contradicted]' };
+const PROOF_EXIT = { none: 0, proved: 0, unverified: 2, contradicted: 3 };
+
+/** A proof (`cairn.proof/1`) as terminal lines: the verdict, each claim with its reason, then what Cairn cannot see. */
+export function formatProof(proof) {
+  if (!proof.finished) return `Turn ${proof.turn} is not finished yet: there is nothing to set against the session.`;
+  if (proof.verdict === 'none') return `Turn ${proof.turn}: the agent claimed nothing Cairn can set against the session (no "tests pass", "it builds", "committed" or "done" after a change).`;
+  const lines = [`Turn ${proof.turn}: ${VERDICT_WORDS[proof.verdict]}`, ''];
+  for (const claim of proof.claims) {
+    lines.push(`${PROOF_MARK[claim.verdict]} ${claim.label}: "${claim.quote}"`, `                 ${claim.reason}`);
+  }
+  lines.push('', ...proof.limits.map((line) => `Note: ${line}`));
+  return lines.join('\n');
+}
 
 function parse(args) {
   const options = { json: false, code: false, words: [] };
@@ -165,6 +187,17 @@ export async function runWorkspace(args = [], {
     } catch (error) { writeErr(`${error.message}${error.code === 'copy_needs_look' ? `\nTo bring everything back: cairn workspace bring ${id} --yes` : ''}\n`); return 1; }
   }
 
+  if (verb === 'proof') {
+    const id = options.words[0];
+    if (!id) { writeErr(`proof needs a session id (see \`cairn workspace list\`).\n${USAGE}\n`); return 1; }
+    if (options.turn !== undefined && !/^\d{1,6}$/.test(options.turn)) { writeErr('--turn takes a whole number.\n'); return 1; }
+    try {
+      const proof = makeManager({ cairnHome: home, env }).proof(id, { turn: options.turn === undefined ? null : Number(options.turn) });
+      write(options.json ? `${JSON.stringify(proof, null, 2)}\n` : `${formatProof(proof)}\n`);
+      return PROOF_EXIT[proof.verdict] ?? 1;
+    } catch (error) { writeErr(`${error.message}\n`); return 1; }
+  }
+
   if (verb !== 'run') { writeErr(`Unknown workspace command: ${verb}\n${USAGE}\n`); return 1; }
   const text = options.words.join(' ').trim();
   if (!options.tool || !text) { writeErr(`run needs --tool and a message.\n${USAGE}\n`); return 1; }
@@ -208,6 +241,12 @@ export async function runWorkspace(args = [], {
       if (event.type === 'session.ended') {
         if (event.reason === 'failed') code = 1;
         signal?.off?.('SIGINT', stop);
+        if (!options.json) {
+          // What the agent said at the end, set against what the session shows.
+          let line = null;
+          try { line = manager.get(session.id).summary.proof?.text ?? null; } catch { /* the history stays readable with `cairn workspace proof` */ }
+          if (line) write(`${line}\n`);
+        }
         if (!options.json) write(`History kept: ${session.id} (Workspace in the hub, or \`cairn workspace list\`).\n`);
         if (!options.json && options.copy) write(`The work is on a separate copy. Bring it to your folder with: cairn workspace bring ${session.id}\n`);
         return code;

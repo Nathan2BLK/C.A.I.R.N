@@ -13,6 +13,7 @@
 //   POST /api/workspace/copies                           { tidy: true }: remove the copies that hold nothing to lose and have no session left
 //   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
+//   GET  /api/workspace/sessions/<id>/proof?turn=        what a finished turn claims, set against what the session shows
 //   GET  /api/workspace/signin                           is each tool signed in (asked only when a screen needs it)
 //   GET  /api/workspace/signin/<tool>                    one tool, and how its sign-in goes
 //   POST /api/workspace/signin/<tool>/<verb>             check | start { useCode, again } | cancel: the tool's own sign-in
@@ -188,6 +189,13 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         const wait = Math.min(Math.max(Number(params.get('wait') ?? 0) || 0, 0), 25_000);
         if (!Number.isInteger(after) || after < 0) throw new HubError(400, 'invalid_query', 'after must be a whole number');
         envelope(res, 'workspace/events', { data: await ensure().waitEvents(id, after, wait) });
+        return true;
+      }
+      if (verb === 'proof') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const turn = params.get('turn');
+        if (turn !== null && !/^\d{1,6}$/.test(turn)) throw new HubError(400, 'invalid_query', 'turn must be a whole number');
+        envelope(res, 'workspace/proof', { data: ensure().proof(id, { turn: turn === null ? null : Number(turn) }) });
         return true;
       }
       if (verb === 'copy') {

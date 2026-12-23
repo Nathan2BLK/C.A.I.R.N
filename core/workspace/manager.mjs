@@ -8,6 +8,7 @@ import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { redactSecrets } from '../brain/secrets.mjs';
 import { logEvent } from '../log/events.mjs';
 import { applyEvent, emptySession, reduceEvents, sessionSummary } from '../../hub/ui/lib/workspace-events.mjs';
+import { sessionProof } from '../../hub/ui/lib/proof.mjs';
 import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
@@ -39,7 +40,9 @@ const MASKED_FIELDS = ['text', 'output', 'detail', 'title', 'brief'];
 
 function mask(event) {
   let changed = null;
-  for (const field of MASKED_FIELDS) {
+  // The whole command of a step is kept for the proof (hub/ui/lib/proof.mjs): masked like its title and its output.
+  // A question keeps its command as it is: nobody should allow what they were not shown whole.
+  for (const field of event.type === 'tool.call' ? [...MASKED_FIELDS, 'command'] : MASKED_FIELDS) {
     if (typeof event[field] !== 'string' || !event[field]) continue;
     const { text, count } = redactSecrets(event[field]);
     if (count) { changed = changed ?? { ...event }; changed[field] = text; }
@@ -358,6 +361,16 @@ export class WorkspaceManager {
   get(id) {
     const rec = this.#record(id);
     return { summary: this.#summary(rec), state: rec.state };
+  }
+
+  /**
+   * What a turn of the session claims, set against what the session shows (hub/ui/lib/proof.mjs): the last finished
+   * turn unless `turn` names another. Read only: nothing is run and nothing is written.
+   */
+  proof(id, { turn = null } = {}) {
+    const { state } = this.#record(id);
+    if (turn !== null && (!Number.isInteger(turn) || turn < 1 || turn > state.turn)) throw new WorkspaceError(400, 'invalid_turn', `turn must be a whole number from 1 to ${Math.max(1, state.turn)} for this session.`);
+    return sessionProof(state, { turn });
   }
 
   /** Events after `after`. `reset` says the caller missed events and must reload the session. */
