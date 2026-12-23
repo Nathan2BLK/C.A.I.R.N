@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { readPackFolder } from '../../core/packs.mjs';
-import { enabledRecipes, findRecipe, recipesOff } from '../../core/recipes/registry.mjs';
+import { enabledRecipes, findRecipe } from '../../core/recipes/registry.mjs';
 import { replayExamples, runRecipe } from '../../core/recipes/run.mjs';
 import { RecipeError } from '../../core/recipes/values.mjs';
 import { describeRecipe } from '../../core/recipes/words.mjs';
@@ -45,8 +45,6 @@ export function runRecipeCommand(args) {
     const { values, positional } = options(args);
     const [command, name, ...rest] = positional;
     if (!['list', 'show', 'run', 'test'].includes(command)) throw new RecipeError(USAGE);
-    const off = recipesOff({ home: values.home });
-    if (off) throw new RecipeError(off);
     if (command !== 'run' && (rest.length || values.folder)) throw new RecipeError(USAGE);
     const print = (value) => console.log(JSON.stringify({ schema: `cairn.recipe-${command}/1`, ...value }, null, 2));
     const recipes = recipesFor(values);

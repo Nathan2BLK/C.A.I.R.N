@@ -10,7 +10,6 @@ import {
 import { cardFix, ENCRYPTIONS, LOCATIONS, POLICIES, PRIVACY_LEVELS, PRIVATE_NOTE_RULES, readCard, suggestCard, writeCard } from '../brain/cards.mjs';
 import { keepAdaptation } from '../brain/adapt.mjs';
 import { adaptationSentence, describeForeignBrain } from '../brain/adaptation.mjs';
-import { featureOn } from '../features.mjs';
 import {
   ADAPTED_ROLES, CLASSIFICATIONS, detectBrainFormat, FOREIGN_DEFAULTS, FOREIGN_NOTICE, foreignIsClosed, foreignProfile, normalizeAdaptation,
 } from '../brain/foreign.mjs';
@@ -493,7 +492,7 @@ export function brainAddPlan(body, { vault, home, userHome } = {}) {
     notes.push(...foreignNotes(id, foreignProfile(entry)));
     if (!clone) {
       const described = { ...entry };
-      const adaptation = describeForeignBrain(described, { adapt: featureOn('brain-adaptation', { home }) });
+      const adaptation = describeForeignBrain(described);
       card = described.card;
       if (adaptation) notes.push(adaptationSentence(adaptation));
     }
@@ -610,7 +609,7 @@ export async function applyBrainAdd(plan, { vault, home, git: gitSeam } = {}) {
     }
   }
   if (entry.format === 'foreign') {
-    const adaptation = describeForeignBrain(entry, { adapt: featureOn('brain-adaptation', { home }) });
+    const adaptation = describeForeignBrain(entry);
     if (adaptation && plan.mode !== 'register') notes.push(adaptationSentence(adaptation));
   }
   else {
