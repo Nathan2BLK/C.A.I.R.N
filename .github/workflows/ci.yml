@@ -94,7 +94,7 @@ jobs:
        github.event.pull_request.base.ref == 'main' &&
        !github.event.pull_request.draft)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       # Tests make their own git repositories (backups, pack clones) without .gitattributes; with the
       # runner's autocrlf=true their checkouts would turn LF into CRLF. Cairn's own files are LF via .gitattributes.
