@@ -1,6 +1,3 @@
-// Control panel slot "guarantees": the promises of Cairn, checked on this laptop.
-// Fill it with the object panels/index.mjs describes (id: 'guarantees', title, lede, Tile, Page?, useSignal?).
-export default null;
 // Control › Guarantees: what Cairn promises, checked on this computer (GET /api/guarantees, the same
 // answer as `cairn guarantees --json`). The look only reads: nothing changes, nothing goes online and
 // no model is called. The panel contract (title, lede, Tile, Page, useSignal) is panels/index.mjs.

@@ -1,5 +1,4 @@
 /* Styles of the Control panel "learning" (panels/learning.mjs). Prefix every class with cp-learning-. */
-/* Styles of the Control panel "learning" (panels/learning.mjs). Prefix every class with cp-learning-. */
 .cp-learning { display: grid; gap: var(--grid-gap); }
 .cp-learning-switch { display: flex; align-items: flex-start; gap: var(--p-space-6); padding: var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
 .cp-learning-switch h2 { margin: 0 0 var(--p-space-1); font-size: var(--p-text-lg); }

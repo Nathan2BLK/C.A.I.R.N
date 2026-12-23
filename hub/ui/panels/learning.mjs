@@ -1,6 +1,3 @@
-// Control panel slot "learning": what the brains learnt from each session.
-// Fill it with the object panels/index.mjs describes (id: 'learning', title, lede, Tile, Page?, useSignal?).
-export default null;
 // Control panel "learning": what the person told their AI tools and may want kept, what comes back at the start of
 // each session, and the notes a newer one seems to have overtaken. Reads GET /api/learning; every write goes
 // through a learn-* action, after its preview (docs/hub/API.md).
