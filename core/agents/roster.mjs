@@ -1,5 +1,5 @@
-import { BASE_PACK, resolvePackSet, selectedModes, selectedPackAgents, shippedPackOrder } from '../packs.mjs';
-import { agentsOffLine } from '../pack-choices.mjs';
+import { BASE_PACK, resolvePackSet, selectedPackAgents, shippedPackOrder } from '../packs.mjs';
+import { agentNeeds, agentsOffLine } from '../pack-choices.mjs';
 import { ROSTER_HARNESSES } from './builtins.mjs';
 import { withModes } from './modes.mjs';
 import { assertRosterText } from './roster-text.mjs';
@@ -99,7 +99,11 @@ export function withRoster(contract, roster) {
  */
 export function renderableAgent(agent, { packs, harness }) {
   if (agent.name !== COORDINATOR) return agent;
-  const contract = withModes(agent.contract, selectedModes(packs));
-  const off = agentsOffLine(resolvePackSet([...packs]).agentsOff.map(({ name }) => name));
+  const { modes, agents, agentsOff, modulesOff } = resolvePackSet([...packs]);
+  const contract = withModes(agent.contract, modes);
+  // An agent of a module the person left out is named only when a mode still mentions it: nobody else asks for it.
+  const here = new Set(agents.map(({ name }) => name));
+  const missing = modulesOff.flatMap((module) => module.agents).filter((name) => !here.has(name) && agentNeeds(name, { modes }).length > 0);
+  const off = agentsOffLine([...new Set([...agentsOff.map(({ name }) => name), ...missing])]);
   return { ...agent, contract: withRoster(contract, [off, rosterSection({ packs, harness })].filter(Boolean).join('\n\n')) };
 }

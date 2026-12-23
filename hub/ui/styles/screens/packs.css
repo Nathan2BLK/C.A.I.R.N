@@ -90,6 +90,25 @@
 .pk-item-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .pk-item-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
+/* Optional modules: a profile picks them in one go, then one switch each. */
+.pk-modules { margin-top: var(--grid-gap); height: auto; }
+.pk-modules .card-count { white-space: nowrap; }
+.pk-profiles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: var(--p-space-4) 0 0; }
+.pk-profile {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 999px;
+  background: transparent; color: var(--text); font: inherit; font-size: var(--p-text-sm); cursor: pointer;
+}
+.pk-profile:hover { background: var(--surface-2); }
+.pk-profile:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.pk-profile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; cursor: default; }
+.pk-module-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 var(--p-space-8); margin: var(--p-space-4) 0 0; padding: 0; list-style: none; }
+.pk-module { display: flex; align-items: flex-start; gap: var(--p-space-3); padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.pk-module-text { flex: 1; min-width: 0; }
+.pk-module-text p { margin: 0; overflow-wrap: anywhere; }
+.pk-module-text p + p { margin-top: 2px; }
+.pk-module-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.pk-module.is-off .pk-module-name, .pk-items li.is-off .pk-item-name code, .pk-items li.is-off .pk-item-text { color: var(--text-3); }
+
 /* What is inside a part, in the side panel (components/pack-part.mjs). */
 .pp { display: flex; flex-direction: column; gap: var(--p-space-5); }
 .pp p, .pp ul, .pp ol { margin: 0; }

@@ -7,6 +7,7 @@ import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { useAsk, useResource, invalidate } from '../lib/hooks.mjs';
 import { action as postAction, apiMode, recordInstallMock, setMockOverride } from '../lib/api.mjs';
 import { confirmAction } from '../lib/ui.mjs';
+import { useFeature } from '../lib/features.mjs';
 import { href } from '../lib/router.mjs';
 import { setupModel, mockAfterPack, resultSetup, packSourceResult } from '../lib/model-setup.mjs';
 import { packsView, packFilter, PACK_FILTERS } from '../lib/model-packs.mjs';
@@ -23,6 +24,24 @@ import { PackArt } from '../components/pack-art.mjs';
 import { thing } from '../lib/things.mjs';
 import { packThing, partThing } from '../components/thing-kinds.mjs';
 import { openPackPart } from '../components/pack-part.mjs';
+
+// While optional modules are switched off every pack is whole (the server sends no choice then; the sample always has one).
+function withoutChoice(d) {
+  const packs = d && d.packs;
+  return packs && Array.isArray(packs.available) ? { ...d, packs: { ...packs, available: packs.available.map(({ choice: _choice, ...p }) => p) } } : d;
+}
+
+// Sample data: the same for the optional modules.
+function mockAfterModules(env, pack, next) {
+  const d = JSON.parse(JSON.stringify(env.data || env));
+  const choice = (((d.packs && d.packs.available) || []).find((p) => p.name === pack) || {}).choice;
+  if (choice) {
+    choice.modules = choice.modules.map((m) => ({ ...m, on: next.profile === 'default' ? m.default : next.on(m), chosen: next.profile !== 'default' }));
+    const on = choice.modules.filter((m) => m.on).map((m) => m.id).join();
+    choice.profile = (choice.profiles.find((x) => choice.modules.filter((m) => x.modules.includes(m.id)).map((m) => m.id).join() === on) || {}).id || null;
+  }
+  return env.data ? { ...env, data: d } : d;
+}
 
 // Sample data: an agent switched in a preview is replayed onto the mock install, so the screen follows.
 function mockAfterAgent(env, pack, agent, enabled) {
@@ -95,14 +114,16 @@ function PackCard({ p, i, onToggle, packs }) {
   </article>`;
 }
 
-function AgentRow({ a, p, canSwitch, onAgent }) {
-  const off = a.off;
+function AgentRow({ a, p, canSwitch: can, onAgent }) {
+  const off = a.off || !!a.out;
+  // An agent of a module that is off comes back with its module, not on its own.
+  const canSwitch = can && !a.out;
   const item = { ...a, open: { kind: 'agent', name: a.name } };
   const open = () => openPackPart(p, item);
   const flips = canSwitch && !(a.lock && !off);
   return html`<li class=${`pk-agent ${off ? 'is-off' : ''}`} ...${thing('pack-agent', `${p.name}/${a.name}`, () => partThing(p, item, { open, flip: flips ? () => onAgent(p, a) : null }))}>
     <button type="button" class="pk-open-row pk-agent-text" aria-haspopup="dialog" onClick=${open}>
-      <span class="pk-agent-name"><code>${a.name}</code>${a.tier ? html`<${Badge} tone="neutral">${a.tier}</${Badge}>` : null}${off ? html`<span class="tag is-dashed">Off</span>` : null}<${Icon} name="chevronRight" size=${14} /></span>
+      <span class="pk-agent-name"><code>${a.name}</code>${a.tier ? html`<${Badge} tone="neutral">${a.tier}</${Badge}>` : null}${off ? html`<span class="tag is-dashed">${a.out ? `Off with ${a.out}` : 'Off'}</span>` : null}<${Icon} name="chevronRight" size=${14} /></span>
       ${a.text ? html`<span class="pk-agent-line muted small">${a.text}</span>` : null}
       ${a.lock ? html`<span class="pk-agent-lock faint small"><${Icon} name="shield" size=${12} /><span>${a.lock.text}</span></span>` : null}
     </button>
@@ -119,16 +140,42 @@ function Group({ g, p }) {
   return html`<section class="card pk-group" aria-labelledby=${`pk-g-${g.id}`}>
     <header class="card-head"><h2 class="card-title" id=${`pk-g-${g.id}`}>${g.title} <span class="card-count">${g.items.length}</span></h2></header>
     <ul class="pk-items">${g.items.map((it) => {
-      const body = html`<span class="pk-item-name">${g.plain ? it.name : html`<code>${it.name}</code>`}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}${it.open ? html`<${Icon} name="chevronRight" size=${14} />` : null}</span>
+      const body = html`<span class="pk-item-name">${g.plain ? it.name : html`<code>${it.name}</code>`}${it.badge ? html` <${Badge} tone="neutral">${it.badge}</${Badge}>` : null}${it.out ? html`<span class="tag is-dashed">Off with ${it.out}</span>` : null}${it.open ? html`<${Icon} name="chevronRight" size=${14} />` : null}</span>
         ${it.text ? html`<span class="pk-item-text muted small">${it.text}</span>` : null}`;
-      return html`<li key=${`${it.name} ${it.open ? it.open.name : ''}`}>${it.open
+      return html`<li key=${`${it.name} ${it.open ? it.open.name : ''}`} class=${it.out ? 'is-off' : ''}>${it.open
         ? html`<button type="button" class="pk-open-row" aria-haspopup="dialog" ...${thing(`pack-${it.open.kind}`, `${p.name}/${it.open.name}`, () => partThing(p, it, { open: () => openPackPart(p, it) }))} onClick=${() => openPackPart(p, it)}>${body}</button>`
         : html`<div class="pk-item">${body}</div>`}</li>`;
     })}</ul>
   </section>`;
 }
 
-function PackDetail({ p, onToggle, onAgent, onSource }) {
+// The optional parts of a pack: a profile to choose them in one go, then one switch each.
+function Modules({ p, onModule, onProfile }) {
+  const { modules, profiles, on, chosen } = p.modules;
+  return html`<section class="card pk-modules" aria-labelledby="pk-modules-h">
+    <header class="card-head"><h2 id="pk-modules-h" class="card-title">Take only what you need <span class="card-count">${on} of ${modules.length} on</span></h2></header>
+    <div class="card-pad">
+      <p class="small muted">This pack comes in parts. Turn off a part you do not use and its agents, skills and tools leave together, with their words. Everything else in the pack is always there.</p>
+      ${profiles.length ? html`<div class="pk-profiles" role="group" aria-label="Choose for a role">
+        <span class="small faint">Choose for a role</span>
+        ${profiles.map((x) => html`<button key=${x.id} type="button" class="pk-profile" aria-pressed=${x.on ? 'true' : 'false'} title=${x.text || undefined} onClick=${() => (x.on ? null : onProfile(p, x))}>${x.on ? html`<${Icon} name="check" size=${13} />` : null}<span>${x.title}</span></button>`)}
+        ${chosen ? html`<button type="button" class="link-btn small" onClick=${() => onProfile(p, { id: 'default', title: 'What the author proposes' })}>Back to what the author proposes</button>` : null}
+      </div>` : null}
+      <ul class="pk-module-list">${modules.map((m) => html`<li key=${m.id} class=${`pk-module ${m.on ? '' : 'is-off'}`}>
+        <div class="pk-module-text">
+          <p class="pk-module-name">${m.title}${m.on ? null : html`<span class="tag is-dashed">Off</span>`}</p>
+          <p class="small muted">${m.text}</p>
+          <p class="small faint">${m.brings}${m.words ? html` · <span class="num">+${fmtInt(m.words)}</span> words in every message` : null}</p>
+          ${m.needed ? html`<p class="pk-agent-lock faint small"><${Icon} name="shield" size=${12} /><span>${m.needed}</span></p>` : null}
+        </div>
+        <div class="pk-agent-ctl">${m.needed && m.on ? html`<span class="pk-agent-kept small faint" title=${m.needed}>Needed</span>`
+          : html`<${Switch} checked=${m.on} onChange=${() => onModule(p, m)} label=${`${m.title}: ${m.on ? 'on' : 'off'}. ${m.on ? 'Turn off' : 'Turn on'} with a preview first`} />`}</div>
+      </li>`)}</ul>
+    </div>
+  </section>`;
+}
+
+function PackDetail({ p, onToggle, onAgent, onSource, onModule, onProfile }) {
   const c = p.contents;
   const groups = c ? c.groups.filter((g) => g.id !== 'agents') : [];
   const canSwitch = p.kind !== 'personal';
@@ -157,6 +204,7 @@ function PackDetail({ p, onToggle, onAgent, onSource }) {
     ${p.offWarning && p.enabled ? html`<p class="pk-warn small muted"><${Icon} name="info" size=${14} /><span>${p.offWarning}</span></p>` : null}
     ${c && c.problems.length ? html`<p class="pk-warn small"><${Badge} tone="warn">Check</${Badge}><span>${c.problems.join('; ')}</span></p>` : null}
     ${!c ? html`<${EmptyState} compact icon="spark" title="Your accepted improvements" body="This pack fills with the rules and skills you accept from the coach. Revert one in Improvements." action=${{ label: 'Open Improvements', href: href('improvements') }} />` : html`
+    ${p.modules ? html`<${Modules} p=${p} onModule=${onModule} onProfile=${onProfile} />` : null}
     <div class=${`pk-detail-grid ${c.agents.length ? '' : 'is-parts'}`}>
       ${c.agents.length ? html`<section class="card pk-agents" aria-labelledby="pk-agents-h">
         <header class="card-head"><h2 id="pk-agents-h" class="card-title">Agents <span class="card-count">${c.agents.length}</span></h2></header>
@@ -179,13 +227,14 @@ export function PacksScreen({ route }) {
   const query = (route && route.query) || {};
   const [filter, setFilter] = useState(PACK_FILTERS.includes(query.show) ? query.show : 'all');
   useEffect(() => { if (PACK_FILTERS.includes(query.show)) setFilter(query.show); }, [query.show]);
+  const canModules = useFeature('pack-modules');
   const mock = apiMode().mode === 'mock';
   const name = route && route.params && route.params.id;
   useEffect(() => { document.title = 'Packs · Cairn'; }, []);
   if (res.status === 'loading' || res.status === 'idle') return html`<${Loading} />`;
   if (res.status === 'error') return html`<div class="page page-packs"><${PageHeader} title="Packs" /><${ErrorState} error=${res.error} onRetry=${res.reload} what="your packs" /></div>`;
 
-  const m = setupModel(res.data, { notes: (res.env && res.env.notes) || [] });
+  const m = setupModel(canModules ? res.data : withoutChoice(res.data), { notes: (res.env && res.env.notes) || [] });
   const v = packsView(m.packs);
 
   const onToggle = (p) => {
@@ -210,6 +259,13 @@ export function PacksScreen({ route }) {
         mockTeamAfterAgent(p.name, a.name, enabled);
       } });
   };
+  const chooseModules = (p, params, title, on) => confirmAction({ action: 'pack-modules', params: { pack: p.name, ...params }, title, verb: 'Apply', tone: 'primary', invalidates: ['/api/'],
+    done: () => { if (mock) recordInstallMock((e) => mockAfterModules(e, p.name, { profile: params.profile, on })); } });
+  const onModule = (p, x) => chooseModules(p, { module: x.id, enabled: !x.on }, `${x.on ? 'Turn off' : 'Turn on'} ${x.title}`, (m) => (m.id === x.id ? !x.on : m.on));
+  const onProfile = (p, x) => {
+    const wanted = ((((res.data.packs || {}).available || []).find((row) => row.name === p.name) || {}).choice || { profiles: [] }).profiles.find((row) => row.id === x.id);
+    return chooseModules(p, { profile: x.id }, `Choose “${x.title}”`, (m) => !!wanted && wanted.modules.includes(m.id));
+  };
   const onSource = (kind, p) => source.ask({ action: kind, pack: p });
   const onSourceApplied = (req, data) => {
     source.finish(invalidate('/api/'));
@@ -232,7 +288,7 @@ export function PacksScreen({ route }) {
   if (name) {
     const p = v.packs.find((x) => x.name === name);
     return html`<div class="page page-packs">
-      ${p ? html`<${PackDetail} p=${p} onToggle=${onToggle} onAgent=${onAgent} onSource=${onSource} />`
+      ${p ? html`<${PackDetail} p=${p} onToggle=${onToggle} onAgent=${onAgent} onSource=${onSource} onModule=${onModule} onProfile=${onProfile} />`
         : html`<${EmptyState} icon="pack" title=${`No pack called ${name}`} body="It may have been removed, or the address is from another laptop." action=${{ label: 'All packs', href: href('packs') }} />`}
       ${dialogs}
     </div>`;

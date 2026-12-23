@@ -14,7 +14,7 @@ import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveTier, readModelsConfig, resolveModel } from '../config/models.mjs';
 import { packPresetTiers, withPackModels } from '../config/pack-models.mjs';
-import { installPackNames, packAgentStates, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPackReads, withPacksHome } from '../packs.mjs';
+import { installPackNames, packAgentStates, packAgents, packContents, packFindings, packModuleStates, packStatus, readPackRecords, resolvePackSet, selectedPackModels, withPackReads, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
@@ -258,6 +258,9 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
   // Which agents the person turned off inside a pack (config packChoices) and which cannot be (core, policy, modes).
   let agentStates = new Map();
   try { agentStates = packAgentStates({ home }); } catch (error) { notes.push(`agent switches unavailable: ${error.message}`); }
+  // The optional modules of each pack that has some (none while the `pack-modules` switch is off).
+  let moduleStates = new Map();
+  try { moduleStates = packModuleStates({ home }); } catch (error) { notes.push(`pack modules unavailable: ${error.message}`); }
   const records = new Map(readPackRecords({ home: home }).filter((record) => !record.skipRules?.includes('pack-id-taken')).map((record) => [record.id, record]));
   return {
     notes,
@@ -275,6 +278,7 @@ async function computeInstallViewIn({ home, adapters, budgetAdapters, timings })
             description: pack.description ?? `${pack.layer} layer: ${[agents ? `${plural(agents, 'agent')}` : null, ...Object.keys(pack.contributes ?? {}).filter((kind) => kind !== 'agents')].filter(Boolean).join(', ')}`,
             descriptionSource: pack.description ? 'pack.json' : 'derived',
             contents: withAgentStates(packContents(records.get(pack.name)), agentStates.get(pack.name)),
+            ...(moduleStates.has(pack.name) ? { choice: moduleStates.get(pack.name) } : {}),
           };
         }),
       },
@@ -1040,8 +1044,11 @@ export class HubData {
     // An agent the person turned off is not on the team: it is listed apart, so the screen can say where it went.
     let choices = new Map();
     try { choices = readAgentsOff(readUserConfig({ home: this.home })).off; } catch { choices = new Map(); }
+    // The agents of an optional module that is off are not on the team either; the Packs screen shows them.
+    const leftOut = new Set(resolvePackSet(packs, { home: this.home }).modulesOff.flatMap(({ pack, agents: names }) => names.map((agent) => `${pack}/${agent}`)));
     const turnedOff = [];
     const agents = packs.filter((pack) => pack !== PERSONAL_PACK).flatMap((pack) => packAgents(pack).filter((agent) => {
+      if (leftOut.has(`${pack}/${agent.name}`)) return false;
       if (!agentIsOff(choices, pack, agent.name)) return true;
       turnedOff.push({ name: agent.name, pack });
       return false;

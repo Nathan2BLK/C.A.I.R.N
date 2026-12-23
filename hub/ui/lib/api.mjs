@@ -313,6 +313,17 @@ async function mockAction(name, body) {
     return envelope('actions/tool-ignore', body.preview ? { action: name, preview: true, command, writes: ['~/.cairn/config.json', ...remove], ignored, remove }
       : { action: name, preview: false, command, ignored }, ['Sample data.']);
   }
+  if (name === 'pack-modules') {
+    const install = await loadMockFile('install');
+    const { modules = [], profiles = [] } = (install.data.packs.available.find((p) => p.name === body.pack) || {}).choice || {};
+    const profile = profiles.find((x) => x.id === body.profile);
+    const after = Object.fromEntries(modules.map((m) => [m.id, profile ? profile.modules.includes(m.id) : body.profile ? m.default : m.id === body.module ? !!body.enabled : m.on]));
+    const plan = { pack: body.pack, ...(body.profile ? { profile: body.profile } : { module: body.module, enabled: !!body.enabled }), modules: after,
+      changed: modules.filter((m) => m.on !== after[m.id]).map((m) => m.id), unchanged: false, enabledPack: false };
+    if (plan.changed.includes('maps') && after.maps) plan.brings = { mcp: [{ name: 'map-server', managed: false, runs: 'map-server' }], recipes: [] };
+    const command = body.profile ? `cairn pack profile ${body.pack} ${body.profile}` : `cairn pack module ${body.pack} ${body.module} ${body.enabled ? 'on' : 'off'}`;
+    return envelope('actions/pack-modules', body.preview ? { action: name, preview: true, command, plan } : { action: name, preview: false, result: plan }, ['Sample data.']);
+  }
   if (name === 'pack-agent') {
     // The sample answers for the agent asked about; a refusal is the real one's shape (lock from mock/install.json).
     const command = `cairn pack agent ${body.pack} ${body.agent} ${body.enabled ? 'on' : 'off'}`;
