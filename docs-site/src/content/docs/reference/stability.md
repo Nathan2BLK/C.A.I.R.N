@@ -66,7 +66,7 @@ To bring your own work up to date:
 
 - **Stable**: the tool names `brain_context`, `brain_search`, `brain_get`, `brain_ask`, `brain_new`, `brain_append`, `brain_capture`, `brain_link`, `brain_log`, `brain_digest`, `brain_handoff_write` and `brain_handoff_latest`, their arguments, and what they refuse (red privacy, secrets, writes outside the brain).
 - **Versioned by**: the server reports the Cairn version in `serverInfo.version`. Within 1.x a tool keeps its name, a required argument is never added to an existing tool, and new arguments are optional.
-- **Older Cairn, newer agent definition**: the tool list an older server announces has only the arguments it knows (each schema says `additionalProperties: false`, so a client that validates refuses the call). The server itself ignores an argument it does not know and answers with its own behaviour, so an agent must not rely on an argument the server did not announce.
+- **Older Cairn, newer agent definition**: the tool list an older server announces has only the arguments it knows (each schema says `additionalProperties: false`, so a client that validates refuses the call). Since 1.2.0 the server refuses it too, before it reads or writes anything, and names the argument and the ones the tool takes; an older server ignored it and answered with its own behaviour.
 
 ## Pack manifest (`cairn.pack/2`) and pack artifacts
 
@@ -105,9 +105,7 @@ These files belong to Cairn: edit them only through Cairn commands or the hub.
 
 ## Known gaps in 1.0
 
-These do not behave as the rules above want yet. They are tracked and will be closed in 1.x without breaking anything listed on this page.
-
-- The MCP server does not refuse an argument it does not know; it ignores it (see MCP server above).
+None left. The last one, the MCP server ignoring an argument it does not know, was closed in 1.2.0 (see MCP server above).
 
 ---
 
