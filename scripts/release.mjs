@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { missingSections } from './release-notes.mjs';
 import { applyStory, storyPlan } from './release-story.mjs';
+import { mergeFragments, readFragments } from './changelog-fragments.mjs';
 import { DESKTOP_VERSION_FILES, USAGE, bumpDesktopText, nextVersion, packsRefusing, releaseChangelog } from './release-version.mjs';
 import { parseJson } from '../core/fs/json.mjs';
 
@@ -54,7 +55,9 @@ if (!existsSync(resolve(root, 'docs-site', 'node_modules', 'astro', 'bin', 'astr
 const changelogPath = resolve(root, 'CHANGELOG.md');
 // The desktop app proposes each version with these notes; people decide from them whether to update.
 const date = new Date().toISOString().slice(0, 10);
-const released = releaseChangelog(readFileSync(changelogPath, 'utf8'), version, date, { missing: missingSections });
+// The lines pull requests left in changelog.d/ join the changelog first.
+const fragments = readFragments(root);
+const released = releaseChangelog(mergeFragments(readFileSync(changelogPath, 'utf8'), fragments), version, date, { missing: missingSections });
 
 // A final release that is not a patch opens What's new and its GitHub page with its story (hub/ui/releases/).
 const story = storyPlan(root, version);
@@ -79,6 +82,7 @@ packageJson.version = version;
 
 writeFileSync(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`);
 writeFileSync(changelogPath, released);
+if (fragments.length) git('rm', '-q', '--', ...fragments.map((fragment) => fragment.name));
 
 // The desktop app carries the same version: the installer, its updater manifest and the
 // tag all name one number.
