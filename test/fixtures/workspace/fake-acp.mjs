@@ -64,6 +64,19 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       const second = await ask('session/request_permission', { sessionId: s, toolCall: { toolCallId: 'c2', title: 'Run npm test', kind: 'execute', rawInput: { command: 'npm test' } }, options: [{ optionId: 'yes', name: 'Allow once', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] });
       update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'c2', status: second?.outcome?.optionId === 'yes' ? 'completed' : 'failed', rawOutput: { outcome: second?.outcome } });
     }
+    // "calls:" and a JSON line: each { announce?, ...toolCall } is announced, then asked under one call id.
+    const asked = /^calls: (.+)$/m.exec(text);
+    if (asked) {
+      const answers = [];
+      for (const [n, { announce, ...call }] of JSON.parse(asked[1]).entries()) {
+        const toolCallId = `k${n}`;
+        if (announce) update(s, { sessionUpdate: 'tool_call', toolCallId, status: 'pending', ...announce });
+        const reply = await ask('session/request_permission', { sessionId: s, toolCall: { toolCallId, ...call }, options: [{ optionId: 'yes', name: 'Allow once', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] });
+        answers.push(reply?.outcome?.optionId);
+      }
+      update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: answers.join(' ') } });
+      return out({ id, result: { stopReason: 'end_turn' } });
+    }
     if (text.includes('helper')) {
       const mine = { 'github.com/copilot': { agentId: 'own-1' } };
       update(s, { sessionUpdate: 'tool_call', toolCallId: 'h1', title: 'Look around', kind: 'other', status: 'in_progress', rawInput: { agent_type: 'cairn-explorer', description: 'Look around', prompt: 'x' } });

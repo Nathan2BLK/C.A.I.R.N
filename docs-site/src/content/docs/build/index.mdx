@@ -3,7 +3,7 @@ title: Build with Cairn
 description: The developer map of Cairn. Architecture, brain, packs and adapters, agent team, guardrails, usage, hub, CLI and contributing, each a click away.
 ---
 
-Cairn is a dependency-free Node program (Node 22 or later, built-in modules only). It keeps one neutral definition of an agent team and a knowledge brain, then **projects** a thin integration into each AI tool. Everything it does is checked by deterministic scripts, never by asking a model.
+Cairn is a dependency-free Node program (Node 22.23.4 or a newer patched release, built-in modules only). It keeps one neutral definition of an agent team and a knowledge brain, then **projects** a thin integration into each AI tool. Everything it does is checked by deterministic scripts, never by asking a model.
 
 Start with the picture, then drill down. Every box below opens its page.
 
@@ -11,7 +11,7 @@ Start with the picture, then drill down. Every box below opens its page.
 %% alt: Packs are rendered by adapters into the tools; the CLI drives core; core serves the brain through MCP and the hub; guardrails check packs, installs and recorded sessions.
 flowchart TB
   Packs[Packs] --> Adapters[Adapters]
-  Adapters --> Tools[Copilot, VS Code, Kiro]
+  Adapters --> Tools[Claude Code, Copilot, VS Code, Kiro]
   CLI[CLI] --> Core[Core]
   Core --> Adapters
   Tools --> MCP[MCP server]

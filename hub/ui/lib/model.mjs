@@ -480,7 +480,7 @@ export function previewModel(name, data = {}, context = {}) {
     }
     if (p.op === 'pull') {
       return {
-        summary: p.blocked ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be updated now.` : `Brings the commits from ${st.upstream || 'the remote'} into ${where}, only if nothing diverged. Your notes are never overwritten.`,
+        summary: p.blocked ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be updated now.` : `Brings the commits from ${st.upstream || 'the remote'} into ${where}. If both sides changed, they are merged note by note: your notes are never overwritten.`,
         changes: [], command: data.command || null, reversible: false, undo: null, followUp: null,
         notes: (data.notes || p.notes || []).map(plainNote), blocked: p.blocked || null, job: false,
       };
@@ -641,6 +641,16 @@ export function previewModel(name, data = {}, context = {}) {
   };
 }
 
+// What a merge of two people's work leaves to look at, or that there is nothing to do.
+function mergeText(merge) {
+  if (!merge) return '';
+  const names = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
+  if (merge.conflicts.length) return `The same passage was changed on both sides in ${names(merge.conflicts.map((c) => c.path))}: both versions are in the note, under Conflict. Keep the right one.`;
+  if (merge.copies.length) return `Kept as two files: ${names(merge.copies.map((c) => c.copy))}.`;
+  if (merge.clashes.length) return `A setting had two values in ${names(merge.clashes.map((c) => c.path))}: the shared one is kept.`;
+  return `Merged with the team’s changes, nothing to settle.`;
+}
+
 /**
  * resultToast(name, data) -> { tone, title, body? } for an applied action or a finished job.
  * Doctor and update-check say what they found ("Setup checked: 2 things to look at", "You have the latest version").
@@ -689,8 +699,10 @@ export function resultToast(name, data = {}) {
     return { tone: 'ok', title: r.changed && r.changed.length ? `${r.id}: settings saved` : `${r.id}: nothing changed` };
   }
   if (name === 'brain-sync' && r && r.id) {
-    if ('pulled' in r) return { tone: 'ok', title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date` };
-    if ('committed' in r) return { tone: 'ok', title: `${r.id} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.` };
+    const merged = mergeText(r.merge);
+    const tone = r.merge && r.merge.conflicts.length + r.merge.copies.length ? 'warn' : 'ok';
+    if ('pulled' in r) return { tone, title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date`, ...(merged ? { body: merged } : {}) };
+    if ('committed' in r) return { tone, title: `${r.id} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.${merged ? ` ${merged}` : ''}` };
     const st = r.state || {};
     return { tone: 'ok', title: `${r.id} checked with its remote`, body: st.behind ? `The remote has ${st.behind} new commit${st.behind === 1 ? '' : 's'}: pull them.` : 'The remote has nothing new.' };
   }

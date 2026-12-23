@@ -27,7 +27,7 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 1. Open **Sessions** in the sidebar (or press `g` then `w`). In the Cairn app this page offers **Open the Workspace**:
    it opens a window with only the Workspace in it (**Control board** in its top bar goes back; **Use it here instead**
-   keeps the old in-board screen). The message box is ready: write and press Enter.
+   keeps the old in-board screen; in a browser, **Own window** opens it alone in a tab). The message box is ready: write and press Enter.
    Nothing else is required. One sentence above the box says what will happen.
 2. **No folder is needed.** Without one the chat runs in an empty folder Cairn makes for it
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
@@ -150,6 +150,7 @@ team*.
   with its tool calls, tokens counted live and its model), **Plan**, **Creations** (and every file changed), **Usage** in the tool's own
   unit, and **Details** (the command, how to open the same session in the tool).
 - **Trace** (when several agents worked) draws who handed what to whom, live.
+- In the Workspace window, `Ctrl N` starts a new chat. `Alt ↑` / `Alt ↓` move to the previous or next session.
 - Write a follow-up at any time: it is sent when the agent finishes the turn. **Stop** ends the current turn.
   **More** has: new chat here, continue in another tool, stop the session, delete its history.
 
@@ -187,7 +188,7 @@ after the first turn and keeps the history for the app. `--json` prints the raw 
 ## When something goes wrong
 
 - *Not found*: install the CLI or put it on PATH, then **New session** again.
-- *Sign in first*: open the tool once in a terminal and sign in (`claude`, `copilot`, `kiro-cli login`).
+- *Sign in first*: choose **Sign in** in Cairn, or run `cairn workspace signin <tool>` ([how](#sign-in-to-a-tool-again)).
 - *Installed through a launcher Cairn cannot read*: a Windows `.cmd` launcher that is not npm's; start the tool's own
   executable instead and tell us which tool it was.
 - A session that was running when the app closed is shown as ended; continue it if the tool supports it.

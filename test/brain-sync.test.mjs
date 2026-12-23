@@ -85,7 +85,7 @@ test('state, first push, then clean, then a pull that brings a commit from anoth
   state = brainGitState(brain);
   assert.equal(state.behind, 1);
   assert.ok(state.fetchedAt);
-  assert.match(pushPlan({ id: 'own', own: true, path: brain }).blocked, /pull first/);
+  assert.match(pushPlan({ id: 'own', own: true, path: brain }).blocked, /nothing to push; the remote has 1 commit this brain does not have: pull/);
 
   writeFileSync(join(brain, 'local.md'), note('green'));
   assert.match(pullPlan({ id: 'own', own: true, path: brain }).blocked, /not saved yet/);

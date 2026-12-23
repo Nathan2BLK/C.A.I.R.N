@@ -11,6 +11,7 @@ import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
+import { createCallNotes, onlyOpensPages } from '../pages.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -142,6 +143,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   let stream = null; // { kind: 'message'|'thought', id, text }
   let streamSeq = 0;
   const seenCalls = new Set();
+  const said = createCallNotes();
   let sessionOptions = []; // Cairn's shape
   let legacyModels = false; // the agent only knows session/set_model
   // Sub-agents. Copilot starts one with a tool call that names an agent type, then marks that agent's own calls
@@ -203,6 +205,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   function toolCall(update, opening) {
     const id = update.toolCallId;
     if (!id) return;
+    said.add(update);
     const kind = KNOWN_KINDS.has(update.kind) ? update.kind : (update.kind ? 'other' : undefined);
     if (opening || !seenCalls.has(id)) {
       seenCalls.add(id);
@@ -258,14 +261,18 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       const offered = (params.options || []).map((option) => ({ id: option.optionId, label: option.name ?? option.optionId, kind: option.kind ?? 'allow_once' }));
       const call = params.toolCall || {};
       if (call.toolCallId && !seenCalls.has(call.toolCallId)) toolCall({ ...call, status: call.status ?? 'pending' }, true);
+      said.add(call);
+      const pagesOnly = Boolean(call.toolCallId) && call.kind === 'fetch' && onlyOpensPages(said.of(call.toolCallId));
       permissionSeq += 1;
       const id = `p${permissionSeq}`;
       const kind = KNOWN_KINDS.has(call.kind) ? call.kind : 'other';
       // The title is Cairn's words; the agent's own title is `agentNote`, and `command` is its whole input.
       const title = PERMISSION_TITLE[kind] ?? 'Use a tool';
       const where = pathsOf(call.locations);
-      const auto = autoAnswer(options.level ?? 'ask', call, offered, cwd);
-      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, kind, title, detail: where.length ? where.join('\n') : null,
+      // An edit is accepted by itself only when the call was never announced as something else.
+      const changedKind = call.kind === 'edit' && said.of(call.toolCallId).some((one) => one.kind != null && one.kind !== 'edit');
+      const auto = autoAnswer(options.level ?? 'ask', changedKind && options.level === 'edits' ? { ...call, kind: 'other' } : call, offered, cwd);
+      emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, kind, pagesOnly, title, detail: where.length ? where.join('\n') : null,
         command: fullInput(call.rawInput), agentNote: call.title ?? null, options: offered });
       if (auto) {
         write({ id: msg.id, result: { outcome: { outcome: 'selected', optionId: auto.option.id } } });
