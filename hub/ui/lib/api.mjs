@@ -169,13 +169,13 @@ function mockBrainRepoCreate(body) {
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(repoName)) throw new ApiError(`“${repoName}” cannot be a repository name: use letters, digits, dashes, dots and underscores.`, { status: 400, resource: 'actions/brain-remote' });
   const url = `https://github.com/you/${repoName}.git`;
   const path = mockVault || 'C:\\Users\\you\\Cairn\\brains\\my-brain';
-  const plan = { id: 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
+  const plan = { id: body.id || 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
     create: { owner: 'you', name: repoName, private: true, description: 'Private backup of a Cairn brain' },
     notes: ['Sample data: nothing is made on GitHub; on your own data the GitHub CLI makes a private, empty repository.', 'Cairn never sees or keeps your GitHub token: the GitHub CLI holds the sign-in and Cairn only receives its answer.'] };
   const command = `gh api --hostname github.com -X POST user/repos -f name=${repoName} -F private=true && git -C "${path}" remote add origin ${url}`;
   if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command, writes: [`https://github.com/you/${repoName} (a new private repository)`, `${path}/.git/config`] }, plan.notes);
   mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
-  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
+  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: body.id || 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
 }
 function mockVaultAction(body) {
   if (body.template) {
@@ -507,6 +507,19 @@ export async function workspaceRequest(path, body) {
     : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() }, body: JSON.stringify(body) });
 }
 
+/** The GitHub CLI's sign-in: read it, or 'start' / 'cancel' it. The hub runs one fixed command; nothing is passed. */
+export async function githubSignIn(verb) {
+  if (state.mode === 'mock') return mockGithubSignIn(verb);
+  if (!verb) return liveFetch('/api/github/signin');
+  return liveFetch(`/api/github/signin${verb === 'cancel' ? '/cancel' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+}
+let mockGithub = null;
+function mockGithubSignIn(verb) {
+  if (verb === 'start') mockGithub = { state: 'waiting', url: 'https://github.com/login/device', code: 'ABCD-1234', message: null };
+  if (verb === 'cancel') mockGithub = null;
+  return envelope('github/signin', { signin: mockGithub }, ['Sample data: no sign-in is started.']);
+}
+
 /** A small made-up folder tree, so the folder picker can be tried on sample data. */
 const MOCK_TREE = {
   'C:\\Users\\you': ['code', 'Documents', 'Desktop', 'Downloads'],
@@ -527,7 +540,13 @@ function mockFolders(path) {
 
 // A made-up separate copy, so the copy bar of a session can be tried on sample data.
 const MOCK_COPY = { id: 'ws-mock-kiro', exists: true, known: true, busy: false, path: 'C:\\Users\\you\\.cairn\\workspace\\copies\\ws-mock-kiro', source: 'C:\\Users\\you\\code\\garage-log', branch: 'cairn/ws-mock-kiro',
-  changed: 4, unrecovered: 4, more: 0, care: 1, ignored: 1, ignoredFiles: ['coverage/'], files: [{ change: 'changed', path: 'package.json', care: 'steers' }, { change: 'changed', path: 'src/chart.ts' }, { change: 'added', path: 'src/chart-scale.ts' }, { change: 'added', path: 'test/chart.test.ts' }] };
+  changed: 4, unrecovered: 4, more: 0, care: 1, ignored: 1, ignoredFiles: ['coverage/'], files: [{ change: 'changed', path: 'package.json', care: 'steers' }, { change: 'changed', path: 'src/chart.ts' }, { change: 'added', path: 'src/chart-scale.ts' }, { change: 'added', path: 'test/chart.test.ts' }],
+  landing: { id: 'ld-mock-kiro', at: new Date(Date.now() - 4 * 60000).toISOString(), state: 'landed', undoneAt: null, count: 2, files: [{ change: 'changed', path: 'src/axis.ts' }, { change: 'added', path: 'src/axis-labels.ts' }], source: 'C:\\Users\\you\\code\\garage-log', canUndo: true, canPutBack: false } };
+function mockLanding(step) {
+  const undone = step === 'undo';
+  Object.assign(MOCK_COPY.landing, { state: undone ? 'undone' : 'landed', undoneAt: undone ? new Date().toISOString() : null, canUndo: !undone, canPutBack: undone });
+  return envelope(`workspace/landing-${step}`, { landing: structuredClone(MOCK_COPY.landing) }, ['Sample data: no file changes.']);
+}
 async function mockCreations(clean, query) {
   const { data } = await mockGet('/api/workspace/creations');
   const id = clean.split('/')[4];
@@ -565,12 +584,13 @@ async function mockWorkspace(path, body) {
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
-    if (/\/copy$/.test(clean)) return envelope('workspace/copy', MOCK_COPY);
+    if (/\/copy$/.test(clean)) return envelope('workspace/copy', structuredClone(MOCK_COPY));
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
     return mockGet(clean);
   }
   await new Promise((r) => setTimeout(r, 300));
+  if (clean.startsWith('/api/workspace/landings/')) return mockLanding(clean.split('/').pop());
   if (clean === '/api/workspace/sessions' && body.preview && Array.isArray(body.tools)) {
     const names = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot CLI', kiro: 'Kiro CLI', codex: 'Codex' };
     const runs = body.tools.map((tool) => ({ tool, name: names[tool] || tool, agent: body.agents?.[tool] || null, warnings: ['Sample data: nothing starts on this laptop.'],

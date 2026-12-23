@@ -1,15 +1,10 @@
-// Which recipes this person can run: those of the packs they enabled, and only while the switch is on.
-import { featureOffMessage, featureOn } from '../features.mjs';
+// Which recipes this person can run: those of the packs they enabled.
 import { enabledPackNames, resolvePackSet } from '../packs.mjs';
 import { RecipeError } from './values.mjs';
 import { signatureOf } from './model.mjs';
 
-/** Why recipes cannot run here (the switch is off), or null. */
-export const recipesOff = (options) => (featureOn('pack-recipes', options) ? null : featureOffMessage('pack-recipes'));
-
-/** The recipes of the enabled packs, each with its `pack`, in pack order. Empty while the switch is off. */
-export function enabledRecipes({ home, env } = {}) {
-  if (recipesOff({ home, env })) return [];
+/** The recipes of the enabled packs, each with its `pack`, in pack order. */
+export function enabledRecipes({ home } = {}) {
   const resolved = resolvePackSet(enabledPackNames({ home }), { home });
   return resolved.loaded.flatMap((id) => (resolved.records.get(id)?.artifacts?.recipes ?? []).map((recipe) => ({ ...recipe, pack: id })));
 }

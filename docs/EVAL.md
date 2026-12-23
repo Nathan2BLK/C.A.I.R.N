@@ -187,7 +187,7 @@ A per-tool smoke test for anyone who wants to know whether their tool works with
 
 `--live` needs `--yes`, one `--tool`, and a cap the tool can enforce (`--max-sessions 1`, or `--cap` for a tool that reports cost while it runs). It is skipped, and nothing is spent, while a free check fails. **A conformance run is not data**: it is never written to the experiment results, never read by a cost estimate and never enters a comparison or a statistic.
 
-Exit code: 0 all ok, 1 a check failing (or a usage error), 2 nothing failing but something unverified (for example the cost, until you run `--live`). `--tool all` (the default) skips tools that are not found or cannot be isolated and lists them with the reason. Behind the same early-feature switch as `cairn eval run`.
+Exit code: 0 all ok, 1 a check failing (or a usage error), 2 nothing failing but something unverified (for example the cost, until you run `--live`). `--tool all` (the default) skips tools that are not found or cannot be isolated and lists them with the reason.
 
 ### Kiro CLI
 

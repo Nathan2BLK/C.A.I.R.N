@@ -20,7 +20,7 @@ import { applyBrainsFolder, brainsFolderPlan, brainsFolderView, skipRemovedBrain
 import {
   applyBrainAdd, applyBrainRemove, applyBrainSettings, brainAddPlan, brainRemovePlan, brainSettingsPlan, applyBrainRelink, brainRelinkPlan, applyBrainAdopt, brainAdoptPlan, applyBrainAdaptation, brainAdaptationPlan,
 } from './brains.mjs';
-import { HubError, requireFeature } from './util.mjs';
+import { HubError } from './util.mjs';
 import { checkAdaptationMap } from '../brain/adapt.mjs';
 import { FEATURE_NAMES, featureStates, setEarlyFeature } from '../features.mjs';
 import { AUTHOR_ACTIONS, authorAction } from './author.mjs';
@@ -927,7 +927,6 @@ export async function runAction(name, body, hub) {
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
   }
   if (name === 'brain-adaptation') {
-    requireFeature('brain-adaptation', { home });
     checkKeys(name, body, ['id', 'map']);
     data.requireVault();
     const id = typeof body.id === 'string' ? body.id.trim() : '';
