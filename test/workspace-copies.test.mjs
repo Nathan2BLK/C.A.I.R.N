@@ -337,7 +337,7 @@ test('workspace copy: files git ignores that exist only on the copy are never de
   assert.equal(status.unrecovered, 0, 'nothing git tracks changed');
   assert.equal(status.ignored, 2, 'a folder counts once');
   assert.deepEqual(status.ignoredFiles.sort(), ['.env', 'node_modules/']);
-  assert.throws(() => box.m.removeCopy(session.id), (e) => e.code === 'copy_has_work' && e.ignored === 2 && /git ignores/.test(e.message) && e.message.includes(copyDir));
+  assert.throws(() => box.m.removeCopy(session.id), (e) => e.code === 'copy_has_work' && e.ignored === 2 && /git ignores/.test(e.message) && e.message.includes(real(copyDir)));
   assert.throws(() => box.m.forget(session.id), (e) => e.code === 'copy_has_work');
   assert.deepEqual(box.m.tidyCopies().removed, []);
   const listed = [];
