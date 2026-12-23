@@ -72,6 +72,9 @@ privacy: green
 | `brain_context` | Note counts, top topics and recent eligible notes |
 | `brain_search` | Search metadata and summaries, without note bodies |
 | `brain_get` | Read a summary, an outline or one section |
+| `brain_ask` | Answer in one call: ranked notes and matching passages within a token budget |
+| `brain_digest` | What changed since a date |
+| `brain_capture` | Drop a quick thought into the Inbox |
 | `brain_new` | Create a validated, deduplicated, secret-checked note |
 | `brain_append` | Append secret-checked text to a section |
 | `brain_link` | Link two existing notes |
