@@ -6,6 +6,7 @@ import { aiPrompt, coachAsk, improvePrompt, suggestKind, CREATE_EXAMPLES } from 
 import { stateMeta, toolName } from '../lib/model-workspace.mjs';
 import { DETAILS, nextDetail } from '../lib/workspace-prefs.mjs';
 import { updateWorkspacePrefs } from '../lib/settings.mjs';
+import { putBack } from '../lib/unsent.mjs';
 import { Badge } from './badge.mjs';
 import { Button, CopyButton, Segmented } from './controls.mjs';
 import { ErrorState, Skeleton } from './states.mjs';
@@ -59,7 +60,7 @@ export function AskBox({ kinds, tools, prefs, about = null, onStarted, onForm, o
       : 'Say it in your own words. The coach asks what it needs, picks what fits (a skill, an agent, a rule, a brain template, a pack…), writes it with you and runs Cairn\'s checks. Nothing is saved before you say yes.'}</p>
     <${MessageBox} large id="cr-ask-text" inputRef=${input} label=${about ? 'What should be better?' : 'What do you need?'} value=${draft.text} onInput=${draft.setText} onSend=${draft.start}
       sendKey=${prefs.sendKey} placeholder=${about ? 'For example: shorter, and it should also check the indexes' : 'For example: someone who reviews my SQL before I run it'}
-      disabled=${!tools.length} primary=${{ label: about ? 'Improve it with the coach' : 'Build it with the coach', icon: 'spark', busy: draft.starting, disabled: !draft.can }} chips=${chips} />
+      primary=${{ label: about ? 'Improve it with the coach' : 'Build it with the coach', icon: 'spark', busy: draft.starting, disabled: !draft.can || !tools.length }} chips=${chips} />
     ${!tools.length ? html`<${Notice} tone="info">The coach talks here once an AI tool has Cairn's agents (Setup installs them). Until then, copy the request for your AI tool, or use the form below.
       ${' '}<${CopyButton} text=${about ? improvePrompt(about, said) : aiPrompt(said, kind || null)} label="Copy for my AI tool" size="sm" /></${Notice}>` : null}
     ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}
@@ -100,7 +101,7 @@ export function CoachChat({ id, tools, prefs, onClose, onTurnEnd }) {
     const value = text.trim();
     if (!value || !can) return;
     setText('');
-    if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
+    if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText((now) => putBack(value, now));
   };
   return html`<section class="cr-chat card" aria-labelledby="cr-chat-h">
     <header class="cr-chat-head">

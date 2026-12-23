@@ -14,7 +14,7 @@ import { relTime } from '../lib/format.mjs';
 import { IS_MAC } from '../lib/shortcuts.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
 import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
-import { keepUnsent, readUnsent } from '../lib/unsent.mjs';
+import { keepUnsent, putBack, readUnsent } from '../lib/unsent.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
 import { Button, IconButton } from '../components/controls.mjs';
@@ -480,8 +480,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     const value = text.trim();
     if (!value || !can) return;
     setText('');
-    if (next) { if (!(await act('switch', { ...switchBody(next), text: value }, next.fresh ? 'Starting fresh' : `Continuing in ${next.name}`))) setText(value); return; }
-    if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
+    if (next) { if (!(await act('switch', { ...switchBody(next), text: value }, next.fresh ? 'Starting fresh' : `Continuing in ${next.name}`))) setText((now) => putBack(value, now)); return; }
+    if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText((now) => putBack(value, now));
   };
   // The tool refused for want of a sign-in: once it is back, the same message goes again, here or in a new chat.
   const sendAgain = () => {

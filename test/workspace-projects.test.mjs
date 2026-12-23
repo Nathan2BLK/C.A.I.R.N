@@ -161,6 +161,11 @@ test('creations: only finished edits count, and "made" is said only when the too
   assert.deepEqual(['a.MD', 'b.csv', 'c.png', 'd.svg', 'e.html', 'f.pptx', 'g.mjs', 'Makefile'].map(creationKind), ['document', 'table', 'picture', 'diagram', 'page', 'slides', 'code', 'code']);
 });
 
+test('creations: before the first session the page is empty, not an error', async (t) => {
+  const { creations } = index(sandbox(t), []);
+  assert.deepEqual(await creations.list(), { creations: [], total: 0, counts: {}, outside: 0 });
+});
+
 test('creations: one per document, code together, chats by their folder; a log is read once', async (t) => {
   const box = sandbox(t);
   const chat = join(box.root, 'chat');
