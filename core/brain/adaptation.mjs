@@ -313,11 +313,10 @@ export function suggestedCard(entry) {
 
 /**
  * Fill in what the registry keeps about a foreign brain: its adaptation, then the card suggested with it, so
- * the card's words come from the right fields. `entry` is changed in place; `adapt: false` (the early feature is
- * off) only suggests the card, as before. Returns the measured card, or null.
+ * the card's words come from the right fields. `entry` is changed in place. Returns the measured card, or null.
  */
-export function describeForeignBrain(entry, { adapt = false, keepCard = false } = {}) {
-  const measured = adapt ? adaptationFor(entry.path, { stored: entry.adaptation }) : null;
+export function describeForeignBrain(entry, { keepCard = false } = {}) {
+  const measured = adaptationFor(entry.path, { stored: entry.adaptation });
   if (measured) entry.adaptation = measured.stored;
   if (!keepCard || !entry.card) entry.card = suggestedCard(entry);
   return measured;

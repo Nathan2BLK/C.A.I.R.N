@@ -56,7 +56,7 @@ cairn budget                # always-loaded word budgets per tool for the enable
 cairn check --strict        # lint, budgets and render determinism together (what CI runs)
 cairn audit                 # deterministic audit: budgets, unused agents and skills, duplicates, drift, cost
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
-cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model (early feature)
+cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model
 cairn policy                # the organisation policy of the installed org packs, and every violation
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
@@ -156,18 +156,13 @@ Some features are finished and tested but presented in a later version, so that 
 To use one now, open **Settings › Early features** in the app and turn it on, or from a terminal:
 
 ```bash
-cairn config set preferences.earlyFeatures brain-map,forecast-calendar   # a list; `null` turns them all off again
+cairn config set preferences.earlyFeatures <name>,<name>   # a list; `null` turns them all off again
 cairn config get preferences.earlyFeatures
 ```
 
-| Name | What it is | Arrives in |
-|---|---|---|
-| `brain-map` | The Map tab of each brain | 1.2 |
-| `brain-adaptation` | [How Cairn reads a brain in another format](#how-cairn-reads-it-the-adaptation-card): `cairn brain adaptation` | 1.2 |
-| `pack-recipes` | [Recipes in packs](#recipes-exact-answers-without-a-model): fixed steps Cairn carries out itself, without a model | 1.2 |
-| `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
+No feature is waiting at the moment, so the section does not show in Settings.
 
-Nothing else changes when you turn one on or off: what you made with it stays (a field map Cairn saved for a brain stays), and in the version that brings it the feature is simply there, for good: its switch leaves this list.
+Nothing else changes when you turn one on or off: what you made with it stays, and in the version that brings it the feature is simply there, for good: its switch leaves this list.
 
 ## Daily brain use
 
@@ -765,8 +760,6 @@ The **card** joins what Cairn measures with what the author declares (see [The c
 
 ### Recipes: exact answers without a model
 
-> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures pack-recipes` (see [Early features](#early-features)).
-
 An AI that counts, adds up or compares long lists by hand reads every line, costs tokens and can be wrong. A pack can hold **recipes** instead: tasks written once as fixed steps, which Cairn carries out itself. The agent names the recipe and the file, and gets the finished answer; the file never goes through the model.
 
 ```bash
@@ -781,8 +774,6 @@ A recipe never starts by itself: you run it, or an agent asks for it through the
 To write one, start a pack with a working example: `cairn pack new my-pack --kinds recipes`, then change the columns to yours and check with `cairn recipe test --pack my-pack`. The steps you can use (read, match, keep, calculate, lookup, group, compare, sort…) are in the [specification](SPEC.md#recipes). Give each recipe an example with the answer you expect: Cairn replays it each time the pack is added or updated, and refuses the pack when the answer differs.
 
 ### Leave weekends and holidays out of the forecast
-
-> **Early feature.** This arrives in Cairn 1.2. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures forecast-calendar` (see [Early features](#early-features)).
 
 The quota cards on **Usage** project where your Copilot or Kiro credits will be at the reset, at the pace you have kept so far. If you do not work at weekends or go on holiday, that projection is too high: the pace already includes the days you rested and the days ahead count as if you will work them all.
 
@@ -1094,8 +1085,6 @@ A brain that does not follow Cairn's format (no `_brain` folder, unknown or miss
 Cairn suggests its card from its pages and keeps it in the registry only, so questions are routed to it like any other brain (`brain ask --route`, MCP `brain_ask` with `route`). For full support, convert it into Cairn notes instead (an OKF bundle: `cairn brain import --format okf --from <folder>`), or adopt it in place.
 
 #### How Cairn reads it: the adaptation card
-
-An early feature: turn on *Adaptation card for outside brains* in Settings › Early features, or set `CAIRN_FEATURES=brain-adaptation`.
 
 ```bash
 cairn brain adaptation ~/notes/wiki                    # look at a folder before adding it

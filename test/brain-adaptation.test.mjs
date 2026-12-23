@@ -12,7 +12,6 @@ import { formatAdaptation, measureAdaptation } from '../core/brain/adaptation.mj
 import { loadBrains, upsertBrain } from '../core/brain/brains.mjs';
 import { foreignProfile, foreignProps, normalizeAdaptation } from '../core/brain/foreign.mjs';
 import { parseNote } from '../core/brain/frontmatter.mjs';
-import { FEATURES } from '../core/features.mjs';
 import { applyBrainAdd, brainAddPlan } from '../core/hub/brains.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -42,8 +41,8 @@ function world(t, files) {
   const wiki = folder(t, files);
   const home = join(sandbox, '.cairn');
   mkdirSync(home);
-  const run = (args, features = 'brain-adaptation') => spawnSync(process.execPath, [cli, 'brain', ...args], {
-    cwd: root, encoding: 'utf8', env: { ...process.env, CAIRN_BRAIN: vault, CAIRN_HOME: home, CAIRN_USAGE_DIR: join(home, 'usage'), CAIRN_FEATURES: features },
+  const run = (args) => spawnSync(process.execPath, [cli, 'brain', ...args], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, CAIRN_BRAIN: vault, CAIRN_HOME: home, CAIRN_USAGE_DIR: join(home, 'usage') },
   });
   return { vault, wiki, home, run, entry: () => loadBrains(vault).brains.find(({ id }) => id === 'wiki') };
 }
@@ -176,20 +175,8 @@ test('adaptation: a brain adopted in place keeps its field map', (t) => {
   assert.match(JSON.parse(run(['search', 'deploiement canari', '--brain', 'wiki', '--json']).stdout)[0].title, /^Fiche/);
 });
 
-test('adaptation: switched off, adding a brain works as before', (t) => {
-  assert.equal(FEATURES['brain-adaptation'].target, '1.2.0');
-  const { wiki, run, entry } = world(t, french());
-  assert.equal(run(['add', 'wiki', '--path', wiki], 'none').status, 0);
-  assert.equal(entry().adaptation, undefined);
-  const refused = run(['adaptation', 'wiki'], 'none');
-  assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /1\.2\.0/);
-});
-
 test('adaptation: the hub says it in the preview and keeps it on add', async (t) => {
   const { vault, wiki, home, entry } = world(t, french());
-  process.env.CAIRN_FEATURES = 'brain-adaptation';
-  t.after(() => { delete process.env.CAIRN_FEATURES; });
   const plan = brainAddPlan({ id: 'wiki', source: 'folder', path: wiki }, { vault, home });
   assert.ok(plan.notes.some((note) => /title from titre/.test(note)), plan.notes.join('\n'));
   await applyBrainAdd(plan, { vault, home });

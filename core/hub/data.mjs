@@ -57,7 +57,6 @@ import { buildTimeline } from '../brain/timeline.mjs';
 import { readAdaptation } from '../brain/adapt.mjs';
 import { brainGraph } from '../brain/graph.mjs';
 import { PACK_ITEM_KINDS, packItem } from '../pack-item.mjs';
-import { featureOn } from '../features.mjs';
 import { applyPull, applyPush, fetchBrain } from '../brain/sync.mjs';
 
 const DAY = 86400000;
@@ -864,7 +863,7 @@ export class HubData {
       view.notes.push(`Kiro usage state could not be read (${error.message}); Kiro quota from session credits only`);
     }
     if (this.githubQuota.schedule(settings.usage.copilot.github.enabled)) view.notes.push('refreshing the Copilot quota from GitHub in the background (opted in; at most every 15 minutes)');
-    view.data.quota = quotaView({ rows: ledger.rows, now, usage: featureOn('forecast-calendar', { home: this.home }) ? settings.usage : { ...settings.usage, calendar: { skipWeekdays: [], skipDates: [] } }, kiro, github: this.githubQuota.read(), ledgerUpdated: ledger.mtime ?? null });
+    view.data.quota = quotaView({ rows: ledger.rows, now, usage: settings.usage, kiro, github: this.githubQuota.read(), ledgerUpdated: ledger.mtime ?? null });
     return view;
   }
 
