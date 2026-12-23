@@ -4,7 +4,7 @@
 //   cairn workspace list [--json] [--home <dir>]
 //   cairn workspace run --tool <id> [--cwd <dir>] [--copy] [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
 //   cairn workspace copies [--tidy] [--json] [--home <dir>]
-//   cairn workspace bring <session id> [--home <dir>]
+//   cairn workspace bring <session id> [--yes] [--home <dir>]
 // `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
 // (refused when there is no terminal to ask), stops after the first turn and keeps the history for the hub.
 import { spawn } from 'node:child_process';
@@ -21,12 +21,15 @@ const USAGE = `Usage:
   cairn workspace list [--json] [--home <dir>]
   cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--copy] [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
   cairn workspace copies [--tidy] [--json] [--home <dir>]
-  cairn workspace bring <session id> [--home <dir>]
+  cairn workspace bring <session id> [--yes] [--home <dir>]
 
 --copy runs the session on a separate copy of --cwd (a git worktree kept by Cairn); your folder stays as it
 is until \`cairn workspace bring <session id>\` applies the work to it. A copy is not a sandbox.
 copies lists the separate copies and what each holds; --tidy removes those that hold nothing to lose and
-have no session left. A copy with work that was not brought back is never removed by --tidy.`;
+have no session left. A copy with work that was not brought back, or with files git ignores that exist
+only there, is never removed by --tidy.
+bring names the files that can run commands or steer a tool in your folder (tool settings, CI workflows,
+hooks, env files, package.json) and links, and brings nothing until you repeat it with --yes.`;
 
 const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model']);
 
@@ -37,6 +40,7 @@ function parse(args) {
     if (argument === '--json') options.json = true;
     else if (argument === '--copy') options.copy = true;
     else if (argument === '--tidy') options.tidy = true;
+    else if (argument === '--yes') options.yes = true;
     else if (argument === '--code') options.code = true;
     else if (VALUE_OPTIONS.has(argument)) {
       const value = args[i + 1];
@@ -143,7 +147,8 @@ export async function runWorkspace(args = [], {
     if (!rows.length) { write('No separate copy on this computer.\n'); return 0; }
     for (const row of rows) {
       const holds = !row.exists ? 'folder missing' : !row.known ? 'could not be read' : row.unrecovered ? `${row.unrecovered} changed ${row.unrecovered === 1 ? 'file' : 'files'} not brought back` : row.changed ? 'work brought back' : 'no change';
-      write(`${row.id}  ${holds}\n  copy of ${row.source}\n  at ${row.path}\n`);
+      const only = row.ignored ? `, ${row.ignored} ignored ${row.ignored === 1 ? 'file or folder' : 'files or folders'} only on the copy` : '';
+      write(`${row.id}  ${holds}${only}\n  copy of ${row.source}\n  at ${row.path}\n`);
     }
     return 0;
   }
@@ -152,10 +157,10 @@ export async function runWorkspace(args = [], {
     const id = options.words[0];
     if (!id) { writeErr(`bring needs a session id (see \`cairn workspace copies\`).\n${USAGE}\n`); return 1; }
     try {
-      const result = makeManager({ cairnHome: home, env }).bringBack(id);
+      const result = makeManager({ cairnHome: home, env }).bringBack(id, { confirm: options.yes === true });
       write(result.brought ? `Brought ${result.brought} changed ${result.brought === 1 ? 'file' : 'files'} back to ${result.copy.source}. They are ordinary uncommitted changes there.\n` : 'Nothing new to bring back.\n');
       return 0;
-    } catch (error) { writeErr(`${error.message}\n`); return 1; }
+    } catch (error) { writeErr(`${error.message}${error.code === 'copy_needs_look' ? `\nTo bring everything back: cairn workspace bring ${id} --yes` : ''}\n`); return 1; }
   }
 
   if (verb !== 'run') { writeErr(`Unknown workspace command: ${verb}\n${USAGE}\n`); return 1; }

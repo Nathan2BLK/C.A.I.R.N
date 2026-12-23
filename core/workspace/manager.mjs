@@ -574,7 +574,7 @@ export class WorkspaceManager {
   }
   #copyCall(run) {
     try { return run(); } catch (error) {
-      if (error instanceof CopyError) throw Object.assign(new WorkspaceError(error.status, error.code, error.message), { unrecovered: error.unrecovered });
+      if (error instanceof CopyError) throw Object.assign(new WorkspaceError(error.status, error.code, error.message), { unrecovered: error.unrecovered, ignored: error.ignored, care: error.care });
       throw error;
     }
   }
@@ -603,11 +603,14 @@ export class WorkspaceManager {
     return { ...copyStatus(copy), busy: this.#busyOn(copy) };
   }
 
-  /** Apply the copy's work to the person's folder (all or nothing). Never while the agent is mid-turn. */
-  bringBack(id) {
+  /**
+   * Apply the copy's work to the person's folder (all or nothing). Never while the agent is mid-turn, and
+   * only with `confirm` when the work holds files that steer a tool or links (409 copy_needs_look names them).
+   */
+  bringBack(id, { confirm = false } = {}) {
     const { copy } = this.#sessionCopy(id);
     if (this.#busyOn(copy)) throw new WorkspaceError(409, 'copy_busy', 'The agent is still working on the copy. Wait for it to finish its turn, or stop it, then bring the work back.');
-    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, id: copy.id, now: this.now }));
+    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, id: copy.id, confirm: confirm === true, now: this.now }));
     return { brought: result.brought, files: result.files, copy: { ...result.status, busy: false } };
   }
 

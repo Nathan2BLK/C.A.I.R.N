@@ -202,11 +202,19 @@ last tree brought back (or the starting commit) is applied to the person's folde
 all of it or nothing. No commit is made in the person's repository. The tree brought back is held by
 `refs/cairn/brought/<id>` so the next bring-back carries only what is new.
 
+**Looking before bringing back.** Bringing back writes into the person's folder. Pending files that can run
+commands or steer a tool there (`protectedPath` of `core/security/edit-scope.mjs`: tool settings, CI workflows,
+hooks, env files, `package.json`) and links are marked `care` in the status; `bringBack` refuses
+(`copy_needs_look`, names in the message) until `confirm: true`, sent after the person saw the list.
+
 **Never losing work.** `removeCopy` refuses (`copy_has_work`) while the copy's tree differs from what was brought
-back, and when git cannot tell (`known: false`). Only `discard: true`, sent after a second explicit click or typed
+back, while the copy holds files git ignores (`ignored`: made there, never brought back, so they exist nowhere
+else), and when git cannot tell (`known: false`). A copy is reported removed only when its folder is gone: when
+git cannot remove it Cairn deletes the folder itself, only at its own path under the copies folder, and otherwise
+keeps the description and answers `copy_remove_failed`. Only `discard: true`, sent after a second explicit click or typed
 by the person, passes. Forgetting a session follows the same rule and deletes nothing when refused. Old sessions
 dropped from the index leave their copy in place; `cairn workspace copies --tidy` removes only copies with nothing
-to lose and no session left.
+to lose (no pending change, no ignored file) and no session left.
 
 **Linked sessions.** `start({ place: 'copy', copy: <id> })` puts another session (the same work handed to another
 tool) on the same copy; the copy goes when its last session is forgotten.

@@ -3,7 +3,7 @@
 // The CLIs are the scripted fakes of test/fixtures/workspace; git is the real one, in temp folders.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -162,6 +162,7 @@ test('workspace copy: the session works on a worktree, the folder is untouched, 
 
   // Nothing left to lose: the session and its copy go together, branch included.
   await stopped(box, session.id);
+  rmSync(join(copyDir, '.env')); // an ignored file made on the copy would hold the copy back (tested below)
   assert.deepEqual(box.m.forget(session.id), { id: session.id, forgotten: true });
   assert.equal(existsSync(copyDir), false);
   assert.equal(getCopy(box.copies, session.id), null);
@@ -321,4 +322,82 @@ test('workspace copy: a conversation carried on in another tool stays on the sam
   assert.deepEqual(getCopy(box.copies, first.id).sessions.sort(), [first.id, next.id].sort());
   assert.throws(() => box.m.removeCopy(first.id, { discard: true }), (e) => e.code === 'running', 'not while a linked session runs');
   assert.equal(box.m.copy(next.id).unrecovered, 1, 'the work of the first tool is still there');
+});
+
+test('workspace copy: files git ignores that exist only on the copy are never deleted without the person saying so', async (t) => {
+  const box = sandbox(t);
+  const session = await startOnCopy(box);
+  const copyDir = join(box.copies, session.id);
+  writeFileSync(join(copyDir, '.env'), 'made on the copy\n');
+  mkdirSync(join(copyDir, 'node_modules', 'x'), { recursive: true });
+  writeFileSync(join(copyDir, 'node_modules', 'x', 'report.txt'), 'made on the copy\n');
+  await stopped(box, session.id);
+
+  const status = box.m.copy(session.id);
+  assert.equal(status.unrecovered, 0, 'nothing git tracks changed');
+  assert.equal(status.ignored, 2, 'a folder counts once');
+  assert.deepEqual(status.ignoredFiles.sort(), ['.env', 'node_modules/']);
+  assert.throws(() => box.m.removeCopy(session.id), (e) => e.code === 'copy_has_work' && e.ignored === 2 && /git ignores/.test(e.message) && e.message.includes(copyDir));
+  assert.throws(() => box.m.forget(session.id), (e) => e.code === 'copy_has_work');
+  assert.deepEqual(box.m.tidyCopies().removed, []);
+  const listed = [];
+  assert.equal(await runWorkspace(['copies'], { manager: () => box.m, write: (text) => listed.push(text), writeErr() {} }), 0);
+  assert.match(listed.join(''), /2 ignored files or folders only on the copy/);
+  assert.equal(readFileSync(join(copyDir, '.env'), 'utf8'), 'made on the copy\n');
+  assert.equal(box.m.removeCopy(session.id, { discard: true }).discarded, true);
+  assert.equal(existsSync(copyDir), false);
+});
+
+test('workspace copy: "removed" is only said of a folder that is gone, also when the project moved away', async (t) => {
+  const box = sandbox(t);
+  const session = await startOnCopy(box);
+  const copyDir = join(box.copies, session.id);
+  writeFileSync(join(copyDir, 'idea.md'), 'only on the copy\n');
+  await stopped(box, session.id);
+  renameSync(box.project, `${box.project}-moved`);
+
+  assert.equal(box.m.copy(session.id).known, false, 'git cannot read a copy whose project moved');
+  assert.throws(() => box.m.removeCopy(session.id), (e) => e.code === 'copy_has_work', 'cannot tell counts as work');
+  assert.equal(existsSync(copyDir), true);
+  const removed = box.m.removeCopy(session.id, { discard: true });
+  assert.equal(removed.removed, true);
+  assert.equal(existsSync(copyDir), false, 'the folder itself is deleted when git cannot do it');
+  assert.equal(getCopy(box.copies, session.id), null);
+
+  // A description that points outside Cairn's copies is never followed: nothing deleted, the copy stays listed.
+  const other = await startOnCopy({ ...box, project: `${box.project}-moved` });
+  await stopped(box, other.id);
+  const elsewhere = join(box.root, 'elsewhere');
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, 'keep.txt'), 'not a copy\n');
+  const metaFile = join(box.copies, `${other.id}.json`);
+  writeFileSync(metaFile, JSON.stringify({ ...JSON.parse(readFileSync(metaFile, 'utf8')), path: real(elsewhere) }));
+  assert.throws(() => box.m.removeCopy(other.id, { discard: true }), (e) => e.code === 'copy_remove_failed' && e.message.includes('elsewhere'));
+  assert.equal(readFileSync(join(elsewhere, 'keep.txt'), 'utf8'), 'not a copy\n');
+  assert.ok(getCopy(box.copies, other.id), 'still listed');
+});
+
+test('workspace copy: files that steer a tool, and links, are named before they are brought back', async (t) => {
+  const box = sandbox(t);
+  const session = await startOnCopy(box);
+  const copyDir = join(box.copies, session.id);
+  mkdirSync(join(copyDir, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(copyDir, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  writeFileSync(join(copyDir, 'notes.md'), 'one\ntwo\nthree\nfour\n');
+  let linked = true;
+  try { symlinkSync(join(box.root, 'outside'), join(copyDir, 'shortcut')); } catch { linked = false; }
+  await stopped(box, session.id);
+
+  const status = box.m.copy(session.id);
+  assert.equal(status.care, linked ? 2 : 1);
+  assert.deepEqual(status.files.filter((f) => f.care).map((f) => `${f.path}:${f.care}`).sort(), ['.github/workflows/ci.yml:steers', ...(linked ? ['shortcut:link'] : [])]);
+  assert.equal(status.files[0].care !== undefined, true, 'listed first');
+  assert.throws(() => box.m.bringBack(session.id), (e) => e.code === 'copy_needs_look' && e.status === 409 && e.care.includes('.github/workflows/ci.yml') && /Nothing was changed in your folder/.test(e.message));
+  assert.equal(existsSync(join(box.project, '.github')), false, 'nothing landed');
+  assert.equal(readFileSync(join(box.project, 'notes.md'), 'utf8'), 'one\ntwo\nthree\n');
+  const errors = [];
+  assert.equal(await runWorkspace(['bring', session.id], { manager: () => box.m, write() {}, writeErr: (text) => errors.push(text) }), 1);
+  assert.match(errors.join(''), /ci\.yml[\s\S]*--yes/);
+  assert.equal(box.m.bringBack(session.id, { confirm: true }).brought, linked ? 3 : 2);
+  assert.equal(readFileSync(join(box.project, '.github', 'workflows', 'ci.yml'), 'utf8'), 'on: push\n');
 });

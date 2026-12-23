@@ -513,7 +513,7 @@ function mockFolders(path) {
 
 // A made-up separate copy, so the copy bar of a session can be tried on sample data.
 const MOCK_COPY = { id: 'ws-mock-kiro', exists: true, known: true, busy: false, path: 'C:\\Users\\you\\.cairn\\workspace\\copies\\ws-mock-kiro', source: 'C:\\Users\\you\\code\\garage-log', branch: 'cairn/ws-mock-kiro',
-  changed: 3, unrecovered: 3, more: 0, files: [{ change: 'changed', path: 'src/chart.ts' }, { change: 'added', path: 'src/chart-scale.ts' }, { change: 'added', path: 'test/chart.test.ts' }] };
+  changed: 4, unrecovered: 4, more: 0, care: 1, ignored: 1, ignoredFiles: ['coverage/'], files: [{ change: 'changed', path: 'package.json', care: 'steers' }, { change: 'changed', path: 'src/chart.ts' }, { change: 'added', path: 'src/chart-scale.ts' }, { change: 'added', path: 'test/chart.test.ts' }] };
 // Sample sign-ins: Kiro is signed out; signing in "finishes" after a few seconds. No tool is started.
 const mockSignIns = [
   { id: 'claude-code', name: 'Claude Code', state: 'in', at: null, asks: true, canSignIn: true, canUseCode: false, command: 'claude auth login', job: null },

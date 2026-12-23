@@ -11,16 +11,22 @@
 //
 // The rule that matters most here: work that was not brought back is never deleted without the person's
 // word. `removeCopy` refuses unless nothing would be lost or `discard` is true, and "cannot tell" counts as
-// "something would be lost".
+// "something would be lost". Files git ignores count too: they are never brought back, so a copy that holds
+// some (notes, build output, a .env) is only removed on the person's word.
+//
+// Bringing back writes into the person's folder, so files that run commands or steer a tool there (tool
+// settings, CI workflows, hooks, env files; `protectedPath`) and links are named first and need a yes.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { git } from '../security/git.mjs';
+import { protectedPath } from '../security/edit-scope.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 
 export const COPY_ID = /^ws-[a-z0-9-]{4,40}$/;
 export const MAX_COPY_FILES = 400;
+export const MAX_IGNORED_NAMES = 40;
 
 export class CopyError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
@@ -149,49 +155,75 @@ function snapshotTree(meta) {
 
 const treeOf = (meta, commitish) => line(git(meta.root, ['rev-parse', '--verify', '--quiet', `${commitish}^{tree}`]));
 
+// `care` marks a file the person should look at before it lands in their folder: 'steers' when it can run
+// commands or change how a tool behaves there, 'link' when it is a link (it may lead outside the folder).
 function changedFiles(meta, from, to) {
-  const out = git(meta.root, ['diff', '--no-renames', '--name-status', '-z', from, to]);
+  const out = git(meta.root, ['diff', '--no-renames', '--raw', '--abbrev=40', '-z', from, to], { maxBuffer: 256 * 1024 * 1024 });
   const parts = out.split('\0').filter(Boolean);
   const files = [];
-  for (let i = 0; i + 1 < parts.length; i += 2) files.push({ change: parts[i] === 'A' ? 'added' : parts[i] === 'D' ? 'deleted' : 'changed', path: parts[i + 1] });
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const [, mode, , , letter] = parts[i].split(' ');
+    const path = parts[i + 1];
+    const change = letter === 'A' ? 'added' : letter === 'D' ? 'deleted' : 'changed';
+    const care = change === 'deleted' ? null : mode === '120000' ? 'link' : protectedPath(path) ? 'steers' : null;
+    files.push(care ? { change, path, care } : { change, path });
+  }
   return files;
+}
+
+/** Files and folders on the copy that git ignores: made there, never brought back (a folder counts once). */
+function ignoredOnCopy(meta) {
+  return git(meta.path, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z'], { maxBuffer: 256 * 1024 * 1024 })
+    .split('\0').filter(Boolean);
 }
 
 /**
  * What the copy holds. `unrecovered` is the number of files whose latest state was not brought back to the
- * person's folder; `known: false` means Cairn could not tell (copy or repository moved, git failed), which
+ * person's folder; `ignored` counts the files and folders made on the copy that git ignores (they
+ * are never brought back, so they exist nowhere else); `care` counts the pending files to look at before
+ * bringing back; `known: false` means Cairn could not tell (copy or repository moved, git failed), which
  * every caller must treat as "there may be work here".
  */
 export function copyStatus(meta) {
   const base = { id: meta.id, path: meta.path, source: meta.source, branch: meta.branch, createdAt: meta.createdAt, sessions: meta.sessions ?? [], broughtAt: meta.brought?.at ?? null };
-  if (!existsSync(meta.path)) return { ...base, exists: false, known: true, files: [], more: 0, changed: 0, unrecovered: 0 };
+  if (!existsSync(meta.path)) return { ...base, exists: false, known: true, files: [], more: 0, changed: 0, unrecovered: 0, care: 0, ignored: 0, ignoredFiles: [] };
   try {
     const now = snapshotTree(meta);
     const start = treeOf(meta, meta.base);
     const kept = meta.brought?.tree ?? start;
     const all = changedFiles(meta, start, now);
     const pending = now === kept ? [] : changedFiles(meta, kept, now);
-    return { ...base, exists: true, known: true, tree: now, files: pending.slice(0, MAX_COPY_FILES), more: Math.max(0, pending.length - MAX_COPY_FILES), changed: all.length, unrecovered: pending.length };
+    const care = pending.filter((file) => file.care);
+    const listed = [...care, ...pending.filter((file) => !file.care)].slice(0, MAX_COPY_FILES);
+    const ignored = ignoredOnCopy(meta);
+    return { ...base, exists: true, known: true, tree: now, files: listed, more: Math.max(0, pending.length - MAX_COPY_FILES), changed: all.length, unrecovered: pending.length,
+      care: care.length, ignored: ignored.length, ignoredFiles: ignored.slice(0, MAX_IGNORED_NAMES) };
   } catch (error) {
-    return { ...base, exists: true, known: false, why: firstLine(error) || 'git could not read the copy', files: [], more: 0, changed: 0, unrecovered: 0 };
+    return { ...base, exists: true, known: false, why: firstLine(error) || 'git could not read the copy', files: [], more: 0, changed: 0, unrecovered: 0, care: 0, ignored: 0, ignoredFiles: [] };
   }
 }
 
 /** True when removing the copy would lose nothing. */
-export const safeToRemove = (status) => !status.exists || (status.known && status.unrecovered === 0);
+export const safeToRemove = (status) => !status.exists || (status.known && status.unrecovered === 0 && !status.ignored);
 
 /**
  * Bring the copy's work back: the changes made on the copy since the last time (or since it was made) are
  * applied to the person's folder as ordinary uncommitted changes. All of them or nothing: when the folder
  * changed in the same places, git refuses, the folder is left untouched and the work stays on the copy.
+ * Refused with `copy_needs_look` while the work holds files that run commands or steer a tool in the folder,
+ * or links, unless `confirm` is true: the person saw their names first.
  */
-export function bringBack({ copiesDir, id, now = () => new Date() }) {
+export function bringBack({ copiesDir, id, confirm = false, now = () => new Date() }) {
   const meta = readMeta(copiesDir, id);
   if (!meta) throw new CopyError(404, 'unknown_copy', 'This session has no separate copy.');
   const status = copyStatus(meta);
   if (!status.exists) throw new CopyError(409, 'copy_gone', 'The separate copy is no longer on this computer.');
   if (!status.known) throw new CopyError(409, 'copy_unreadable', `Cairn could not read the copy (${status.why}). Nothing was changed. The copy is at ${meta.path}.`);
   if (!status.unrecovered) return { brought: 0, files: [], status };
+  if (status.care && confirm !== true) {
+    const names = status.files.filter((file) => file.care).map((file) => file.path);
+    throw Object.assign(new CopyError(409, 'copy_needs_look', `${status.care === 1 ? '1 file' : `${status.care} files`} in this work can run commands or change how your tools behave once in your folder, or ${status.care === 1 ? 'is a link' : 'are links'}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${status.care - 8} more` : ''}. Look at ${status.care === 1 ? 'it' : 'them'} on the copy (${meta.path}), then confirm to bring everything back. Nothing was changed in your folder.`), { care: names });
+  }
   const kept = meta.brought?.tree ?? treeOf(meta, meta.base);
   const patch = git(meta.root, ['diff', '--binary', '--full-index', '--no-renames', kept, status.tree], { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 });
   const apply = (extra) => git(meta.root, ['apply', '--whitespace=nowarn', ...extra, '-'], { input: patch, timeout: 300_000 });
@@ -221,14 +253,22 @@ export function removeCopy({ copiesDir, id, discard = false }) {
   if (!meta) return { id, removed: false };
   const status = copyStatus(meta);
   if (!safeToRemove(status) && discard !== true) {
-    const what = status.known ? `${status.unrecovered === 1 ? '1 file' : `${status.unrecovered} files`} changed on the copy ${status.unrecovered === 1 ? 'was' : 'were'} not brought back to your folder` : `Cairn could not check what the copy holds (${status.why})`;
-    throw Object.assign(new CopyError(409, 'copy_has_work', `${what}. Bring the work back first, or confirm that it can be deleted.`), { unrecovered: status.unrecovered, known: status.known });
+    const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+    const holds = [];
+    if (status.unrecovered) holds.push(`${count(status.unrecovered, 'file', 'files')} changed on the copy ${status.unrecovered === 1 ? 'was' : 'were'} not brought back to your folder`);
+    if (status.ignored) holds.push(`${count(status.ignored, 'file or folder that git ignores exists', 'files or folders that git ignores exist')} only on the copy (${status.ignoredFiles.slice(0, 5).join(', ')}${status.ignored > 5 ? ', ...' : ''}) and ${status.ignored === 1 ? 'is' : 'are'} never brought back`);
+    const what = status.known ? holds.join(', and ') : `Cairn could not check what the copy holds (${status.why})`;
+    const how = status.unrecovered || !status.known ? 'Bring the work back first' : `Copy what you need from ${meta.path} first`;
+    throw Object.assign(new CopyError(409, 'copy_has_work', `${what}. ${how}, or confirm that it can be deleted.`), { unrecovered: status.unrecovered, ignored: status.ignored, known: status.known });
   }
   const home = realPathOf(copiesDir) ?? copiesDir;
-  const inside = isInside(meta.path, home) && meta.path === join(home, meta.id);
+  const inside = isInside(home, meta.path) && meta.path === join(home, meta.id);
   if (status.exists) {
     try { git(meta.root, ['worktree', 'remove', '--force', '--', meta.path]); } catch { /* the repository moved or the link broke: remove the folder itself below */ }
-    if (existsSync(meta.path) && inside) rmSync(meta.path, { recursive: true, force: true, maxRetries: 3 });
+    if (existsSync(meta.path) && inside) { try { rmSync(meta.path, { recursive: true, force: true, maxRetries: 3 }); } catch { /* said below */ } }
+    // Still there (a file in use, or a path that is not Cairn's to delete): keep the description, so the copy
+    // stays listed, and say so. "Removed" is only ever said of a folder that is gone.
+    if (existsSync(meta.path)) throw new CopyError(500, 'copy_remove_failed', `Cairn could not delete the copy's folder, which is still at ${meta.path}. Close any program that uses it and try again, or delete that folder yourself.`);
   }
   try { git(meta.root, ['worktree', 'prune']); } catch { /* repository gone */ }
   try { git(meta.root, ['branch', '-D', '--', meta.branch]); } catch { /* gone already */ }

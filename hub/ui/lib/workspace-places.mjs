@@ -24,13 +24,20 @@ export function workPlaces({ platform = 'linux' } = {}) {
   ];
 }
 
+/** Files git ignores that were made on the copy: they are never brought back, so they exist only there. */
+export const ignoredLine = (n) => `${n === 1 ? '1 file or folder that git ignores exists' : `${n} files or folders that git ignores exist`} only on the copy: bringing back leaves ${n === 1 ? 'it' : 'them'} there.`;
+
+/** Why a file is pointed out before the work is brought back. */
+export const careWord = (care) => (care === 'link' ? 'a link, it may lead outside your folder' : 'can run commands or change how your tools behave');
+
 /** One line on what a copy holds, for the session's bar. `status` is GET .../copy. */
 export function copyLine(status) {
   if (!status) return 'Checking the copy…';
   if (!status.exists) return 'The copy was removed. The session\'s history stays.';
   if (!status.known) return `Cairn could not read the copy (${status.why}). Nothing in it will be deleted without asking you.`;
   const files = (n) => (n === 1 ? '1 file' : `${n} files`);
-  if (status.unrecovered) return `${files(status.unrecovered)} changed on the copy, not in your folder yet.`;
-  if (status.changed) return 'All the work on the copy is in your folder.';
-  return 'Nothing changed on the copy yet. Your folder is as you left it.';
+  const only = status.ignored ? ` ${ignoredLine(status.ignored)}` : '';
+  if (status.unrecovered) return `${files(status.unrecovered)} changed on the copy, not in your folder yet.${only}`;
+  if (status.changed) return `All the tracked work on the copy is in your folder.${only}`;
+  return status.ignored ? ignoredLine(status.ignored) : 'Nothing changed on the copy yet. Your folder is as you left it.';
 }

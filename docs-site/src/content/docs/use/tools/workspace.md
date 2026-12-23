@@ -153,8 +153,14 @@ chose. It needs a folder that uses git with at least one commit; it starts from 
 have not committed and files git ignores (installed dependencies, `.env`) are not in it. Copies live in
 `~/.cairn/workspace/copies/`, each on a branch named `cairn/<session id>` of your repository.
 
+Before bringing back, Cairn points out the files that can run commands or change how your tools behave once in
+your folder (tool settings such as `.claude/` or `.vscode/`, CI workflows, hooks, `.env` files, `package.json`)
+and links, and waits for a second click (`--yes` in a terminal). Look at them on the copy first.
+
 Cairn never deletes work on a copy without asking: removing a copy, or deleting the history of its session, stops
-and asks again while changes were not brought back.
+and asks again while changes were not brought back. Files git ignores that were made on the copy (notes, build
+output, a `.env`) count too: bringing back leaves them on the copy, so copy what you need yourself before you
+confirm.
 
 ## From a terminal
 

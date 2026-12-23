@@ -14,7 +14,8 @@
 //                                                        no cwd: a chat, in an empty folder Cairn makes for it
 //                                                        place "copy": on a separate copy of cwd (a git worktree); copy: <id> reuses one
 //   GET  /api/workspace/sessions/<id>/copy               what the session's separate copy holds (files not brought back yet)
-//   POST /api/workspace/sessions/<id>/copy               { action: "bring" } applies the copy's work to the folder, all or nothing
+//   POST /api/workspace/sessions/<id>/copy               { action: "bring", confirm } applies the copy's work to the folder, all or nothing
+//                                                          (409 copy_needs_look until confirm when files there steer a tool)
 //                                                        | { action: "remove", discard }: refused (409 copy_has_work) while work was
 //                                                          not brought back, unless discard is true
 //                                                        forget { discard } follows the same rule for the session's copy
@@ -119,7 +120,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         if (method === 'GET') { envelope(res, 'workspace/copy', { data: ensure().copy(id) }); return true; }
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const body = await readBody(req);
-        if (body.action === 'bring') envelope(res, 'workspace/copy', { data: ensure().bringBack(id) });
+        if (body.action === 'bring') envelope(res, 'workspace/copy', { data: ensure().bringBack(id, { confirm: body.confirm === true }) });
         else if (body.action === 'remove') envelope(res, 'workspace/copy', { data: ensure().removeCopy(id, { discard: body.discard === true }) });
         else throw new HubError(400, 'invalid_action', 'action must be "bring" or "remove".');
         return true;
