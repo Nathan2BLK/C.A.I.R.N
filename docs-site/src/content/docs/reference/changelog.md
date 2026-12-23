@@ -146,6 +146,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Scheduled AI tasks have stricter limits.** With web pages allowed, a task opens public pages and makes web searches, and nothing else: a request Cairn does not plainly recognise is refused, and so is an address on this computer or your network. In the Workspace, *Accept edits* now asks you when it is not clear that a request only edits a file.
 - **Hardening: private notes and encryption.** Before a privacy-red note leaves as encrypted, Cairn checks that git-crypt is set up on this computer, and asks you to confirm an encryption label it cannot check.
 
+## [Upcoming 1.3.0]
+
+In Cairn today, switched off until 1.3.0 (Settings › Early features turns each on now). These lines join the notes of 1.3.0 when it is released.
+
 ## [Upcoming 1.2.0]
 
 In Cairn today, switched off until 1.2.0 (Settings › Early features turns each on now). These lines join the notes of 1.2.0 when it is released.

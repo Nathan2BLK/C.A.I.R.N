@@ -801,6 +801,64 @@
     "name": "gauge-read",
     "text": "Read a river gauge and say if the level is safe.\n\n1. Read what the user gave.\n2. Answer in three lines, with the numbers that matter.",
     "files": []
+   },
+   "river-tools/agent/boat-keeper": {
+    "pack": "river-tools",
+    "kind": "agent",
+    "name": "boat-keeper",
+    "description": "Look after the boats: checks, repairs due and who has the keys.",
+    "tier": "light",
+    "tools": [
+     "read",
+     "search"
+    ],
+    "text": "Look after the boats: checks, repairs due and who has the keys.\n\n## Rules\n\n- Quote the source of every answer.\n- Ask before changing anything."
+   },
+   "river-tools/agent/map-maker": {
+    "pack": "river-tools",
+    "kind": "agent",
+    "name": "map-maker",
+    "description": "Draw a map of a river section with its access points and hazards.",
+    "tier": "standard",
+    "tools": [
+     "read",
+     "search"
+    ],
+    "text": "Draw a map of a river section with its access points and hazards.\n\n## Rules\n\n- Quote the source of every answer.\n- Ask before changing anything."
+   },
+   "river-tools/skill/tie-knots": {
+    "pack": "river-tools",
+    "kind": "skill",
+    "name": "tie-knots",
+    "text": "Pick the right knot for a job and explain it step by step.\n\n1. Read what the user gave.\n2. Answer in three lines.",
+    "files": []
+   },
+   "river-tools/skill/map-legend": {
+    "pack": "river-tools",
+    "kind": "skill",
+    "name": "map-legend",
+    "text": "Write the legend of a river map with the usual symbols.\n\n1. Read what the user gave.\n2. Answer in three lines.",
+    "files": []
+   },
+   "river-tools/mcp/map-server": {
+    "pack": "river-tools",
+    "kind": "mcp",
+    "name": "map-server",
+    "purpose": "Search and read public maps.",
+    "transport": "stdio",
+    "command": [
+     "map-server"
+    ],
+    "url": null,
+    "managed": false,
+    "configure": "Start it as its own page says, then add it to your tool.",
+    "readOnlyTools": [],
+    "harnesses": [
+     "copilot",
+     "vscode",
+     "kiro",
+     "claude-code"
+    ]
    }
   }
  },
