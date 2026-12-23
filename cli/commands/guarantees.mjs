@@ -45,7 +45,7 @@ function journal(options, env) {
   const read = readEgress(home, { days });
   const groups = summarizeEgress(read.entries);
   if (options.json) {
-    console.log(JSON.stringify({ schema: 'cairn.guarantees-journal/1', enabled: read.enabled, days, first: read.first, unreadable: read.unreadable, calls: read.entries.length, groups, entries: read.entries.slice(-200) }, null, 2));
+    console.log(JSON.stringify({ schema: 'cairn.guarantees-journal/1', enabled: read.enabled, days, first: read.first, restarted: read.restarted, unreadable: read.unreadable, calls: read.entries.length, groups, entries: read.entries.slice(-200) }, null, 2));
     return 0;
   }
   if (!read.enabled) console.log('The list of outbound calls is off (cairn guarantees journal on).');
@@ -54,6 +54,7 @@ function journal(options, env) {
     console.log(`Cairn went online ${read.entries.length} time(s) in the last ${days} days:`);
     for (const group of groups) console.log(`  ${String(group.count).padStart(4)} x  ${group.via} ${group.verb}  ->  ${group.host}${group.place !== 'none' ? `  (${group.place})` : ''}  last ${group.last.slice(0, 16).replace('T', ' ')}`);
   }
+  if (read.restarted) console.log(`The list was started again on ${read.restarted.slice(0, 10)}: the file found in its place was far too large to be the one Cairn wrote. Calls before that day are not listed.`);
   console.log('Not in this list: the AI tools themselves, the desktop app\'s own check for a new version, and links you open in your browser.');
   return 0;
 }

@@ -193,6 +193,7 @@ function placeOf(repo, home) {
 }
 
 const WORD = /^[a-z][a-z0-9-]{0,39}$/;
+const RESTARTED = 'restarted';
 
 // The journal's text when it grew past its limit, read through one open handle; null while it is small or
 // missing. A file far beyond the limit is not the journal Cairn wrote: it is not read, and starts again empty.
@@ -227,8 +228,12 @@ export function noteEgress({ via, verb, host, place = 'none' } = {}, { home, env
     const large = oversized(path);
     if (large !== null) {
       // Keep the newer half: the journal is a recent window, not an archive.
+      // A file far beyond the limit was not read: the list starts again, and says so in its first line, so
+      // that an empty list is never read as "nothing left".
       const lines = large.split('\n').filter(Boolean);
-      const kept = lines.slice(Math.floor(lines.length / 2));
+      const kept = large === ''
+        ? [JSON.stringify({ schema: EGRESS_SCHEMA, t: now.toISOString(), event: RESTARTED })]
+        : lines.slice(Math.floor(lines.length / 2));
       const temp = `${path}.${process.pid}.tmp`;
       writeFileSync(temp, kept.length > 0 ? `${kept.join('\n')}\n` : '', { mode: 0o600 });
       renameSync(temp, path);
@@ -264,9 +269,11 @@ const validLine = (value) => value && value.schema === EGRESS_SCHEMA && typeof v
   && WORD.test(String(value.verb)) && typeof value.host === 'string' && value.host.length <= MAX_HOST_LENGTH && !CONTROL.test(value.host);
 
 /**
- * readEgress(home, { days, now }) -> { enabled, since, first, entries, unreadable }.
+ * readEgress(home, { days, now }) -> { enabled, since, first, restarted, entries, unreadable }.
  * `entries` are the lines of the last `days` days, oldest first; `first` is the time of the oldest line
- * kept in the file (how far back the journal can answer); a line that does not parse is counted, never shown.
+ * kept in the file (how far back the journal can answer); `restarted` is the last time the list had to start
+ * again because the file found in its place was far too large to be Cairn's own (null: never); a line that
+ * does not parse is counted, never shown.
  */
 export function readEgress(home, { days = 30, now = new Date() } = {}) {
   const root = resolve(home);
@@ -274,6 +281,7 @@ export function readEgress(home, { days = 30, now = new Date() } = {}) {
   const entries = [];
   let unreadable = 0;
   let first = null;
+  let restarted = null;
   let text = '';
   try { text = readFileSync(egressPath(root), 'utf8'); } catch { /* no journal yet */ }
   const floor = now.getTime() - days * 86_400_000;
@@ -281,13 +289,18 @@ export function readEgress(home, { days = 30, now = new Date() } = {}) {
     if (!raw.trim()) continue;
     let value = null;
     try { value = parseJson(raw); } catch { unreadable += 1; continue; }
-    if (!validLine(value)) { unreadable += 1; continue; }
+    const marker = value?.schema === EGRESS_SCHEMA && value.event === RESTARTED && typeof value.t === 'string';
+    if (!marker && !validLine(value)) { unreadable += 1; continue; }
     const time = Date.parse(value.t);
     if (!Number.isFinite(time)) { unreadable += 1; continue; }
     if (first === null || time < Date.parse(first)) first = value.t;
+    if (marker) {
+      if (restarted === null || time > Date.parse(restarted)) restarted = new Date(time).toISOString();
+      continue;
+    }
     if (time >= floor) entries.push({ t: value.t, via: value.via, verb: value.verb, host: value.host, place: typeof value.place === 'string' && WORD.test(value.place) ? value.place : 'none' });
   }
-  return { enabled: config.enabled, since: config.since, first, entries, unreadable };
+  return { enabled: config.enabled, since: config.since, first, restarted, entries, unreadable };
 }
 
 /** Group entries as [{ via, verb, host, place, count, last }], most frequent first. */

@@ -88,6 +88,9 @@ function onlineOnYourAction({ home, now }) {
     }
     if (groups.length > 8) evidence.push(`…and ${groups.length - 8} more kinds; cairn guarantees journal lists them all.`);
   }
+  if (journal.restarted) {
+    evidence.push(`The list was started again on ${day(journal.restarted)}: the file found in its place was far too large to be the one Cairn wrote. Calls before that day are not listed.`);
+  }
   if (journal.unreadable > 0) {
     evidence.push(`${plural(journal.unreadable, 'line')} of the list could not be read: something other than Cairn wrote in it.`);
     return { status: 'attention', evidence, fix: 'cairn guarantees journal clear' };

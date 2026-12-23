@@ -152,6 +152,19 @@ test('egress journal: it keeps a recent window, not an archive', (t) => {
   assert.equal(JSON.parse(readFileSync(egressPath(home), 'utf8').trimEnd().split('\n').at(-1)).host, 'new.example.com');
 });
 
+test('egress journal: a file far too large to be its own is not read; the list starts again and says so', (t) => {
+  const home = join(temp(t), '.cairn');
+  mkdirSync(join(home, 'state'), { recursive: true });
+  writeFileSync(egressPath(home), 'x'.repeat(5 * 1024 * 1024));
+  const now = new Date('2026-12-20T10:00:00.000Z');
+  noteEgress({ via: 'git', verb: 'push', host: 'new.example.com' }, { home, env: ON, now });
+  assert.ok(statSync(egressPath(home)).size < 1024, 'the large file is gone');
+  const read = readEgress(home, { now });
+  assert.equal(read.restarted, '2026-12-20T10:00:00.000Z', 'an empty list is never read as "nothing left"');
+  assert.deepEqual([read.entries.length, read.entries[0].host, read.unreadable], [1, 'new.example.com', 0]);
+  assert.equal(readEgress(join(temp(t), '.cairn'), { now }).restarted, null);
+});
+
 test('egress journal: the git runner writes one line per network command, none for a local one, none when git is refused', (t) => {
   const dir = temp(t);
   const home = join(dir, '.cairn');
