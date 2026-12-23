@@ -24,6 +24,8 @@ export const TOOLS = Object.freeze({
   copilot: Object.freeze({ id: 'copilot', name: 'GitHub Copilot', short: 'Copilot', surface: 'Copilot app and Copilot CLI', record: 'copilot', unit: 'nano_aiu', unitWord: 'AIU', series: 2 }),
   kiro: Object.freeze({ id: 'kiro', name: 'Kiro', short: 'Kiro', surface: 'Kiro', record: 'kiro', unit: 'credit', unitWord: 'Kiro credits', series: 3 }),
   vscode: Object.freeze({ id: 'vscode', name: 'VS Code', short: 'VS Code', surface: 'VS Code chat, with GitHub Copilot', record: 'copilot', unit: 'nano_aiu', unitWord: 'AIU', series: 4 }),
+  // Cairn reads no usage of Codex yet: no unit, so no screen shows a number it does not have.
+  codex: Object.freeze({ id: 'codex', name: 'Codex', short: 'Codex', surface: 'Codex CLI', record: 'codex', unit: null, unitWord: '', series: 5 }),
 });
 
 /** toolIdentity(id) -> the registry entry, or a plain stand-in for an unknown id (series 4, its id as name). */

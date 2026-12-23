@@ -30,6 +30,7 @@ export const PAGES = [
   { src: 'docs/howto/copilot-desktop.md', slug: 'use/tools/copilot-app' },
   { src: 'docs/howto/vscode.md', slug: 'use/tools/vscode' },
   { src: 'docs/howto/kiro.md', slug: 'use/tools/kiro' },
+  { src: 'docs/howto/codex.md', slug: 'use/tools/codex' },
   { src: 'docs/howto/claude-code.md', slug: 'use/tools/claude-code' },
   { src: 'docs/howto/hub.md', slug: 'use/tools/hub' },
   { src: 'docs/howto/workspace.md', slug: 'use/tools/workspace' },

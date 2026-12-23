@@ -237,6 +237,7 @@ export const EGRESS_MAP = Object.freeze({
   'core/service/client.mjs': { journal: 'loopback', why: 'Talks to the hub on 127.0.0.1.' },
   'cli/commands/demo.mjs': { journal: 'loopback', why: 'Looks for a free port on 127.0.0.1 for the demo.' },
   'core/workspace/pages.mjs': { journal: 'loopback', why: 'Checks an address a person typed is not a private network address; opens no connection.' },
+  'core/portability/fake-model.mjs': { journal: 'loopback', why: 'Plays the model on 127.0.0.1 during `cairn portability check`, which a person types.' },
 });
 
 /** The background jobs: which go online (each is off until the person turns it on). A new job must be classified. */

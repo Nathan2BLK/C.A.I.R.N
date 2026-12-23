@@ -53,6 +53,7 @@ export default defineConfig({
                 { label: 'VS Code', slug: 'use/tools/vscode' },
                 { label: 'Kiro', slug: 'use/tools/kiro' },
                 { label: 'Claude Code', slug: 'use/tools/claude-code' },
+                { label: 'Codex', slug: 'use/tools/codex' },
                 { label: 'Cairn in a browser (hub)', slug: 'use/tools/hub' },
                 { label: 'Desktop app (Windows)', slug: 'use/tools/desktop' },
                 { label: 'Workspace', slug: 'use/tools/workspace' },

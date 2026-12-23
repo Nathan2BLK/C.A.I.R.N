@@ -73,6 +73,12 @@ function toolChecks(root, { env = process.env, platform = process.platform, dete
       path: join(home, '.claude'),
       artifacts: [join(home, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json')],
     },
+    {
+      id: 'codex',
+      name: 'Codex',
+      path: join(home, '.codex'),
+      artifacts: [join(home, '.codex', 'cairn.config.toml')],
+    },
   ].map(({ artifacts, ...tool }) => {
     const configured = artifacts.every((path) => existsSync(path));
     const found = presence[tool.id] || { present: false, surfaces: [], via: null, evidence: [] };

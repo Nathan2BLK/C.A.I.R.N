@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url';
 //
 // Forward slashes work for Windows and Git Bash (a cmd.exe line gets backslashes). `command` + `args` go to a tool that starts the
 // process itself (no shell, no quoting). `shell` is the same command for a tool that runs a command line:
-// `posix` (bash, sh, Git Bash: Claude Code hooks, Kiro hooks on macOS and Linux) or `cmd` (cmd.exe: Kiro
-// hooks on Windows). A path that a shell would expand or that would break the quoting cannot be written
+// `posix` (bash, sh, Git Bash: Claude Code hooks, Kiro hooks on macOS and Linux) `cmd` (cmd.exe: Kiro
+// hooks on Windows) or `powershell` (Copilot CLI hooks on Windows). A path that a shell would expand or that would break the quoting cannot be written
 // safely for that shell: `shellCommand` then returns null and the caller leaves the hook out.
 export const CLI_FILE = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 const slashes = (path) => String(path).replaceAll('\\', '/');
@@ -22,6 +22,8 @@ const slashes = (path) => String(path).replaceAll('\\', '/');
 const POSIX_UNSAFE = /["$`\\\n\r]/;
 // cmd.exe expands %VAR% even inside quotes (and !VAR! with delayed expansion); a quote ends the string.
 const CMD_UNSAFE = /["%!\n\r]/;
+// PowerShell expands nothing between single quotes; it also takes the curly ones as quotes.
+const POWERSHELL_UNSAFE = /[\u2018-\u201b\n\r]/;
 // A path made only of these needs no quotes in cmd.exe (fewer quotes also keep `cmd /c` without /s from
 // stripping the first and last one of a line that holds more than two).
 const CMD_PLAIN = /^[A-Za-z0-9_.\\:+@#,=~-]+$/;
@@ -35,6 +37,7 @@ export function quoteForShell(path, shell = 'posix') {
     if (CMD_UNSAFE.test(windows)) return null;
     return CMD_PLAIN.test(windows) ? windows : `"${windows}"`;
   }
+  if (shell === 'powershell') return POWERSHELL_UNSAFE.test(value) ? null : `'${value.replaceAll("'", "''")}'`;
   if (shell !== 'posix') throw new Error(`Unknown shell: ${shell}`);
   return POSIX_UNSAFE.test(value) ? null : `"${value}"`;
 }
@@ -53,7 +56,8 @@ export function shellCommand(launcher, args = [], { shell = 'posix' } = {}) {
   const parts = [launcher.command, ...launcher.args].map((part) => quoteForShell(part, shell));
   if (parts.some((part) => part === null)) return null;
   for (const arg of args) if (!/^[A-Za-z0-9_.:=-]+$/.test(arg)) throw new Error(`Not a plain argument: ${arg}`);
-  return [...parts, ...args].join(' ');
+  // PowerShell reads a quoted path as text unless the call operator starts it.
+  return [...(shell === 'powershell' ? ['&'] : []), ...parts, ...args].join(' ');
 }
 
 /** The shell a host runs hook command lines with on `platform`. */

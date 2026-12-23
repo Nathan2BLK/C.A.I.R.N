@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "tool": "codex",
+  "verified": "2026-12-23",
+  "verifiedWith": "Codex CLI 0.180.0 on Linux, started for real against a stand-in model (cairn portability check codex), and the official documentation. Not tried: the Codex app, the IDE extension, a signed-in account, Windows, macOS",
+  "reviewAfterDays": 90,
+  "confidenceLevels": "high: seen in a real run or stated on the cited page; medium: stated for Codex in general; low: inferred, not found in the documentation",
+  "sources": [
+    {
+      "url": "https://developers.openai.com/codex/config-reference",
+      "checked": "2026-12-23",
+      "covers": "config.toml keys, profile files (<name>.config.toml), developer_instructions, mcp_servers with env_vars and tools.<tool>.approval_mode"
+    },
+    {
+      "url": "https://developers.openai.com/codex/subagents",
+      "checked": "2026-12-23",
+      "covers": "~/.codex/agents/*.toml, name, description, developer_instructions, model; what an agent file may not set"
+    },
+    {
+      "url": "https://developers.openai.com/codex/hooks",
+      "checked": "2026-12-23",
+      "covers": "inline hooks in a config layer, SessionStart sources (startup, resume, clear, compact), trust review with /hooks, additionalContext"
+    },
+    {
+      "url": "https://developers.openai.com/codex/skills",
+      "checked": "2026-12-23",
+      "covers": "~/.agents/skills/<name>/SKILL.md"
+    },
+    {
+      "url": "https://developers.openai.com/codex/guides/agents-md",
+      "checked": "2026-12-23",
+      "covers": "~/.codex/AGENTS.md, AGENTS.override.md replaces it, 32 KiB limit"
+    }
+  ],
+  "home": "~/.codex, or $CODEX_HOME when set",
+  "agents": {
+    "location": "~/.codex/agents/<name>.toml",
+    "locationConfidence": "high",
+    "format": "TOML",
+    "fields": {
+      "name": {
+        "confidence": "high",
+        "note": "the agent_type spawn_agent takes; Cairn uses cairn-<role> and the same file name"
+      },
+      "description": {
+        "confidence": "high",
+        "note": "shown to the model in the agent_type list"
+      },
+      "developer_instructions": {
+        "confidence": "high",
+        "note": "the role's contract"
+      },
+      "model": {
+        "confidence": "high",
+        "note": "written only when you mapped a model for the role"
+      }
+    },
+    "cannotSet": [
+      "sandbox_mode",
+      "approval_policy",
+      "model_provider",
+      "mcp_servers"
+    ]
+  },
+  "tools": {
+    "semantics": "no tool list per agent: in a real run a read-only role was offered the shell and every brain tool, so the limits of a role are written in its instructions",
+    "confidence": "high"
+  },
+  "dispatch": {
+    "tool": "spawn_agent",
+    "how": "the main agent starts a role with agent_type cairn-<role>. Codex offers its own agents too (default, worker, explorer): starting only the team is asked, not enforced. In a real run a started role was not offered spawn_agent, so it could not start another",
+    "confidence": "high"
+  },
+  "profile": {
+    "location": "~/.codex/cairn.config.toml",
+    "start": "codex --profile cairn",
+    "keys": [
+      "model",
+      "developer_instructions",
+      "mcp_servers",
+      "hooks"
+    ],
+    "why": "Codex rewrites config.toml itself and puts new tables before the comment that closes the file, so inside a marked block at its end; a file of Cairn's own cannot swallow your settings",
+    "confidence": "high"
+  },
+  "instructions": {
+    "location": "~/.codex/AGENTS.md",
+    "format": "Markdown; Cairn writes one marked block",
+    "confidence": "high"
+  },
+  "skills": {
+    "location": "~/.agents/skills/<name>/SKILL.md",
+    "userOnly": "~/.agents/skills/<name>/agents/openai.yaml with policy.allow_implicit_invocation: false; Codex ignores disable-model-invocation (seen in a real run)",
+    "confidence": "high"
+  },
+  "mcp": {
+    "serverFields": {
+      "command": {
+        "confidence": "high"
+      },
+      "args": {
+        "confidence": "high"
+      },
+      "url": {
+        "confidence": "high"
+      },
+      "env_vars": {
+        "confidence": "high",
+        "note": "names of session variables passed to the server"
+      },
+      "tools": {
+        "confidence": "high",
+        "note": "tools.<tool>.approval_mode = \"approve\" runs that tool without a prompt: brain reads only"
+      }
+    }
+  },
+  "hooks": {
+    "rendered": true,
+    "events": [
+      "SessionStart"
+    ],
+    "trust": "Codex runs a hook only after you trusted it (/hooks in a session); until then the brain digest is missing",
+    "confidence": "high"
+  }
+}

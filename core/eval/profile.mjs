@@ -37,7 +37,7 @@ const BRAIN_SKIP = ['_brain/cache'];
 
 /** Why a tool cannot be isolated (the run is refused with this text). */
 export const REFUSED = Object.freeze({
-  codex: 'Codex (through its ACP adapter) has no Cairn render, so there is no `cairn` arm to build, and it documents no folder to isolate. Use another tool for the experiment.',
+  codex: 'Codex (through its ACP adapter) has no `cairn` arm yet: Cairn installs its Codex coordinator in a profile of the terminal program (`codex --profile cairn`), and the adapter documents no way to pick one. Use another tool for the experiment.',
 });
 
 /**
