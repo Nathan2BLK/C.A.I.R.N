@@ -537,7 +537,7 @@ test('workspace tools: a CLI that never says its version is not asked again at e
 test('workspace route: the sessions are read after the tools, so a slow CLI does not show an old state', async (t) => {
   const box = sandbox(t);
   const order = [];
-  const manager = { list: () => { order.push('sessions'); return []; }, maxLive: 4 };
+  const manager = { list: () => { order.push('sessions'); return []; }, listProjects: () => [], maxLive: 4 };
   const routes = createWorkspaceRoutes({ home: box.cairnHome, manager, toolsSeam: async () => { await new Promise((done) => setTimeout(done, 20)); order.push('tools'); return []; } });
   await routes.handle({ path: '/api/workspace', method: 'GET', params: new URLSearchParams(), envelope: () => {}, res: {} });
   assert.deepEqual(order, ['tools', 'sessions']);
