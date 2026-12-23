@@ -65,7 +65,7 @@ export function verifyDrawer(v, cmd) {
   });
 }
 
-const TOOL_GLYPH = { 'claude-code': 'terminal', copilot: 'terminalCmd', vscode: 'editor', kiro: 'editor' };
+const TOOL_GLYPH = { 'claude-code': 'terminal', copilot: 'terminalCmd', vscode: 'editor', kiro: 'editor', codex: 'terminal' };
 const ACT = {
   install: { label: 'Preview install…', title: 'Apply Cairn to your tools', verb: 'Install' },
   repair: { label: 'Repair…', title: 'Repair the installed files', verb: 'Repair' },

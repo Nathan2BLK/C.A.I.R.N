@@ -10,7 +10,7 @@ import { selectedPackAgents, selectedPackModels, withDefaultPacksHome } from '..
 import { copilotTools } from '../capabilities.mjs';
 import { DEFAULT_PACKS, availableServers, managedMcpEntries, renderAndInstallEntries } from '../pack-data.mjs';
 import { renderedInstructions, renderedSkills, skillFile } from '../skills.mjs';
-import { cairnLauncher, launchedEntry } from '../cairn-launcher.mjs';
+import { cairnLauncher, launchedEntry, shellCommand } from '../cairn-launcher.mjs';
 
 const packRoot = fileURLToPath(new URL('../../packs/core/', import.meta.url));
 const instructions = readFileSync(join(packRoot, 'instructions.md'), 'utf8').trimEnd();
@@ -28,11 +28,14 @@ function agentFile(agent, servers, cairnModel, { model: userModel, ...extra } = 
   const model = userModel !== undefined ? userModel : cairnModel;
   // Copilot and VS Code treat `tools` as an allowlist: MCP servers need explicit `<server>/*` entries.
   const tools = copilotTools(agent, { servers });
+  // A specialist Copilot starts does not get copilot-instructions.md by itself (seen on Copilot CLI 1.0.129): without
+  // `include-custom-instructions` your rules stop at the coordinator, with nothing said. The session agent has them.
   return `---
 name: ${agent.name}
 description: ${JSON.stringify(agent.description)}
 ${tools ? `tools: [${tools.join(', ')}]\n` : ''}\
 user-invocable: ${isUserInvocable(agent)}
+${isUserInvocable(agent) || 'include-custom-instructions' in extra ? '' : 'include-custom-instructions: true\n'}\
 ${model ? `model: ${JSON.stringify(model)}\n` : ''}\
 ${frontmatterLines(extra).map((line) => `${line}\n`).join('')}\
 ---
@@ -43,6 +46,21 @@ ${frontmatterLines(extra).map((line) => `${line}\n`).join('')}\
 
 ${agent.contract}
 `;
+}
+
+const START_HOOK = ['hook', 'session-start', '--harness', 'copilot'];
+export const COPILOT_HOOK_TIMEOUT_SECONDS = 10;
+
+/**
+ * ~/.copilot/hooks/cairn.json, a file of Cairn's own: the brain digest at the start of a session, as Kiro and
+ * Claude Code already have. Each shell gets its own command line; one it cannot take safely is left out.
+ */
+export function copilotHooks({ launcher } = {}) {
+  const start = cairnLauncher(launcher);
+  const lines = Object.fromEntries([['bash', 'posix'], ['powershell', 'powershell']]
+    .map(([key, shell]) => [key, shellCommand(start, START_HOOK, { shell })]).filter(([, line]) => line));
+  if (Object.keys(lines).length === 0) return null;
+  return { version: 1, hooks: { sessionStart: [{ type: 'command', ...lines, timeoutSec: COPILOT_HOOK_TIMEOUT_SECONDS, comment: 'cairn:managed-file' }] } };
 }
 
 export const copilotAdapter = Object.freeze({
@@ -89,6 +107,13 @@ export const copilotAdapter = Object.freeze({
       packs, harness: 'copilot', relative: 'mcp-config.json', target: join(user, '.copilot', 'mcp-config.json'),
       entry: (value) => launchedEntry(value, start),
     }));
+    const hooks = copilotHooks({ launcher });
+    if (hooks) generated.push({
+      relative: join('hooks', 'cairn.json'),
+      target: join(user, '.copilot', 'hooks', 'cairn.json'),
+      content: `${JSON.stringify(hooks, null, 2)}\n`,
+      operation: 'file',
+    });
 
     const manifest = {
       schemaVersion: 1,

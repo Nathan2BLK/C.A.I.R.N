@@ -114,16 +114,17 @@ function digest(vault, cwd) {
 
 // Claude Code reads a SessionStart hook's stdout as its own JSON control object when it is one JSON
 // object, and ignores fields it does not know, so the bare digest would never reach the model. For
-// that harness the digest travels in `hookSpecificOutput.additionalContext`, as factual text.
+// that harness the digest travels in `hookSpecificOutput.additionalContext`, as factual text. Codex takes
+// the same object; Copilot CLI takes `additionalContext` at the top.
 function harnessOutput(harness, digestValue) {
   const json = JSON.stringify(digestValue);
-  if (harness !== 'claude-code') return json;
-  return JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: 'SessionStart',
-      additionalContext: `Cairn session digest (brain notes for this folder, as JSON): ${json}`,
-    },
-  });
+  const additionalContext = `Cairn session digest (brain notes for this folder, as JSON): ${json}`;
+  const hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext };
+  // Copilot CLI reads the flat field (seen in a real run). VS Code reads the same ~/.copilot/hooks file; its
+  // nested form is written too, unverified: its page does not say what a SessionStart hook may return.
+  if (harness === 'copilot') return JSON.stringify({ additionalContext, hookSpecificOutput });
+  if (!['claude-code', 'codex'].includes(harness)) return json;
+  return JSON.stringify({ hookSpecificOutput });
 }
 
 function harnessOption(args) {

@@ -4,6 +4,7 @@ import { userHome, vscodeUserDirectory } from '../install/paths.mjs';
 import { selectedMcpServers, selectedPackAgents } from '../packs.mjs';
 import { requestedServers, serverEntry } from './declarations.mjs';
 import { launchedEntry } from '../../adapters/cairn-launcher.mjs';
+import { serverTable, tomlServers } from '../../adapters/codex/toml.mjs';
 import { parseJson, readFileWithStat } from '../fs/json.mjs';
 
 // Which MCP servers the enabled agents request, and whether each tool's MCP config has them.
@@ -22,6 +23,8 @@ export function mcpConfigFiles(root, env = process.env) {
       { path: join(home, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json'), collection: 'mcpServers' },
       { path: join(home, '.claude.json'), collection: 'mcpServers' },
     ],
+    // Cairn's profile first (codex --profile cairn), then the file every Codex session reads.
+    codex: ['cairn.config.toml', 'config.toml'].map((file) => ({ path: join(home, '.codex', file), collection: 'mcp_servers', format: 'toml' })),
   };
 }
 
@@ -31,6 +34,7 @@ export function toolPresent(root, harness, env = process.env) {
   if (harness === 'copilot') return existsSync(join(home, '.copilot'));
   if (harness === 'kiro') return existsSync(join(home, '.kiro'));
   if (harness === 'claude-code') return existsSync(join(home, '.claude'));
+  if (harness === 'codex') return existsSync(join(home, '.codex'));
   if (harness === 'vscode') return existsSync(dirname(vscodeUserDirectory(root, env)));
   return false;
 }
@@ -38,7 +42,7 @@ export function toolPresent(root, harness, env = process.env) {
 // The server names in one config file; `null` when the file is missing, `{ error }` when unreadable
 // or larger than MAX_CONFIG_BYTES (a tool's MCP config is a few KB; never parse an arbitrary file).
 export const MAX_CONFIG_BYTES = 1024 * 1024;
-function serverKeys({ path, collection }) {
+function serverKeys({ path, collection, format }) {
   let text;
   try {
     ({ text } = readFileWithStat(path, { maxBytes: MAX_CONFIG_BYTES }));
@@ -47,6 +51,7 @@ function serverKeys({ path, collection }) {
     return { error: 'not readable' };
   }
   if (text === null) return { error: 'larger than 1 MB' };
+  if (format === 'toml') return tomlServers(text);
   try {
     const value = parseJson(text);
     const servers = value?.[collection];
@@ -105,7 +110,7 @@ export function mcpStatus({ root, packs, harnesses, plannedManaged = false, env 
       const results = files[harness].map((file) => ({ file, keys: keysOf(file) }));
       if (results.some(({ keys: found }) => found instanceof Set && found.has(server))) { status[harness] = 'configured'; continue; }
       const unreadable = results.find(({ keys: found }) => found?.error);
-      const primary = files[harness][0];
+      const primary = harness === 'codex' ? files[harness][1] : files[harness][0];
       if (unreadable) {
         status[harness] = 'unreadable';
         findings.push({
@@ -121,7 +126,9 @@ export function mcpStatus({ root, packs, harnesses, plannedManaged = false, env 
         rule: 'mcp-missing', severity: 'warn', harness, server, agents: requestedBy, file: primary.path,
         message: `${requestedBy.map((name) => `agent ${name}`).join(', ')} request${requestedBy.length > 1 ? '' : 's'} mcp:${server}, not configured in ${primary.path}.`,
         fix: declaration.managed ? 'Run `cairn install --apply`.' : declaration.configure,
-        snippet: JSON.stringify({ [primary.collection]: { [server]: launchedEntry(serverEntry(declaration, harness === 'vscode' ? 'copilot' : harness)) } }),
+        snippet: primary.format === 'toml'
+          ? serverTable(server, launchedEntry(serverEntry(declaration, harness))).join('\n')
+          : JSON.stringify({ [primary.collection]: { [server]: launchedEntry(serverEntry(declaration, harness === 'vscode' ? 'copilot' : harness)) } }),
       });
     }
     servers.push({ server, agents: requestedBy, declared: true, managed: declaration.managed, pack: declaration.pack, status });

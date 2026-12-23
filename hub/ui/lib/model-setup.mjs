@@ -18,6 +18,7 @@ export function toolOfPath(path) {
   if (/(^|\/)\.copilot(\/|$)/.test(p)) return 'copilot';
   if (/(^|\/)\.kiro(\/|$)/.test(p)) return 'kiro';
   if (/(^|\/)\.claude(\.json)?(\/|$)/.test(p)) return 'claude-code';
+  if (/(^|\/)\.(codex|agents)(\/|$)/.test(p)) return 'codex';
   if (/(^|\/)code\/user(\/|$)/.test(p) || /(^|\/)\.vscode(\/|$)/.test(p)) return 'vscode';
   return 'other';
 }
@@ -62,6 +63,15 @@ export const TOOLS = [
       'Ask “search my brain for <a topic you know>”. You should see a brain_search call from the cairn MCP server.',
     ],
     tip: 'Cairn writes only the plugin folder ~/.claude/skills/cairn; your own settings and CLAUDE.md files stay untouched.',
+  },
+  {
+    id: 'codex', name: 'Codex', also: 'Codex CLI', home: '~/.codex', files: 'codex', agent: 'cairn profile',
+    start: [
+      'In a terminal, start a session led by the coordinator with `codex --profile cairn`.',
+      'The first time, type /hooks and trust the Cairn hook: Codex runs no hook before that.',
+      'Ask “search my brain for <a topic you know>”. You should see a brain_search call from the cairn MCP server.',
+    ],
+    tip: 'Cairn never writes in your config.toml. A plain `codex` session has your rules, the skills and the team, but not the brain tools.',
   },
 ];
 
@@ -497,13 +507,14 @@ const GROUP = {
   copilot: { title: 'Copilot app and VS Code', home: '~/.copilot', order: 0 },
   kiro: { title: 'Kiro', home: '~/.kiro', order: 1 },
   'claude-code': { title: 'Claude Code', home: '~/.claude', order: 1.5 },
+  codex: { title: 'Codex', home: '~/.codex', order: 1.7 },
   vscode: { title: 'VS Code settings', home: 'Code/User', order: 2 },
   other: { title: 'Other files', home: '', order: 3 },
   cairn: { title: 'Cairn’s own copies', home: '~/.cairn', order: 4, internal: true },
 };
 
 // The tool folder a path sits in (".../.copilot", ".../.cairn"), else the fixed label of its group.
-const GROUP_DIR = { copilot: /^(.*?\/\.copilot)(\/|$)/, kiro: /^(.*?\/\.kiro)(\/|$)/, 'claude-code': /^(.*?\/\.claude)(\/|$)/, cairn: /^(.*?\/\.cairn)(\/|$)/i };
+const GROUP_DIR = { copilot: /^(.*?\/\.copilot)(\/|$)/, kiro: /^(.*?\/\.kiro)(\/|$)/, 'claude-code': /^(.*?\/\.claude)(\/|$)/, codex: /^(.*?\/\.codex)(\/|$)/, cairn: /^(.*?\/\.cairn)(\/|$)/i };
 function groupHome(tool, path) {
   const m = GROUP_DIR[tool] && GROUP_DIR[tool].exec(path);
   return m ? m[1] : (GROUP[tool] || GROUP.other).home;

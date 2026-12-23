@@ -90,13 +90,14 @@ cairn install --dry-run
 cairn install --apply
 ```
 
-In your tools, Cairn writes beneath `~/.claude`, `~/.copilot` and `~/.kiro` (VS Code reads the Copilot files), and keeps its own state in `~/.cairn`. Apply creates a backup before changing files. `cairn rollback` restores the latest one, and `cairn uninstall` lists (then, with `--apply`, removes after a backup) everything Cairn wrote in your tools; unowned file conflicts require review and, only if intended, `--force`.
+In your tools, Cairn writes beneath `~/.claude`, `~/.copilot` and `~/.kiro` (VS Code reads the Copilot files), and beneath `~/.codex` and `~/.agents/skills` when Codex is there, and keeps its own state in `~/.cairn`. Apply creates a backup before changing files. `cairn rollback` restores the latest one, and `cairn uninstall` lists (then, with `--apply`, removes after a backup) everything Cairn wrote in your tools; unowned file conflicts require review and, only if intended, `--force`.
 
 ## 5. Verify an agent
 
 | Host | Check |
 |---|---|
 | Claude Code | Start a new session with `claude --agent cairn:coordinator`; `/mcp` should list `plugin:cairn:cairn`. See [Claude Code](/docs/use/tools/claude-code/). |
+| Codex | Start a new session with `codex --profile cairn`, then trust the Cairn hook once with `/hooks`. See [Codex](/docs/use/tools/codex/). |
 | Copilot | Start a new session and ask it to search the brain. `/mcp` should list Cairn. |
 | VS Code | Reload the window, open Copilot Chat in Agent mode, select a Cairn agent, and confirm the `cairn` tools are available. |
 | Kiro | Open the MCP view and confirm `cairn` is connected, then ask Kiro to show the brain context. |

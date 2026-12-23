@@ -7,7 +7,8 @@
     "agents": "~/.copilot/agents/*.agent.md",
     "instructions": "~/.copilot/copilot-instructions.md",
     "mcp": "~/.copilot/mcp-config.json",
-    "skills": "~/.copilot/skills/cairn/SKILL.md"
+    "skills": "~/.copilot/skills/cairn/SKILL.md",
+    "hooks": "~/.copilot/hooks/cairn.json"
   },
   "builtinAgents": [
     "code-review",

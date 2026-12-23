@@ -26,6 +26,12 @@ export function skillFile(content) {
 }
 
 // Core skills first, then personal skills (when the personal pack is selected) that do not collide; core wins.
+/** A skill only the person starts (`disable-model-invocation: true` in its front matter). */
+export function isUserOnlySkill(content) {
+  const head = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(String(content))?.[1] ?? '';
+  return /^disable-model-invocation:\s*["']?true["']?\s*$/im.test(head);
+}
+
 export function renderedSkills(home, packs) {
   const core = selectedSkills(packs);
   if (!packs.has(PERSONAL_PACK)) return { skills: core, collisions: [], invalid: [], reserved: [] };
