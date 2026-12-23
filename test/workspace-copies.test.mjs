@@ -401,3 +401,11 @@ test('workspace copy: files that steer a tool, and links, are named before they 
   assert.equal(box.m.bringBack(session.id, { confirm: true }).brought, linked ? 3 : 2);
   assert.equal(readFileSync(join(box.project, '.github', 'workflows', 'ci.yml'), 'utf8'), 'on: push\n');
 });
+
+test('workspace copy: deleting the history of a session whose copy holds work offers the confirmation on the spot', () => {
+  const source = readFileSync(resolve(fileURLToPath(new URL('.', import.meta.url)), '..', 'hub', 'ui', 'components', 'ws-live.mjs'), 'utf8');
+  const branch = source.slice(source.indexOf("err.code === 'copy_has_work'"));
+  assert.ok(branch.length > 50, 'the refusal is recognised');
+  assert.match(branch.slice(0, 600), /body\.discard !== true/, 'asked once, never in a loop');
+  assert.match(branch.slice(0, 600), /action: \{ label: 'Delete the history, the copy and its work'[\s\S]*discard: true/, 'the second click is explicit and sends discard');
+});
