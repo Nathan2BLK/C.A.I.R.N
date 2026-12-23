@@ -54,6 +54,7 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
     ledger: overview ? !!(overview.sources && overview.sources.ledger) : null,
     replay: overview ? !!(overview.quality && overview.quality.replay) : null,
+    answered: overview ? overview.coordinatorAnswered === true : null,
     tools: ot ? ot.present.map((id) => ({ id, name: TOOLS[id] ? TOOLS[id].name : (ot.names && ot.names[id]) || id, agent: null })) : [],
     toolsKnown: !!ot,
   };
@@ -74,7 +75,8 @@ export const NO_TOOL_TEXT = 'No AI tool found on this laptop. Install Claude Cod
 /**
  * onboarding(facts, ticks) -> { steps[], next, doneCount, total, complete, noTool }
  * steps: ONBOARDING_STEPS with status done|todo|skipped. `ticks` holds what only the person can confirm
- * ({ open, brainSkip }), saved in this browser. A skipped optional step counts as done.
+ * ({ open, brainSkip }), saved in this browser. A skipped optional step counts as done. A session the coordinator
+ * answered in the Workspace is seen by Cairn (`seen`): nothing to confirm there, and nothing to take back.
  * The steps adapt to the tools found: "Check this laptop" is never ticked while no AI tool is found
  * (the check ran, but there is nothing to install into), and the bodies name the tools that are here.
  */
@@ -85,7 +87,7 @@ export function onboarding(facts = {}, ticks = {}) {
     check: facts.laptopOk && !noTool ? 'done' : 'todo',
     install: facts.installed && facts.upToDate !== false ? 'done' : 'todo',
     brain: facts.vaultFound ? 'done' : ticks.brainSkip ? 'skipped' : 'todo',
-    open: ticks.open ? 'done' : 'todo',
+    open: facts.answered || ticks.open ? 'done' : 'todo',
     collect: facts.ledger ? 'done' : 'todo',
     replay: facts.replay ? 'done' : 'todo',
   };
@@ -101,7 +103,7 @@ export function onboarding(facts = {}, ticks = {}) {
     if (s.id === 'open' && tools.every((t) => t.agent)) return `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`;
     return s.body;
   };
-  const steps = ONBOARDING_STEPS.map((s) => ({ ...s, status: status[s.id], body: body(s), short: noTool && s.id === 'check' ? 'No AI tool found yet: install one, then check again.' : s.short }));
+  const steps = ONBOARDING_STEPS.map((s) => ({ ...s, status: status[s.id], ...(s.id === 'open' ? { seen: !!facts.answered } : {}), body: body(s), short: noTool && s.id === 'check' ? 'No AI tool found yet: install one, then check again.' : s.short }));
   const next = steps.findIndex((s) => s.status === 'todo');
   const doneCount = steps.filter((s) => s.status !== 'todo').length;
   return { steps, next, doneCount, total: steps.length, complete: doneCount === steps.length, noTool };

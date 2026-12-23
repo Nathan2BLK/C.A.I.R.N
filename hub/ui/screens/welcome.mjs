@@ -322,8 +322,8 @@ function Session({ m, sm }) {
           : html`<p class="faint small">No AI tool found yet.</p>`}
       </div>
     </div>
-    <label class="wl-tick"><input type="checkbox" checked=${done} onChange=${(e) => journey.set({ open: e.currentTarget.checked })} />
-      <span><strong>I talked to the coordinator</strong><span class="muted small"> Cairn cannot see this by itself, so you say it.</span></span></label>
+    ${m.step.seen ? html`<${Notice} tone="ok">The coordinator answered you in the Workspace.</${Notice}>` : html`<label class="wl-tick"><input type="checkbox" checked=${done} onChange=${(e) => journey.set({ open: e.currentTarget.checked })} />
+      <span><strong>I talked to the coordinator</strong><span class="muted small"> A session in the Workspace ticks this by itself. Cairn cannot see one in your own tool, so you say it.</span></span></label>`}
   </div>`;
 }
 

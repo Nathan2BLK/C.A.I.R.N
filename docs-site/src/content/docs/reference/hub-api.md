@@ -154,6 +154,7 @@ The aggregate for the first screen. It answers in less than a second from cached
 - `alerts[].level`: `attention` (needs the person: Cairn is not installed in any AI tool yet), `error` (something blocks Cairn: the setup check failed, the config or the install record cannot be read, an unsupported Node.js), `warn` or `info`. `health.doctor` is `error` when the config cannot be read.
 - `alerts[].action`: the name of a `POST /api/actions/<name>` action that addresses the alert, or `null`. An alert that leads to a screen instead has `route` and `routeId` (a configured brain that is not reachable: `route: "setup"`, `routeId: "brain"`). An alert raised by a background job's `attention` also has `maintenance` (the job id); it stays while that job is on and its last run asked for attention. A latest audit that cannot be read is a `warn` alert ("run it again"), not "No audit yet".
 - `sources`: when each input was generated.
+- `coordinatorAnswered`: `true` once a session of the Workspace run as the coordinator has an answer. The guided setup ticks its first session from it; a session in the tool itself is still ticked by the person.
 
 ```json
 {
@@ -187,7 +188,8 @@ The aggregate for the first screen. It answers in less than a second from cached
     },
     "alerts": [{ "level": "warn", "message": "1 replay scenario(s) failing", "action": "replay" }],
     "automations": [],
-    "sources": { "doctor": "2026-12-08T08:59:30.000Z", "ledger": "2026-12-08T08:40:00.000Z", "replay": "2026-12-07T18:00:00.000Z", "audit": "2026-12-06T10:00:00.000Z", "brain": "2026-12-08T08:59:30.000Z" }
+    "sources": { "doctor": "2026-12-08T08:59:30.000Z", "ledger": "2026-12-08T08:40:00.000Z", "replay": "2026-12-07T18:00:00.000Z", "audit": "2026-12-06T10:00:00.000Z", "brain": "2026-12-08T08:59:30.000Z" },
+    "coordinatorAnswered": true
   },
   "notes": ["no baseline report yet; run the baseline action", "3 restricted note(s) (privacy: red) hidden; set showRestricted in the hub settings to show them", "automations are not recorded yet (no `cairn runs`); automations is empty"]
 }

@@ -10,6 +10,7 @@ import { createHub } from '../core/hub/server.mjs';
 import { pathOpenPlan } from '../core/support/open.mjs';
 import { CreationIndex, creationKind, editCollector } from '../core/workspace/creations.mjs';
 import { MAX_ASK_IN_LIST, WorkspaceManager } from '../core/workspace/manager.mjs';
+import { coordinatorAnswered } from '../core/workspace/tools.mjs';
 import { cleanName, PROJECT_COLORS, projectFolder, projectId, ProjectStore } from '../core/workspace/projects.mjs';
 import { groupSessionsBy } from '../hub/ui/lib/model-workspace.mjs';
 import { creationFilters, creationTitle, excerptLines, isActive, keepQuestions, linkLine, nowLine, openQuestions, overviewModel, parseTable, trustedUntil, workspaceView } from '../hub/ui/lib/model-ws-projects.mjs';
@@ -359,4 +360,26 @@ test('creations: a file made on a separate copy is shown from the folder once it
   assert.equal((await creations.read(guide.id)).content.as, 'markdown');
   assert.equal(after.creations.find((c) => c.name === 'lost.md').missing, true, 'what was not brought back is said missing, never looked for elsewhere');
   assert.deepEqual(after.creations.find((c) => c.kind === 'code').files.map((f) => f.rel), ['a.mjs']);
+});
+
+test('overview: says when the coordinator answered in the Workspace, and not before', async (t) => {
+  const row = (over) => ({ agentName: 'cairn:coordinator', turns: 1, last: 'Hello.', signedOut: false, ...over });
+  for (const agentName of ['cairn:coordinator', 'cairn-coordinator', 'coordinator']) assert.equal(coordinatorAnswered([row({ agentName })]), true, agentName);
+  for (const [why, over] of [['no agent', { agentName: null }], ['another agent', { agentName: 'cairn:planner' }], ['no answer yet', { last: null }], ['a refused sign-in', { signedOut: true }], ['no turn', { turns: 0 }]]) assert.equal(coordinatorAnswered([row(over)]), false, why);
+  assert.equal(coordinatorAnswered([]), false);
+
+  const box = sandbox(t);
+  const m = manager(box);
+  const none = (name) => join(box.root, name);
+  const ui = join(box.root, 'ui');
+  mkdirSync(ui);
+  writeFileSync(join(ui, 'index.html'), '<!doctype html><html><head></head><body></body></html>');
+  const hub = createHub({ home: box.cairnHome, vault: null, roots: { copilot: none('x'), kiro: none('y'), vscode: none('z') }, uiDir: ui, ledgerPath: join(box.cairnHome, 'usage', 'ledger.jsonl'), workspace: { manager: m, toolsSeam: async () => [] } });
+  const { port } = await hub.listen(0);
+  box.before.push(() => hub.close());
+  const answered = async () => (await call(port, 'GET', '/api/overview', undefined, hub.token)).json.data.coordinatorAnswered;
+  assert.equal(await answered(), false);
+  const { id } = m.start({ tool: 'claude-code', cwd: null, text: 'hello there', agent: 'cairn:coordinator' });
+  await until(() => m.get(id), (g) => g.summary.status === 'ready' && g.summary.last, 'an answer');
+  assert.equal(await answered(), true);
 });

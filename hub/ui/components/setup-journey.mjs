@@ -43,7 +43,7 @@ export function Journey({ m, model, onDoctor, doctorBusy, onInstall }) {
           ? html`<${Button} size="sm" variant="ghost" onClick=${() => tick('brainSkip', false)}>Undo skip</${Button}>`
           : html`<${Button} size="sm" variant="ghost" onClick=${() => tick('brainSkip')}>Skip for now</${Button}>`}`),
     open: () => html`${firstTool ? html`<${Button} size="sm" variant="ghost" onClick=${() => toolDrawer(firstTool)} aria-label=${`How to start with ${firstTool.name}`}>How to start</${Button}>` : null}
-      <${Button} size="sm" variant=${variant} icon=${s.status === 'done' ? 'undo' : 'check'} onClick=${() => tick('open', s.status !== 'done')}>${s.status === 'done' ? 'Not yet' : 'I did this'}</${Button}>`,
+      ${s.seen ? null : html`<${Button} size="sm" variant=${variant} icon=${s.status === 'done' ? 'undo' : 'check'} onClick=${() => tick('open', s.status !== 'done')}>${s.status === 'done' ? 'Not yet' : 'I did this'}</${Button}>`}`,
     collect: () => html`<${Button} size="sm" variant=${variant} icon="usage" onClick=${() => runAction('collect')}>${s.status === 'done' ? 'Collect again…' : 'Collect…'}</${Button}>`,
     replay: () => html`<${Button} size="sm" variant=${variant} icon="quality" onClick=${() => runAction('replay', { label: 'Behaviour checks' })}>${s.status === 'done' ? 'Run again' : 'Run the checks'}</${Button}>`,
   };
