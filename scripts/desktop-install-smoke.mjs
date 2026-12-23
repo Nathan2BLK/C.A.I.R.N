@@ -43,7 +43,8 @@ const install = () => sudo('dpkg', '-i', deb);
 
 let tool;
 try {
-  must(!apps().length && !hubs().length, 'A Cairn already runs on this machine: stop it first, this test counts them');
+  // One that was just asked to stop gets the time to.
+  await waitFor('No other Cairn on this machine (this test counts them)', 20, () => !apps().length && !hubs().length);
   install();
   must(readFileSync(join(lib, 'THIRD-PARTY-NOTICES.txt'), 'utf8').includes('\ntauri '), 'The licence notices of the Rust crates are not in the package');
   read('desktop-file-validate', [menu]);
@@ -108,6 +109,7 @@ try {
   ok('removed while it runs, without the clean-up: it stops, and nothing starts at sign-in');
 } catch (error) {
   console.error(`FAILED: ${error.message}`);
+  for (const pid of [...apps(), ...hubs()]) { try { console.error(`  still running: ${pid} ${readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ')}`); } catch { /* gone */ } }
   process.exitCode = 1;
 } finally {
   tool?.stop();
