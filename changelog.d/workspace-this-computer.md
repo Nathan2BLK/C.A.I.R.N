@@ -1,3 +1,5 @@
+## [Upcoming 1.2.0]
+
 ### Why update
 - **See what your sessions cost this computer, and let the idle ones sleep.** Open sessions keep their memory even while they wait for you: one panel shows it, one button frees it, and your next message wakes the session. See Added.
 
