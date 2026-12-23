@@ -17,6 +17,7 @@ import { JobManager } from './jobs.mjs';
 import { MaintenanceScheduler } from './maintenance.mjs';
 import { TaskScheduler } from '../schedule/scheduler.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
+import { coordinatorAnswered } from '../workspace/tools.mjs';
 import { currentVersion } from '../version.mjs';
 import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
 import { readWhatsNew } from '../release/whats-new.mjs';
@@ -260,7 +261,10 @@ export function createHub({
   //   auth 'token': needs X-Cairn-Token. Every write is 'token'; so are reads that return what people wrote:
   //   session traces and messages, note text and search excerpts (workspace below too).
   const routes = [
-    { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', () => data.overview()) },
+    { method: 'GET', path: '/api/overview', auth: 'open', handle: read('overview', async () => {
+      const overview = await data.overview();
+      return { ...overview, data: { ...overview.data, coordinatorAnswered: coordinatorAnswered(workspace.manager.list()) } };
+    }) },
     { method: 'GET', path: '/api/brief', auth: 'open', handle: read('brief', () => data.brief()) },
     { method: 'GET', path: '/api/usage', auth: 'open', handle: read('usage', (params) => data.usage(days(params, 7, 90, 7))) },
     { method: 'GET', path: '/api/usage/session-titles', auth: 'token', handle: read('usage/session-titles', (params) => data.usageSessionTitles(days(params, 7, 90, 7))) },

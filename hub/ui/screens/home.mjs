@@ -434,7 +434,7 @@ const STEP_ACTION = {
   check: (s) => ({ action: 'doctor', label: s.status === 'done' ? 'Check again' : 'Check now' }),
   install: () => ({ action: 'install', label: 'Install…' }),
   brain: () => ({ route: 'setup', id: 'brain', label: 'Connect…' }),
-  open: (s) => ({ tick: 'open', label: s.status === 'done' ? 'Not yet' : 'I did this' }),
+  open: (s) => (s.seen ? { route: 'workspace', label: 'Open it' } : { tick: 'open', label: s.status === 'done' ? 'Not yet' : 'I did this' }),
   collect: () => ({ action: 'collect', label: 'Collect…' }),
   replay: () => ({ action: 'replay', label: 'Run the checks' }),
 };
