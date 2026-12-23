@@ -110,6 +110,7 @@ function parseVersion(tool, text) {
 }
 
 const versionCache = new Map(); // path -> { mtimeMs, version, until? } (until: a CLI that gave no answer is asked again after this)
+const versionAsked = new Map(); // path -> the question still running, shared by everyone who asks meanwhile
 const VERSION_RETRY_MS = 10 * 60_000;
 
 /**
@@ -123,19 +124,37 @@ export function probeVersion(row, { exec = execFile, stat = statSync, env = proc
   try { mtimeMs = stat(row.launch.path).mtimeMs; } catch { /* keep 0 */ }
   const cached = versionCache.get(row.launch.path);
   if (cached && cached.mtimeMs === mtimeMs && !(cached.until <= clock())) return Promise.resolve(cached.version);
-  return new Promise((resolvePromise) => {
-    exec(row.launch.file, [...row.launch.prefix, ...tool.versionArgs], { timeout: 6000, windowsHide: true, encoding: 'utf8', env: childEnv(env) }, (error, stdout, stderr) => {
-      const version = parseVersion(tool, `${stdout ?? ''} ${stderr ?? ''}`);
-      versionCache.set(row.launch.path, { mtimeMs, version, ...(version || !error ? {} : { until: clock() + VERSION_RETRY_MS }) });
-      resolvePromise(version);
-    });
-  });
+  const running = versionAsked.get(row.launch.path);
+  if (running) return running;
+  let settle;
+  const asked = new Promise((done) => { settle = done; });
+  versionAsked.set(row.launch.path, asked);
+  const answer = (error, stdout, stderr) => {
+    const version = parseVersion(tool, `${stdout ?? ''} ${stderr ?? ''}`);
+    versionCache.set(row.launch.path, { mtimeMs, version, ...(version || !error ? {} : { until: clock() + VERSION_RETRY_MS }) });
+    versionAsked.delete(row.launch.path);
+    settle(version);
+  };
+  try {
+    exec(row.launch.file, [...row.launch.prefix, ...tool.versionArgs], { timeout: 6000, windowsHide: true, encoding: 'utf8', env: childEnv(env) }, answer);
+  } catch (error) { answer(error); }
+  return asked;
 }
 
-/** The tools with their versions, for the hub: finding is synchronous and cheap, versions are asked in parallel. */
+/** The answer of a promise, or null when it takes longer than `ms` (no `ms`: wait for it). */
+function within(promise, ms) {
+  if (!ms) return promise;
+  let timer;
+  return Promise.race([promise, new Promise((done) => { timer = setTimeout(done, ms, null); })]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The tools with their versions: finding is synchronous and cheap, versions are asked in parallel. `versionWaitMs`:
+ * how long to wait for them; a version that comes later is null now and there at the next call (the hub's list).
+ */
 export async function workspaceTools(options = {}) {
   const rows = listWorkspaceTools({ ...options, probe: false });
-  const versions = await Promise.all(rows.map((row) => (row.found ? probeVersion(row, options) : null)));
+  const versions = await Promise.all(rows.map((row) => (row.found ? within(probeVersion(row, options), options.versionWaitMs) : null)));
   // What a new session can choose before it starts: Claude Code's list is known; an ACP tool's is the one it
   // offered in its last session (`optionsAt`), empty until a first session ran.
   const seen = options.cairnHome ? readToolOptions(options.cairnHome) : {};

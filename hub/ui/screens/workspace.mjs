@@ -6,7 +6,7 @@
 // messages, the answers, and the agents' work in between at the level of detail you choose (Essentials, Steps,
 // Everything). Panels (your sessions on the left; agents, plan, files, usage on the right) show, hide and
 // resize; "Customize" keeps how you like it (lib/workspace-prefs.mjs, stored in the hub settings).
-import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { compareModel, filterSessions, folderLabel, groupSessionsBy, handoverFailed, sessionName, STARTERS, stateMeta, switchTargets, teamState, toolName, workLog, workTraceDetail } from '../lib/model-workspace.mjs';
 import { DETAILS, LIST_WIDTH, nextDetail, SIDE_WIDTH, withPanel } from '../lib/workspace-prefs.mjs';
 import { settings, updateWorkspacePrefs, workspacePrefs } from '../lib/settings.mjs';
@@ -14,6 +14,7 @@ import { relTime } from '../lib/format.mjs';
 import { IS_MAC } from '../lib/shortcuts.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
 import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
+import { keepUnsent, readUnsent } from '../lib/unsent.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
 import { Button, IconButton } from '../components/controls.mjs';
@@ -187,7 +188,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
             showSide=${showSide} applyWidth=${applyWidth} onChanged=${ws.reload} onNew=${openNew} />`
         : wide ? html`<${WideView} at=${at} tab=${route?.query?.tab} sessions=${sessions} projects=${projects} prefs=${prefs} onPrefs=${setPrefs} onNew=${openNew} onAddProject=${() => setAdding(true)} onChanged=${ws.reload} />`
         : html`<${Home} key=${seed.key} seed=${seed} tools=${found} prefs=${prefs} onPrefs=${setPrefs} sessions=${sessions}
-            onStarted=${(session) => { ws.reload(); goSession(session.id); }} />`}
+            onStarted=${(session) => { keepUnsent('new', ''); ws.reload(); goSession(session.id); }} />`}
     </div>` : null}
     ${adding ? html`<${AddProject} recent=${prefs.last.folders} onClose=${() => setAdding(false)} onAdded=${(project) => { setAdding(false); ws.reload(); goSession(project.id); }} />` : null}
   </div>`;
@@ -278,6 +279,13 @@ function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, 
 function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
   const draft = useDraft({ tools, seed, prefs, onStarted });
   const input = useRef(null);
+  // The first message is kept like the others (lib/unsent.mjs); words a caller brings go first.
+  const kept = useRef(false);
+  useLayoutEffect(() => {
+    const before = kept.current || seed.text ? '' : readUnsent('new');
+    kept.current = true;
+    if (before) draft.setText(before); else keepUnsent('new', draft.text);
+  }, [draft.text]);
   useEffect(() => { input.current?.focus(); }, []);
   const { tool, compare, chosen, check, warnings } = draft;
   // The Create starter waits for its release with the rest of Create (lib/features.mjs).
@@ -371,8 +379,8 @@ function LiveTrace({ state, live }) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-// A message the person wrote for a tool that did not start: kept for the conversation they go back to.
-const unsent = new Map();
+// The actions of a session that show nothing by themselves while they run: said next to its state.
+const DOING = { stop: 'Ending…', forget: 'Deleting…', settings: 'Changing…', continue: 'Reopening…' };
 
 /** Before the switch: what the new tool will be told, what it will not, and the exact text. */
 function HandoverPreview({ id, state, next, onCancel }) {
@@ -405,7 +413,7 @@ function HandoverFailed({ state }) {
   const back = toolName(state.from.tool);
   const said = [...state.items].reverse().find((item) => item.kind === 'user')?.text ?? '';
   return html`<div class="ws-linked"><p><${Icon} name="route" size=${14} /><span><strong>${toolName(state.tool)} did not take over.</strong> Your conversation in ${back} is unchanged.</span>
-    <${Button} size="sm" onClick=${() => { if (said) unsent.set(state.from.id, said); goSession(state.from.id); }}>Back to ${back} with your message</${Button}></p></div>`;
+    <${Button} size="sm" onClick=${() => { if (said) keepUnsent(state.from.id, said); goSession(state.from.id); }}>Back to ${back} with your message</${Button}></p></div>`;
 }
 
 /** Where this conversation came from, and where it went on, when it changed tool. */
@@ -423,10 +431,11 @@ function Linked({ state }) {
 function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, applyWidth, onChanged, onNew }) {
   const session = useSession(id);
   const { state, summary, status, error, live, reload } = session;
-  const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => goSession(null), onSwitched: (next) => next && goSession(next.id) });
+  const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => { keepUnsent(id, ''); goSession(null); }, onSwitched: (next) => next && goSession(next.id) });
   const [view, setView] = useState('steps');
-  const [text, setText] = useState(() => unsent.get(id) ?? '');
-  useEffect(() => { unsent.delete(id); }, [id]);
+  const [text, setText] = useState(() => readUnsent(id));
+  // A layout effect: leaving right after the last key would drop a plain effect.
+  useLayoutEffect(() => { keepUnsent(id, text); }, [id, text]);
   // The tool the person picked for the next message; null: stay in this one.
   const [next, setNext] = useState(null);
   const input = useRef(null);
@@ -473,6 +482,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
         <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span class="ws-bar-tool">${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span class="ws-bar-folder" title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
       </div>
       <div class="ws-bar-actions">
+        <span class="ws-doing" role="status">${DOING[busy] ? html`<span class="btn-spinner" aria-hidden="true"></span>${DOING[busy]}` : null}</span>
         ${prefs.progress ? html`<${PlanCairn} plan=${state.plan} />` : null}
         <${DetailDial} label="How much of the work you see" value=${shownAs} stops=${stops}
           onChange=${(v) => { if (v === 'trace') setView('trace'); else { setView('steps'); onPrefs({ detail: v }); } }} />

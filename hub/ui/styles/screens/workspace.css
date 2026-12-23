@@ -82,6 +82,9 @@
 .ws-bar-meta { display: flex; align-items: center; gap: 4px 12px; font-size: var(--p-text-2xs); color: var(--text-3); min-width: 0; }
 .ws-bar-meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-bar-meta > .badge, .ws-bar-meta > .ws-team-tag { flex: none; }
+/* What is being done to the session; always there, so a screen reader hears it. */
+.ws-doing { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 550; color: var(--text-2); }
+.ws-doing:empty { position: absolute; }
 /* Little room: the tool and the folder step aside, the message box names both. */
 @container ws-bar-text (max-width: 340px) {
   .ws-bar-meta > .ws-bar-tool, .ws-bar-meta > .ws-bar-folder { display: none; }
