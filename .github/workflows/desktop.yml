@@ -31,6 +31,8 @@ name: Desktop app
 # test-pr-main, version ...preview.<run>.main), to try everything merged before a release is cut.
 # The newest test build goes on the `preview` pre-release as latest.json; the newest release candidate
 # or release, signed with the release key, as release.json (publish job). Other apps never read them.
+# Label "no preview" (set before the push): the test build is still built, checked and published on its
+# page, but it is not offered to preview apps. For when people should be testing a release candidate.
 #
 # Linux: when the repository variable CAIRN_LINUX_RELEASES is `true`, a version tag also builds and tests the
 # .deb and the AppImage (desktop-linux.yml, `linux` job), and the release waits for them: they are signed
@@ -623,6 +625,7 @@ jobs:
       !cancelled() && needs.windows.result == 'success' && needs.windows.outputs.updater == 'true' &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) &&
+      !contains(github.event.pull_request.labels.*.name, 'no preview') &&
       vars.CAIRN_PREVIEW_PUBKEY != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
