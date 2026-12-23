@@ -18,6 +18,7 @@ import { validAgent, validModel, validOptionValue, validToolSessionId } from './
 import { rememberToolOptions } from './options.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { bringBack, COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, workPlaces } from './copies.mjs';
 import { ProjectStore, PROJECT_COLORS, PROJECT_ID, cleanName, projectFolder, projectId } from './projects.mjs';
 import { CreationIndex } from './creations.mjs';
 
@@ -142,6 +143,8 @@ export class WorkspaceManager {
     this.dir = join(this.cairnHome, 'workspace', 'sessions');
     // Chats started without a folder each get an empty folder of their own here: never the home folder.
     this.chatsDir = join(this.cairnHome, 'workspace', 'chats');
+    // Sessions that work on a separate copy of a folder: one git worktree each, described beside it.
+    this.copiesDir = join(this.cairnHome, 'workspace', 'copies');
     this.sessions = new Map(); // id -> record
     this.index = this.#readIndex();
     this.#closeLost();
@@ -191,7 +194,8 @@ export class WorkspaceManager {
     try {
       events = readFileSync(this.#logPath(row.id), 'utf8').split('\n').filter(Boolean).map((line) => { try { return parseJson(line); } catch { return null; } }).filter(Boolean);
     } catch { /* missing log: summary only */ }
-    const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null, scratch: row.scratch ?? row.meta?.scratch ?? false });
+    const state = reduceEvents(events, { id: row.id, tool: row.tool, cwd: row.cwd, startedAt: row.startedAt, group: row.group ?? row.meta?.group ?? null, scratch: row.scratch ?? row.meta?.scratch ?? false,
+      place: row.place ?? row.meta?.place ?? null, source: row.source ?? row.meta?.source ?? null });
     if (!events.length) Object.assign(state, { title: row.title, status: row.status ?? 'ended', endReason: 'lost' });
     return { state, events: events.slice(-MAX_MEMORY) };
   }
@@ -392,7 +396,7 @@ export class WorkspaceManager {
   }
 
   /** What starting would do: tool, folder, command line, permission level. Throws when it cannot start. */
-  plan({ tool: toolId, cwd, text, agent = null, level = 'ask', model = null, maxBudgetUsd = null, options: asked = null, scratch = null } = {}) {
+  plan({ tool: toolId, cwd, text, agent = null, level = 'ask', model = null, maxBudgetUsd = null, options: asked = null, scratch = null, place = 'folder', copy = null } = {}) {
     const tool = toolById(toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${toolId}.`);
     if (!PERMISSION_LEVELS.includes(level)) throw new WorkspaceError(400, 'invalid_level', `Permission level must be one of ${PERMISSION_LEVELS.join(', ')}.`);
@@ -403,7 +407,9 @@ export class WorkspaceManager {
     const choices = checkChoices(asked);
     // No folder: a chat. It runs in an empty folder Cairn makes for it (`scratch` names one that exists already).
     const isChat = scratch !== null || cwd === undefined || cwd === null || (typeof cwd === 'string' && !cwd.trim());
-    const folder = isChat ? (scratch ?? null) : checkFolder(cwd, { home: this.home, cairnHome: this.cairnHome });
+    const source = isChat ? null : checkFolder(cwd, { home: this.home, cairnHome: this.cairnHome });
+    const where = this.#place({ place, copy, source, isChat, scratch });
+    const folder = isChat ? (scratch ?? null) : (where.copy?.cwd ?? source);
     let launch = { ok: false, reason: 'not-found' };
     for (const name of tool.commands) { launch = this.resolveLaunch(name, { skip: tool.skip ?? null }); if (launch.ok) break; }
     if (!launch.ok) throw new WorkspaceError(409, 'tool_not_found', launch.reason === 'shim-unreadable' ? `${tool.name} is installed through a launcher Cairn cannot read (${launch.path}).` : `${tool.name} was not found on this computer. ${tool.install}`);
@@ -417,7 +423,34 @@ export class WorkspaceManager {
     if (tool.note) warnings.push(tool.note);
     if (level === 'edits') warnings.push('File edits inside this folder are accepted without asking; commands and everything else still ask you.');
     if (level === 'plan') warnings.push('The agent can read and plan; edits and commands are refused.');
-    return { tool, launch, folder, chat: isChat, options, command: preview, warnings };
+    warnings.push(...where.notes);
+    return { tool, launch, folder, chat: isChat, options, command: preview, warnings, place: where.place, source: where.place === 'copy' ? source : null, copy: where.copy };
+  }
+
+  /**
+   * Where the session works. 'folder': the person's folder itself. 'copy': a separate copy of it (a git
+   * worktree), new unless `copy` names one a linked session already works on. Anything else is refused: a
+   * place Cairn cannot really provide is never accepted, whatever the screen sent.
+   */
+  #place({ place, copy, source, isChat, scratch }) {
+    if (scratch !== null) return { place: 'folder', copy: null, notes: [] }; // a session reopened where it already lives
+    const known = workPlaces({ platform: this.platform }).find((p) => p.id === (place ?? 'folder'));
+    if (!known) throw new WorkspaceError(400, 'invalid_place', 'Choose where the session works: folder or copy.');
+    if (!known.available) throw new WorkspaceError(409, 'place_unavailable', `${known.label}: ${known.hint}`);
+    if (known.id === 'folder') {
+      if (copy !== null) throw new WorkspaceError(400, 'invalid_place', 'copy goes with place "copy".');
+      return { place: 'folder', copy: null, notes: [] };
+    }
+    if (isChat) throw new WorkspaceError(400, 'copy_needs_folder', 'A separate copy is a copy of a project folder: pick the folder first.');
+    if (copy !== null) {
+      const meta = COPY_ID.test(String(copy)) ? getCopy(this.copiesDir, copy) : null;
+      if (!meta || !existsSync(meta.path)) throw new WorkspaceError(409, 'copy_gone', 'That separate copy is no longer on this computer.');
+      if ((realPathOf(meta.source) ?? meta.source) !== (realPathOf(source) ?? source)) throw new WorkspaceError(409, 'copy_mismatch', 'That copy was made from another folder.');
+      return { place: 'copy', copy: { id: meta.id, cwd: meta.cwd, existing: true }, notes: [`Works on the separate copy already made for this work (${meta.branch}).`] };
+    }
+    const inspected = inspectSource(source);
+    if (!inspected.ok) throw new WorkspaceError(409, inspected.code, inspected.why);
+    return { place: 'copy', copy: { id: null, cwd: null, existing: false, uncommitted: inspected.uncommitted, from: inspected.branch }, notes: copyNotes(inspected) };
   }
 
   /** The empty folder of a chat started without one. Made by Cairn, inside its own state, named by the session. */
@@ -431,14 +464,24 @@ export class WorkspaceManager {
   start(body = {}, carry = null) {
     const live = [...this.sessions.values()].filter((rec) => rec.driver?.alive && rec.state.id !== carry?.from).length;
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one before starting another (at most ${this.maxLive}).`);
-    const { tool, launch, folder: asked, chat, options } = this.plan({ ...body, scratch: carry?.scratch ?? null });
+    const planned = this.plan({ ...body, scratch: carry?.scratch ?? null });
+    const { tool, launch, chat, options } = planned;
     const id = `ws-${this.now().getTime().toString(36)}-${randomBytes(3).toString('hex')}`;
     const startedAt = this.now().toISOString();
     const group = typeof body.group === 'string' && /^cmp-[a-z0-9-]{4,40}$/.test(body.group) ? body.group : null;
     mkdirSync(this.dir, { recursive: true });
-    const folder = chat && !carry?.scratch ? this.#chatFolder(id) : asked;
-    const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model, group, scratch: chat });
-    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group, scratch: chat, ...(carry?.scratchOf ? { scratchOf: carry.scratchOf } : {}), choices: options.choices }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
+    // A separate copy is made now, before the tool starts; when that fails nothing was started or changed.
+    let copyId = null;
+    if (planned.place === 'copy') {
+      try {
+        const meta = planned.copy.existing ? linkSession(this.copiesDir, planned.copy.id, id) : createCopy({ copiesDir: this.copiesDir, id, folder: planned.source, now: this.now });
+        copyId = meta.id; planned.folder = meta.cwd;
+      } catch (error) { throw error instanceof CopyError ? new WorkspaceError(error.status, error.code, error.message) : error; }
+    }
+    const folder = chat && !carry?.scratch ? this.#chatFolder(id) : planned.folder;
+    const place = planned.place === 'copy' ? 'copy' : null;
+    const state = emptySession({ id, tool: tool.id, cwd: folder, startedAt, agentName: options.agent, mode: options.level, model: options.model, group, scratch: chat, place, source: planned.source });
+    const rec = { state, events: [], meta: { tool: tool.id, cwd: folder, agent: options.agent, level: options.level, model: options.model, maxBudgetUsd: options.maxBudgetUsd, group, scratch: chat, ...(carry?.scratchOf ? { scratchOf: carry.scratchOf } : {}), choices: options.choices, ...(place ? { place, source: planned.source, copy: copyId } : {}) }, driver: null, waiters: new Set(), firstSeq: 1, logBytes: 0 };
     this.sessions.set(id, rec);
     rec.driver = this.#driver(tool, launch, folder, options, rec);
     if (carry) { rec.takesOver = carry.from; this.#emitFor(rec)({ type: 'session.linked', from: carry.from, tool: carry.tool, title: carry.title, brief: carry.brief }); }
@@ -473,13 +516,16 @@ export class WorkspaceManager {
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
     const brief = handover(state, { from, before: this.#earlierParts(state) });
+    // A conversation on a separate copy goes on in the other tool on the same copy, never in the person's folder.
+    const onCopy = this.#isCopySession(rec);
+    const where = onCopy ? { cwd: rec.meta.source ?? state.source, place: 'copy', copy: rec.meta.copy ?? state.id } : { cwd: state.cwd, place: 'folder', copy: null };
     if (preview) {
-      this.plan({ tool: tool.id, cwd: isChat ? null : state.cwd, agent: as }); // is the tool there, is the folder still fine
+      this.plan({ tool: tool.id, cwd: isChat ? null : where.cwd, agent: as, place: where.place, copy: where.copy }); // is the tool there, is the folder (or the copy) still fine
       return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan } : null };
     }
     return this.start({
-      tool: tool.id, cwd: isChat ? null : state.cwd, text, level: state.mode ?? 'ask',
-      agent: as,
+      tool: tool.id, cwd: isChat ? null : where.cwd, text, level: state.mode ?? 'ask',
+      agent: as, place: where.place, copy: where.copy,
     }, { from: state.id, tool: state.tool, title: state.toolTitle ?? state.title, brief: brief?.text ?? null, ...(isChat ? { scratch: this.#chatFolder(owner), scratchOf: owner } : {}) });
   }
 
@@ -522,7 +568,10 @@ export class WorkspaceManager {
     const live = [...this.sessions.values()].filter((r) => r.driver?.alive).length;
     if (live >= this.maxLive) throw new WorkspaceError(429, 'too_many_sessions', `${live} sessions are running; stop one first.`);
     const isChat = Boolean(rec.state.scratch || rec.meta.scratch);
-    const { launch, folder, options } = this.plan({ tool: tool.id, cwd: isChat ? null : rec.state.cwd, scratch: isChat ? this.#chatFolder(rec.meta.scratchOf ?? rec.state.id) : null,
+    // A session on a separate copy reopens on that copy, never in the person's folder.
+    const onCopy = this.#copyOf(rec);
+    if (this.#isCopySession(rec) && (!onCopy || !existsSync(onCopy.cwd))) throw new WorkspaceError(409, 'copy_gone', 'The separate copy this session worked on was removed. Start a new session to go on.');
+    const { launch, folder, options } = this.plan({ tool: tool.id, cwd: isChat || onCopy ? null : rec.state.cwd, scratch: isChat ? this.#chatFolder(rec.meta.scratchOf ?? rec.state.id) : onCopy ? onCopy.cwd : null,
       agent: rec.meta.agent ?? null, level: rec.meta.level ?? rec.state.mode ?? 'ask', model: rec.meta.model ?? null, maxBudgetUsd: rec.meta.maxBudgetUsd ?? null, options: rec.meta.choices ?? null });
     rec.logBytes = rec.logBytes ?? 0;
     rec.driver = this.#driver(tool, launch, folder, { ...options, resume: toolSessionId }, rec);
@@ -563,9 +612,17 @@ export class WorkspaceManager {
   }
 
   /** Delete an ended session's history from this computer. */
-  forget(id) {
+  forget(id, { discard = false } = {}) {
     const rec = this.#record(id);
     if (rec.driver?.alive) throw new WorkspaceError(409, 'running', 'Stop the session before deleting its history.');
+    // Its separate copy goes with it, unless another session still works there. Refused, with nothing
+    // deleted, while the copy holds work that was not brought back and the person did not say to drop it.
+    const copy = this.#copyOf(rec);
+    if (copy) {
+      const others = (copy.sessions ?? []).filter((other) => other !== id && this.index.some((row) => row.id === other));
+      if (others.length) linkSession(this.copiesDir, copy.id, id, false);
+      else this.#copyCall(() => removeCopy({ copiesDir: this.copiesDir, id: copy.id, discard: discard === true }));
+    }
     this.sessions.delete(id);
     this.index = this.index.filter((row) => row.id !== id);
     rmSync(this.#logPath(id), { force: true });
@@ -576,6 +633,74 @@ export class WorkspaceManager {
     if (kept) { this.#writeIndex(); return { id, forgotten: true, kept }; }
     this.#writeIndex();
     return { id, forgotten: true };
+  }
+
+  // ---- separate copies ----
+  #isCopySession(rec) { return (rec.meta?.place ?? rec.state.place) === 'copy'; }
+  #copyOf(rec) {
+    if (!this.#isCopySession(rec)) return null;
+    const copyId = rec.meta?.copy ?? rec.state.id;
+    return COPY_ID.test(String(copyId)) ? getCopy(this.copiesDir, copyId) : null;
+  }
+  #copyCall(run) {
+    try { return run(); } catch (error) {
+      if (error instanceof CopyError) throw Object.assign(new WorkspaceError(error.status, error.code, error.message), { unrecovered: error.unrecovered, ignored: error.ignored, care: error.care });
+      throw error;
+    }
+  }
+  #sessionCopy(id) {
+    // A copy outlives its session's history: it is then reached by its own id, so its work can still come back.
+    if (!this.sessions.has(id) && !this.index.some((row) => row.id === id)) {
+      const orphan = COPY_ID.test(String(id)) ? getCopy(this.copiesDir, id) : null;
+      if (orphan) return { rec: null, copy: orphan };
+    }
+    const rec = this.#record(id);
+    const copy = this.#copyOf(rec);
+    if (!copy) throw new WorkspaceError(404, 'no_copy', this.#isCopySession(rec) ? 'The separate copy of this session was removed.' : 'This session works in its folder, not on a separate copy.');
+    return { rec, copy };
+  }
+  /** Sessions of a copy that are running now: nothing is brought back or removed under a working agent. */
+  #busyOn(copy) {
+    return (copy.sessions ?? []).some((sessionId) => { const rec = this.sessions.get(sessionId); return Boolean(rec?.driver?.alive && rec.state.turnOpen); });
+  }
+
+  /** The places a session can work in on this computer, with what each really does. */
+  places() { return workPlaces({ platform: this.platform }); }
+
+  /** What a session's separate copy holds: files changed, and how many were not brought back yet. */
+  copy(id) {
+    const { copy } = this.#sessionCopy(id);
+    return { ...copyStatus(copy), busy: this.#busyOn(copy) };
+  }
+
+  /**
+   * Apply the copy's work to the person's folder (all or nothing). Never while the agent is mid-turn, and
+   * only with `confirm` when the work holds files that steer a tool or links (409 copy_needs_look names them).
+   */
+  bringBack(id, { confirm = false } = {}) {
+    const { copy } = this.#sessionCopy(id);
+    if (this.#busyOn(copy)) throw new WorkspaceError(409, 'copy_busy', 'The agent is still working on the copy. Wait for it to finish its turn, or stop it, then bring the work back.');
+    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, id: copy.id, confirm: confirm === true, now: this.now }));
+    return { brought: result.brought, files: result.files, copy: { ...result.status, busy: false } };
+  }
+
+  /**
+   * Remove a session's copy and keep its history. Refused while a session runs on it, and while it holds work
+   * that was not brought back unless `discard` is true (the person's explicit choice).
+   */
+  removeCopy(id, { discard = false } = {}) {
+    const { copy } = this.#sessionCopy(id);
+    const running = (copy.sessions ?? []).some((sessionId) => this.sessions.get(sessionId)?.driver?.alive);
+    if (running) throw new WorkspaceError(409, 'running', 'Stop the session before removing its copy.');
+    return this.#copyCall(() => removeCopy({ copiesDir: this.copiesDir, id: copy.id, discard: discard === true }));
+  }
+
+  /** Every copy on this computer, including those whose session history is gone. */
+  copies() { return listCopies(this.copiesDir); }
+
+  /** Remove copies that hold nothing to lose and belong to no session that still exists. */
+  tidyCopies() {
+    return tidyCopies(this.copiesDir, { isOpen: (sessionId) => this.index.some((row) => row.id === sessionId) || this.sessions.has(sessionId) });
   }
 
   stopAll() {

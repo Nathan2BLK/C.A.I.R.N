@@ -9,19 +9,29 @@
 //   GET  /api/workspace/creations/<id>                   one creation, to show: text with secrets masked, or a picture
 //   POST /api/workspace/creations/<id>/open              { open: file | folder } in the system's own app
 //   GET  /api/workspace/folders?path=                    the folders inside a folder (names only), for the folder picker
+//   GET  /api/workspace/copies                           every separate copy on this computer and what it holds
+//   POST /api/workspace/copies                           { tidy: true }: remove the copies that hold nothing to lose and have no session left
 //   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
 //   GET  /api/workspace/signin                           is each tool signed in (asked only when a screen needs it)
 //   GET  /api/workspace/signin/<tool>                    one tool, and how its sign-in goes
 //   POST /api/workspace/signin/<tool>/<verb>             check | start { useCode, again } | cancel: the tool's own sign-in
-//   POST /api/workspace/sessions                         { preview, tool, cwd, text, agent, level, model, options, maxBudgetUsd }
+//   POST /api/workspace/sessions                         { preview, tool, cwd, text, agent, level, model, options, maxBudgetUsd, place, copy }
 //                                                        no cwd: a chat, in an empty folder Cairn makes for it
+//                                                        place "copy": on a separate copy of cwd (a git worktree); copy: <id> reuses one
+//   GET  /api/workspace/sessions/<id>/copy               what the session's separate copy holds (files not brought back yet)
+//   POST /api/workspace/sessions/<id>/copy               { action: "bring", confirm } applies the copy's work to the folder, all or nothing
+//                                                          (409 copy_needs_look until confirm when files there steer a tool)
+//                                                        | { action: "remove", discard }: refused (409 copy_has_work) while work was
+//                                                          not brought back, unless discard is true
+//                                                        forget { discard } follows the same rule for the session's copy
 //   POST /api/workspace/sessions/<id>/<verb>             prompt { text } | answer { request, option } | interrupt | stop | continue { text } | forget
 //                                                        | settings { level, option: { id, value } }: change approvals or one of the
 //                                                          tool's own options (model, effort, speed, mode) mid-session
 //                                                        | switch { tool, text, agent }: carry the conversation on in another tool
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
+import { workPlaces } from '../workspace/copies.mjs';
 import { openPath, OPEN_WAYS } from '../support/open.mjs';
 import { CREATION_ID, CREATION_KINDS } from '../workspace/creations.mjs';
 import { PROJECT_ID } from '../workspace/projects.mjs';
@@ -100,7 +110,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         // The sessions are read last: finding the tools can take seconds, and an older list would show a wrong state.
         const toolRows = await tools();
         const sessions = ensure().list();
-        envelope(res, 'workspace', { data: { tools: toolRows, sessions, projects: ensure().listProjects(sessions), levels: PERMISSION_LEVELS, limits: { live: ensure().maxLive } }, notes: [] });
+        envelope(res, 'workspace', { data: { tools: toolRows, sessions, projects: ensure().listProjects(sessions), levels: PERMISSION_LEVELS, places: workPlaces({ platform: process.platform }), limits: { live: ensure().maxLive } }, notes: [] });
         return true;
       }
       if (await organise({ path, method, params, req, readBody, envelope, res })) return true;
@@ -120,6 +130,14 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace/folders', { data: ensure().folders(params.get('path')) });
         return true;
       }
+      if (path === '/api/workspace/copies') {
+        if (method === 'GET') { envelope(res, 'workspace/copies', { data: { copies: ensure().copies() } }); return true; }
+        if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const body = await readBody(req);
+        if (body.tidy !== true) throw new HubError(400, 'invalid_body', 'Send { "tidy": true }.');
+        envelope(res, 'workspace/copies', { data: ensure().tidyCopies() });
+        return true;
+      }
       if (path === '/api/workspace/sessions') {
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const body = await readBody(req);
@@ -133,10 +151,10 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
           envelope(res, 'workspace/sessions', { data: { preview: false, compare: true, ...ensure().startMany(many) } }, 201);
           return true;
         }
-        const input = { tool: body.tool, cwd: body.cwd ?? null, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null, options: body.options ?? null };
+        const input = { tool: body.tool, cwd: body.cwd ?? null, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null, options: body.options ?? null, place: body.place || 'folder', copy: body.copy ?? null };
         if (body.preview) {
           const plan = ensure().plan(input);
-          envelope(res, 'workspace/sessions', { data: { preview: true, tool: plan.tool.id, name: plan.tool.name, cwd: plan.folder, chat: plan.chat, command: plan.command, level: input.level, agent: input.agent, model: input.model, warnings: plan.warnings, launcher: plan.launch.via } });
+          envelope(res, 'workspace/sessions', { data: { preview: true, tool: plan.tool.id, name: plan.tool.name, cwd: plan.folder, chat: plan.chat, command: plan.command, level: input.level, agent: input.agent, model: input.model, warnings: plan.warnings, launcher: plan.launch.via, place: plan.place, source: plan.source } });
           return true;
         }
         envelope(res, 'workspace/sessions', { data: { preview: false, session: ensure().start(input) } }, 201);
@@ -158,6 +176,15 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace/events', { data: await ensure().waitEvents(id, after, wait) });
         return true;
       }
+      if (verb === 'copy') {
+        if (method === 'GET') { envelope(res, 'workspace/copy', { data: ensure().copy(id) }); return true; }
+        if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const body = await readBody(req);
+        if (body.action === 'bring') envelope(res, 'workspace/copy', { data: ensure().bringBack(id, { confirm: body.confirm === true }) });
+        else if (body.action === 'remove') envelope(res, 'workspace/copy', { data: ensure().removeCopy(id, { discard: body.discard === true }) });
+        else throw new HubError(400, 'invalid_action', 'action must be "bring" or "remove".');
+        return true;
+      }
       if (!VERBS.has(verb)) throw new HubError(404, 'not_found', `No API resource at ${path}`);
       if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
       const body = await readBody(req);
@@ -170,7 +197,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
                 : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null })
                   : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
                   : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
-                    : m.forget(id);
+                    : m.forget(id, { discard: body.discard === true });
       envelope(res, `workspace/${verb}`, { data });
       return true;
     } catch (error) {

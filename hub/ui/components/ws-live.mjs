@@ -103,6 +103,12 @@ export function useSessionActions(id, { onChanged, reload, onForgotten, onSwitch
       }
       return true;
     } catch (err) {
+      // The session's separate copy still holds work: say so and offer the confirmation right here.
+      if (verb === 'forget' && err.code === 'copy_has_work' && body.discard !== true) {
+        toast({ tone: 'warn', title: 'Not deleted: its separate copy still holds work', body: err.message, timeout: 30000,
+          action: { label: 'Delete the history, the copy and its work', onClick: () => { act('forget', { ...body, discard: true }, label); } } });
+        return false;
+      }
       toast({ tone: 'error', title: `${label} did not work`, body: err.message });
       return false;
     } finally {

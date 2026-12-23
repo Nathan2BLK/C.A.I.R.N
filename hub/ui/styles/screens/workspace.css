@@ -570,3 +570,18 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-handover dd { margin: 0; }
 .ws-handover summary { cursor: pointer; color: var(--text-3); }
 .ws-handover .ws-output { max-height: 220px; overflow: auto; margin-top: 8px; }
+
+/* A session on a separate copy: what the copy holds, bring back, remove (components/ws-copy.mjs). */
+.ws-copybar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-copybar.has-work { box-shadow: inset 3px 0 0 var(--accent); }
+.ws-copybar-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.ws-copybar-what b { font-weight: 560; color: var(--text); }
+.ws-copybar-actions { display: flex; gap: 8px; }
+.ws-copybar-more { grid-column: 1 / -1; display: grid; gap: 8px; padding: 4px 0 6px; justify-items: start; }
+.ws-copybar-more .ws-files { width: 100%; max-height: 180px; overflow: auto; }
+.ws-copybar-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-1); }
+.ws-copybar-confirm p { flex: 1 1 100%; margin: 0; color: var(--text); }
+.ws-copy-change { display: inline-block; min-width: 4.5em; color: var(--text-3); }
+.ws-copy-care { margin-left: 6px; color: var(--warn, var(--text-2)); font-family: var(--font-body); }
+.ws-copybar-confirm .ws-files { flex: 1 1 100%; max-height: 160px; overflow: auto; }
+.ws-place-q { margin: 0 0 6px; font-weight: 560; color: var(--text); }
