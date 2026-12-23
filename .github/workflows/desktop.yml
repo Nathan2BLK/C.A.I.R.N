@@ -364,7 +364,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') && vars.CAIRN_LINUX_RELEASES == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/desktop-linux.yml
+    uses: $/.github/workflows/desktop-linux.yml
     with:
       release: true
 

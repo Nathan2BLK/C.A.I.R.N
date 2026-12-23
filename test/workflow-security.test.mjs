@@ -22,7 +22,7 @@ test('workflows: every action is pinned to a full commit SHA with its version', 
   for (const { name, text } of workflows) {
     for (const line of text.split('\n').filter((item) => /^\s*(- )?uses:/.test(item))) {
       // A workflow of this repository, at the same commit: nothing to pin.
-      if (/uses: \.\/\.github\/workflows\/[\w-]+\.yml$/.test(line)) continue;
+      if (/uses: \$\/\.github\/workflows\/[\w-]+\.yml$/.test(line)) continue;
       assert.match(line, /uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d/, `${name}: ${line.trim()}`);
     }
   }
