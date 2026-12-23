@@ -12,16 +12,23 @@
 // The rule that matters most here: work that was not brought back is never deleted without the person's
 // word. `removeCopy` refuses unless nothing would be lost or `discard` is true, and "cannot tell" counts as
 // "something would be lost". Files git ignores count too: they are never brought back, so a copy that holds
-// some (notes, build output, a .env) is only removed on the person's word.
+// some (notes, build output, a .env) is only removed on the person's word. So does a git project of its own
+// inside the copy (cloned or created there, or a submodule filled there): git records only its commit id,
+// never its files, so bringing back leaves it out and says so.
 //
 // Bringing the work back into the person's folder, and undoing that, is in landings.mjs.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { git } from '../security/git.mjs';
+import { git as safeGit } from '../security/git.mjs';
 import { protectedPath } from '../security/edit-scope.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
+
+// A copy sits deeper than the folder it comes from, so on Windows its longest paths may pass 260 characters:
+// git handles them only when asked to.
+const LONG_PATHS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
+const git = (cwd, args, options) => safeGit(cwd, [...LONG_PATHS, ...args], options);
 
 export const COPY_ID = /^ws-[a-z0-9-]{4,40}$/;
 export const MAX_COPY_FILES = 400;
@@ -73,6 +80,12 @@ export function inspectSource(folder) {
   if (!/^[0-9a-f]{40,64}$/.test(head)) return { ok: false, code: 'copy_needs_commit', why: 'A separate copy starts from the last saved state (commit) of the folder, and this folder has none yet. Make a first commit, or work in the folder itself.' };
   let prefix = '';
   try { prefix = line(git(folder, ['rev-parse', '--show-prefix'])).replace(/\/+$/, ''); } catch { prefix = ''; }
+  // A folder that the last commit does not hold (new, or ignored by git) would not exist on the copy.
+  if (prefix) {
+    let kept = '';
+    try { kept = line(git(root, ['cat-file', '-t', `${head}:${prefix}`])); } catch { kept = ''; }
+    if (kept !== 'tree') return { ok: false, code: 'copy_needs_commit', why: 'A separate copy starts from the last saved state (commit) of the project, and this folder is not in it yet. Commit it first, or work in the folder itself.' };
+  }
   let branch = null;
   try { branch = line(git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])) || null; } catch { branch = null; }
   let uncommitted = 0;
@@ -134,9 +147,19 @@ export function linkSession(copiesDir, id, sessionId, on = true) {
 export const refOf = (meta) => `refs/cairn/brought/${meta.id}`;
 export const IDENTITY = { GIT_AUTHOR_NAME: 'Cairn', GIT_AUTHOR_EMAIL: 'cairn@localhost', GIT_COMMITTER_NAME: 'Cairn', GIT_COMMITTER_EMAIL: 'cairn@localhost' };
 
+/** Git projects of their own that were made on the copy (paths without the final slash): git cannot add their files. */
+function nestedOnCopy(meta) {
+  return git(meta.path, ['ls-files', '--others', '--exclude-standard', '-z'], { maxBuffer: 256 * 1024 * 1024 })
+    .split('\0').filter((path) => path.endsWith('/')).map((path) => path.slice(0, -1));
+}
+
+/** True when the folder of a submodule holds something: git does not say what, so it counts as work. */
+function filledFolder(path) { try { return readdirSync(path).length > 0; } catch { return false; } }
+
 /**
  * The copy's files right now as a git tree (commits, staged and unstaged changes, new files; never what git
  * ignores), written through a throwaway index so the copy's own index and files are left exactly as they are.
+ * `apart` names the git projects of their own whose files only exist on the copy: they are not in the tree.
  */
 function snapshotTree(meta) {
   const scratch = mkdtempSync(join(tmpdir(), 'cairn-copy-'));
@@ -151,8 +174,22 @@ function snapshotTree(meta) {
       const { atime, mtime } = statSync(own);
       utimesSync(env.GIT_INDEX_FILE, atime, mtime);
     } catch { git(meta.path, ['read-tree', 'HEAD'], { env }); }
-    git(meta.path, ['add', '-A', '--', '.'], { env, timeout: 300_000 });
-    return line(git(meta.path, ['write-tree'], { env }));
+    const apart = new Set(nestedOnCopy(meta));
+    git(meta.path, ['add', '-A', '--', '.', ...[...apart].map((path) => `:(top,exclude,literal)${path}`)], { env, timeout: 300_000 });
+    // A link to a commit of another project (mode 160000) carries no file. It stays as the project had it.
+    const links = (args, options) => git(meta.path, args, { maxBuffer: 256 * 1024 * 1024, ...options }).split('\0')
+      .map((row) => /^160000 (?:commit )?([0-9a-f]+)(?: 0)?\t([^]+)$/.exec(row)).filter(Boolean).map(([, sha, path]) => [path, sha]);
+    const now = links(['ls-files', '--stage', '-z'], { env });
+    if (now.length) {
+      const before = new Map(links(['ls-tree', '-r', '-z', '--full-tree', meta.base]));
+      for (const [path, sha] of now) {
+        const first = before.get(path);
+        if (!first) git(meta.path, ['update-index', '--force-remove', '--', path], { env });
+        else if (first !== sha) git(meta.path, ['update-index', '--cacheinfo', `160000,${first},${path}`], { env });
+        if (filledFolder(join(meta.path, path))) apart.add(path);
+      }
+    }
+    return { tree: line(git(meta.path, ['write-tree'], { env })), apart: [...apart].map((path) => `${path}/`) };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -185,8 +222,8 @@ function ignoredOnCopy(meta) {
 
 /**
  * What the copy holds. `unrecovered` is the number of files whose latest state was not brought back to the
- * person's folder; `ignored` counts the files and folders made on the copy that git ignores (they
- * are never brought back, so they exist nowhere else); `care` counts the pending files to look at before
+ * person's folder; `ignored` counts the files and folders made on the copy that bringing back leaves out: those
+ * git ignores, and git projects of their own (they exist nowhere else); `care` counts the pending files to look at before
  * bringing back; `known: false` means Cairn could not tell (copy or repository moved, git failed), which
  * every caller must treat as "there may be work here".
  */
@@ -194,14 +231,14 @@ export function copyStatus(meta) {
   const base = { id: meta.id, path: meta.path, source: meta.source, branch: meta.branch, createdAt: meta.createdAt, sessions: meta.sessions ?? [], broughtAt: meta.brought?.at ?? null };
   if (!existsSync(meta.path)) return { ...base, exists: false, known: true, files: [], more: 0, changed: 0, unrecovered: 0, care: 0, ignored: 0, ignoredFiles: [] };
   try {
-    const now = snapshotTree(meta);
+    const { tree: now, apart } = snapshotTree(meta);
     const start = treeOf(meta, meta.base);
     const kept = meta.brought?.tree ?? start;
     const all = changedFiles(meta, start, now);
     const pending = now === kept ? [] : changedFiles(meta, kept, now);
     const care = pending.filter((file) => file.care);
     const listed = [...care, ...pending.filter((file) => !file.care)].slice(0, MAX_COPY_FILES);
-    const ignored = ignoredOnCopy(meta);
+    const ignored = [...apart, ...ignoredOnCopy(meta).filter((path) => !apart.includes(path))];
     return { ...base, exists: true, known: true, tree: now, files: listed, more: Math.max(0, pending.length - MAX_COPY_FILES), changed: all.length, unrecovered: pending.length,
       care: care.length, ignored: ignored.length, ignoredFiles: ignored.slice(0, MAX_IGNORED_NAMES) };
   } catch (error) {
@@ -225,7 +262,7 @@ export function removeCopy({ copiesDir, id, discard = false }) {
     const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
     const holds = [];
     if (status.unrecovered) holds.push(`${count(status.unrecovered, 'file', 'files')} changed on the copy ${status.unrecovered === 1 ? 'was' : 'were'} not brought back to your folder`);
-    if (status.ignored) holds.push(`${count(status.ignored, 'file or folder that git ignores exists', 'files or folders that git ignores exist')} only on the copy (${status.ignoredFiles.slice(0, 5).join(', ')}${status.ignored > 5 ? ', ...' : ''}) and ${status.ignored === 1 ? 'is' : 'are'} never brought back`);
+    if (status.ignored) holds.push(`${count(status.ignored, 'file or folder that bringing back leaves out exists', 'files or folders that bringing back leaves out exist')} only on the copy (${status.ignoredFiles.slice(0, 5).join(', ')}${status.ignored > 5 ? ', ...' : ''}): git ignores ${status.ignored === 1 ? 'it, or it is a git project of its own' : 'them, or they are git projects of their own'}`);
     const what = status.known ? holds.join(', and ') : `Cairn could not check what the copy holds (${status.why})`;
     const how = status.unrecovered || !status.known ? 'Bring the work back first' : `Copy what you need from ${meta.path} first`;
     throw Object.assign(new CopyError(409, 'copy_has_work', `${what}. ${how}, or confirm that it can be deleted.`), { unrecovered: status.unrecovered, ignored: status.ignored, known: status.known });
