@@ -74,8 +74,10 @@ action really does: no AI judges it, and what the agent says about itself never 
 
 Good to know: this is not a closed room. An allowed command runs with your rights. An action that a tool's own
 settings already allow is not asked to Cairn (Claude Code takes your *Ask me* and *Never* rules over its settings,
-its connected services included; the other tools do not), so changing those settings always asks you. Cairn reads commands by their words, so a disguised command can look harmless, and a search
-through the whole folder reads the `.env` files in it: use *Never* and *Controlled* where a mistake would cost you.
+its connected services included; the other tools do not), so changing those settings always asks you. Cairn reads commands by their words, so a disguised command can look harmless: use *Never* and *Controlled* where a mistake would cost you.
+A search through a folder, or a wildcard, is asked when a file named like a password or key file (`.env`, `id_rsa`,
+`secrets.json`) is in its way; that check goes by file names only, and covers commands: a tool's own search of the folder counts as reading inside it. Kiro and Codex do not say which of their agents
+asks, so there an *Ask me* or a *Never* set for one agent holds for the whole session.
 
 ## Sign in to a tool again
 

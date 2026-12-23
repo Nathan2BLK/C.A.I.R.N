@@ -1,7 +1,7 @@
 // The Assisted and Full trust levels. First the commands (core/security/command-scope.mjs): what runs without asking is a short allow list, inside the
 // session folder. Each refused line below is a way out that must stay closed.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ import { assess, decide, seenAfter } from '../core/workspace/autonomy.mjs';
 import { once } from '../core/workspace/drivers/acp.mjs';
 import { claudeRules } from '../core/workspace/drivers/claude-code.mjs';
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
-import { rulesProblem, strictestRules } from '../hub/ui/lib/autonomy-rules.mjs';
+import { rulesForAnyAgent, rulesProblem, strictestRules } from '../hub/ui/lib/autonomy-rules.mjs';
 import { commandRefusal, splitCommand } from '../core/security/command-scope.mjs';
 
 const posix = { platform: 'linux', realpath: (path) => path, exists: (path) => ['/work/app', '/work', '/', '/work/app/node_modules/.bin/eslint'].includes(path) };
@@ -192,6 +192,38 @@ test('assisted commands: a link is found through a wildcard too', (t) => {
   symlinkSync(join(root, 'private'), join(root, 'app', 'link'), process.platform === 'win32' ? 'junction' : 'dir');
   for (const command of ['cat l*k/a.txt', 'grep -r x l?nk', 'cat */a.txt', 'cat [l]ink/a.txt', 'grep -R x .']) assert.notEqual(commandRefusal(join(root, 'app'), command), null, command);
   for (const command of ['cat src/*.txt', 'cat s*/a.txt', 'grep -rn "a.*b" src']) assert.equal(commandRefusal(join(root, 'app'), command), null, command);
+});
+
+test('assisted commands: a search or a wildcard that would read a password file is asked', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cairn-sweep-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const folder of ['src/deep', 'clean/sub', 'node_modules/x']) mkdirSync(join(root, folder), { recursive: true });
+  for (const file of ['.env', 'secrets.json', 'src/a.txt', 'src/deep/id_rsa', 'clean/b.txt', 'clean/sub/c.txt', 'clean/secrets.mjs', 'node_modules/x/key.pem']) writeFileSync(join(root, file), 'x');
+  const linux = { platform: 'linux' };
+  const asked = (command, seams = linux) => assert.match(commandRefusal(root, command, seams) ?? '', /may hold a password or a key/, command);
+  const alone = (command, seams = linux) => assert.equal(commandRefusal(root, command, seams), null, command);
+  for (const command of ['grep -r KEY .', 'grep -rn KEY', 'grep -re KEY', 'grep -r KEY src', 'grep KEY -r', 'rg KEY', 'rg -e KEY src', 'rg --hidden KEY', 'cat *', 'head -n 3 *.json', 'cat s*/deep/*', 'grep KEY *', 'diff -r clean src']) asked(command);
+  // An option with a value does not hide where the search goes, nor another way to say "every folder below".
+  for (const command of ['grep -r -A 3 KEY', 'grep -rn -C 2 KEY', 'grep --recurs KEY .', 'grep -d recurse KEY .', 'grep --directories=recurse KEY .', 'grep -drecurse KEY', 'diff clean src', 'diff --recurs clean src', 'git diff --no-index clean src']) asked(command);
+  // What stays ordinary work: a folder without such a file, a named file, a listing, the search word itself, code named after secrets.
+  for (const command of ['grep -r KEY clean', 'grep -A 3 -r KEY clean', 'grep -r "a.*b" clean', 'rg "*" clean', 'rg KEY clean', 'rg -t js KEY clean', 'cat clean/*', 'cat src/*', 'grep KEY src/a.txt', 'diff clean/b.txt src/a.txt', 'diff -r clean clean', 'find . -name a.txt', 'ls -la', 'wc -l *']) alone(command);
+  // ripgrep leaves hidden files alone unless told to read them, or handed a pattern of names.
+  rmSync(join(root, 'secrets.json'));
+  rmSync(join(root, 'src', 'deep', 'id_rsa'));
+  alone('rg KEY');
+  for (const command of ['rg -uu KEY', 'rg --hidden -t js KEY', 'rg -g "*env" KEY .', 'rg --iglob "*ENV" KEY']) assert.match(commandRefusal(root, command, linux), /`\.env`/, command);
+  // PowerShell: a listing piped into a reader reads what was listed.
+  const windows = { platform: 'win32' };
+  for (const command of ['gci -r | select-string KEY', 'gci -Depth 5 | gc', 'gci -Filter *.txt -Recurse | gc']) assert.match(commandRefusal(root, command, windows) ?? '', /`\.env`/, command);
+  assert.equal(readdirSync(join(root, 'clean')).length, 3);
+  alone('gci clean -Recurse | select-string KEY', windows);
+});
+
+test('autonomy: in a tool that does not name its agents, a strict rule for one agent holds for all', () => {
+  const rules = { all: { run: 'alone', edit: 'alone' }, agents: { researcher: { online: 'never', edit: 'ask', run: 'alone' }, qa: { send: 'ask', delete: 'alone' } } };
+  assert.deepEqual(rulesForAnyAgent(rules), { all: { edit: 'ask', run: 'alone', online: 'never', send: 'ask' }, agents: {} });
+  assert.deepEqual(rulesForAnyAgent({ agents: { qa: { delete: 'alone' } } }), { all: {}, agents: {} });
+  assert.deepEqual(rulesForAnyAgent(null), { all: {}, agents: {} });
 });
 
 test('autonomy: rules are checked when saved, and a change made on the way can only tighten', () => {
