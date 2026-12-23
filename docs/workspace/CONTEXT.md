@@ -38,3 +38,20 @@ Fixed rules, in `contextAdvice`. Each has a test in `test/workspace-context.test
 Reading a cached conversation costs a tenth of the input price or less; writing it again costs 1.25 times (five
 minutes) or twice (one hour) the input price. Hence "at least 12 times". A change of model loses the cache too, so
 a lighter model is only offered at a fresh start.
+
+## What Cairn itself adds
+
+`node scripts/context-cost.mjs` asks Claude Code for its own count in throwaway homes, before any message. No model
+is called. Claude Code 2.1.357 with a Sonnet model, 2026-12-23, in tokens (the tool's own estimate):
+
+| Setup | Before a word | Agents | Skills | Against Claude Code alone |
+|---|---|---|---|---|
+| Claude Code alone | 16,508 | 0 | 2,147 | |
+| With Cairn | 17,482 | 479 | 2,567 | 972 more |
+| With Cairn, in the coordinator | 11,042 | 479 | 2,567 | 5,468 fewer |
+| Every shipped pack | 18,811 | 642 | 3,733 | 2,301 more |
+| Every shipped pack, in the coordinator | 12,612 | 642 | 3,733 | 3,898 fewer |
+
+The coordinator starts lighter because it carries only the tools it needs. Nothing was cut from its text: what
+could still be won is small next to that, and no measure shows that the answers would stay as good.
+Not measured: the other tools (they give no detail before a message), and a brain's own session text.

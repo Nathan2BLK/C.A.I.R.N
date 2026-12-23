@@ -10,3 +10,4 @@
 - **A line in the conversation when the tool summarised it**, with the size before and after.
 - **Conversations and cost, in Control.** Every open conversation with how full it is and what it costs, what is sent with every message before you write a word, and a line under *Needs you* when a conversation is about to be cut short.
 - **The Claude Code status line says more** (`cairn statusline`): how full the context is, what the session cost, and, only when it matters, an expired cache or a plan limit from 80%.
+- **What Cairn adds is measured** (`scripts/context-cost.mjs`, for maintainers): 972 tokens per message in Claude Code 2.1.357, and a session in the coordinator starts 5,468 tokens lighter than Claude Code alone.
