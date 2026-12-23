@@ -88,13 +88,13 @@ export function pullBrains({ vault, log = () => {}, git = runGit, updateClone = 
  * `brains-share`: save, merge and push every brain set to Shared (core/brain/collaboration.mjs). `attention`
  * says what waits for the person: a check that stopped a push, or a passage changed on both sides.
  */
-export function shareBrains({ vault, log = () => {}, share = shareBrain, brains = vault ? knownBrains(vault) : [] }) {
+export function shareBrains({ vault, home = null, log = () => {}, share = shareBrain, brains = vault ? knownBrains(vault) : [] }) {
   const result = { shared: 0, unchanged: 0, skipped: [], brains: [], attention: null };
   const attention = [];
   for (const brain of brains) {
     if (!brain.state?.reachable || !brain.path || brain.format === 'foreign' || collaborationOf(brain.path) !== 'shared') continue;
     const name = brain.own ? 'main vault' : brain.id;
-    const outcome = share({ ...brain, encryption: brain.encryption ?? brain.card?.encryption ?? 'none' });
+    const outcome = share(brain, { home });
     if (outcome.status === 'shared') result.shared += 1;
     else if (outcome.status === 'unchanged') result.unchanged += 1;
     else result.skipped.push({ id: brain.id, reason: outcome.reason });

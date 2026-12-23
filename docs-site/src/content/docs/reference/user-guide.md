@@ -612,9 +612,18 @@ Your brain folder changes only at the very end, in one step that git refuses if 
 **Shared mode: a team brain that stays in step by itself.** A brain is *solo* unless you say otherwise. Set it to *Shared with a team* in its Settings tab (**Who writes in it**), or with `--mode shared`. Two things change:
 
 - **The journal is one note per day and per person**, `Journal/2026-12-23 Ana.md`, with an `author` property. The name is your git name (`git config user.name`). Handoffs and `log.md` do not change, and journals already written stay as they are.
-- **Cairn saves and shares by itself, on the computers that chose it.** Setting the mode turns on the job **Share team brains** (Scheduled) on your computer. Every hour, while the hub runs, it commits your notes under your name, merges the notes of the others and pushes. The setting is written in the brain (`_brain/config.json`) and travels with it, but the job never starts on a computer because a brain it received says so: each person turns it on once, in the same Settings tab (**On this computer**) or with the same command.
+- **Cairn saves and shares it by itself, on the computers that chose it.** Every hour, while the hub runs, the job **Share team brains** (Scheduled) commits what is in the folder under your name, merges the notes of the others and pushes.
 
-The job applies every check of a push you start: a secret, a key file or a private note that may not leave stops it, and Home says so. It says so too when the same passage was changed twice. It never force-pushes, never makes the first push of a brain, and leaves read-only and foreign brains alone. Offline, your notes are committed on your computer and leave at a later run. Privacy-red notes keep following the rule below.
+The mode is written in the brain (`_brain/config.json`) and travels with it. Sending by itself does not: it is chosen on each computer, for each brain (**On this computer** in the same Settings tab, or the same command), and kept in `~/.cairn/hub/shared-brains.json`. A brain you receive is never sent by itself because a file in it says so, even when the job already runs for another brain.
+
+What leaves, and what stays:
+
+- **Every file in the folder is sent within the hour**, pictures and PDFs included. Cairn looks for secrets in text files only.
+- **Privacy-red notes never leave by themselves**, even when the brain says it is encrypted. Send one with a push you start; it then follows the rule below.
+- **Ignored files stay.** When someone else changes `.gitignore`, the files your computer ignored until then are held back and named on Home: push them yourself, or ignore them again. To accept the new rules for good, turn **On this computer** off and on.
+- **The checks of a push you start apply too**: a secret or a key file stops the job, and Home says so. Home also says when the same passage was changed twice.
+
+It never force-pushes, never makes the first push of a brain, and leaves read-only and foreign brains alone. Offline, your notes are committed on your computer and leave at a later run.
 
 **Private (privacy-red) notes** follow the brain's **Private notes on push** rule (Settings tab, `--private-notes` on `brain brains add`, `privateNotes` in `_brain/card.json` for the main vault):
 

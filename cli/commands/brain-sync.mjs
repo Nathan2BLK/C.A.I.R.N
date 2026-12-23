@@ -8,7 +8,7 @@
 // Without --yes a push only prints what it would send; the checks (secrets, key files, privacy-red
 // notes that would leave in clear for anyone to read) run in both cases and a finding refuses it.
 // --keep-private-local pushes the rest and keeps privacy-red notes on this computer (never committed).
-import { setCollaboration, sharedRefusal } from '../../core/brain/collaboration.mjs';
+import { setCollaboration, sharedRefusal, shareHere } from '../../core/brain/collaboration.mjs';
 import { COLLABORATIONS, findVault } from '../../core/brain/config.mjs';
 import { knownBrains, OWN_BRAIN } from '../../core/brain/route.mjs';
 import { applyPull, applyPush, brainGitState, describeMerge, fetchBrain, pullPlan, pushPlan, syncSummary } from '../../core/brain/sync.mjs';
@@ -96,10 +96,11 @@ function syncCommand(options) {
     const refused = sharedRefusal(brain);
     if (refused) throw new Error(`Refused: ${refused}.`);
     const changed = setCollaboration(brain.path, parsed.mode);
+    shareHere(cairnHome(), brain.path, parsed.mode === 'shared');
     if (parsed.mode === 'shared') writeMaintenanceJob(cairnHome(), 'brains-share', { enabled: true });
     if (parsed.json) return out({ id: brain.id, collaboration: parsed.mode, changed });
     return out([`${brain.id}: ${changed ? 'now' : 'already'} ${parsed.mode}.`, ...(parsed.mode === 'shared' ? [
-      'Each person gets a journal of their own per day. While the hub runs, Cairn saves your notes under your name every hour, merges those of the others and pushes (cairn hub > Scheduled > Share team brains to turn it off on this computer).',
+      'Each person gets a journal of their own per day. While the hub runs, Cairn saves your notes under your name every hour, merges those of the others and pushes. Every file in the folder is sent, pictures and PDFs included, except privacy-red notes and ignored files. To stop on this computer: the Settings tab of the brain in cairn hub.',
       'Everyone else runs the same command once on their computer, after a pull.'] : ['One journal per day, and nothing is sent by itself.'])]);
   }
 

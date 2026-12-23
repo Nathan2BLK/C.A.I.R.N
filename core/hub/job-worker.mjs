@@ -106,7 +106,7 @@ async function run({ kind, args, context }) {
     return { notes: result.notes, added: result.added, updated: result.updated, removed: result.removed, unchanged: result.unchanged, backend: result.backend, skipped: result.skipped.length };
   }
   if (kind === 'brains-pull') return pullBrains({ vault: context.vault, log });
-  if (kind === 'brains-share') return shareBrains({ vault: context.vault, log });
+  if (kind === 'brains-share') return shareBrains({ vault: context.vault, home, log });
   if (kind === 'brains-index') return indexBrains({ vault: context.vault, log });
   if (kind === 'brain-digest-weekly') return digestBrainWeekly({ vault: context.vault, now, log });
   if (kind === 'backup-watch') return watchBackup({ home, now, maxAgeDays: args?.settings?.maxAgeDays, log });

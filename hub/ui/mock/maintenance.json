@@ -22,7 +22,7 @@
       {
         "id": "brains-share",
         "title": "Share team brains",
-        "detail": "For brains set to Shared only: saves your notes in a commit under your name, brings in the notes of the others, merges them note by note and pushes. Every check of a push you start yourself applies, and nothing is ever force-pushed.",
+        "detail": "For brains set to Shared and chosen on this computer only: saves your notes in a commit under your name, brings in the notes of the others, merges them note by note and pushes. Privacy-red notes stay here, every check of a push you start yourself applies, and nothing is ever force-pushed.",
         "enabled": false,
         "everyHours": 1,
         "lastRun": null,
