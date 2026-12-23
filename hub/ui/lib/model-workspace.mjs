@@ -44,7 +44,7 @@ export const carriedLevel = (value) => (value === 'full' ? 'ask' : value);
 export const minutesLeft = (until, now = new Date()) => (until && Number.isFinite(Date.parse(until)) ? Math.max(0, Math.ceil((Date.parse(until) - now.getTime()) / 60000)) : null);
 export const levelLabel = (value) => (LEVELS.find((l) => l.value === value) || LEVELS[0]).label;
 
-const usd = (n) => (n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`);
+export const usd = (n) => (n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`);
 
 /**
  * Usage lines in the tool's own unit; never converted or summed across tools.
@@ -258,16 +258,12 @@ export const sessionName = (s) => s?.toolTitle || s?.title || 'New session';
 
 /**
  * One plain sentence saying what sending the first message will do, for the new-session draft.
- * @param {{ tools: Array<{ id, name }>, compare: boolean, level: string, agent: string|null, model: string|null, folder: string }} draft
+ * @param {{ tools: Array<{ id, name }>, level: string, agent: string|null, model: string|null, folder: string }} draft
  */
-export function draftSentence({ tools = [], compare = false, level = 'ask', agent = null, model = null, folder = '', place = 'folder' } = {}) {
+export function draftSentence({ tools = [], level = 'ask', agent = null, model = null, folder = '', place = 'folder' } = {}) {
   const names = tools.map((t) => t.name || toolName(t.id));
   if (!names.length) return 'Pick a tool to start.';
-  const where = !folder ? 'without a project folder' : place === 'copy' && !compare ? `on a separate copy of ${folderName(folder)}` : `in ${folderName(folder)}`;
-  if (compare) {
-    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-    return `${list} each get the same task ${where}, side by side, in Plan only: they read and plan, nothing is edited.`;
-  }
+  const where = !folder ? 'without a project folder' : place === 'copy' ? `on a separate copy of ${folderName(folder)}` : `in ${folderName(folder)}`;
   const who = agent ? `as ${agent}` : "with the tool's own agent";
   const modelName = model && model !== 'default' ? model : null;
   const how = level === 'plan' ? 'reads and plans; edits and commands are refused'
@@ -453,5 +449,5 @@ export const STARTERS = [
   { id: 'ask', icon: 'spark', title: 'Ask something', body: 'A question, an idea, a text to improve. No folder needed.', text: '' },
   { id: 'project', icon: 'editor', title: 'Work in a project', body: 'Pick a folder: the agents read it, and change it when you allow it.', folder: true },
   { id: 'create', icon: 'team', title: 'Make an agent or a skill', body: 'The coach asks what you need and builds it with you.', text: 'Ask the coach to create an agent, skill, mode, rule or pack for my Cairn team with the create skill and Cairn\'s checks: ', needsCairn: true },
-  { id: 'compare', icon: 'route', title: 'Compare my tools', body: 'The same task on each tool, side by side, in Plan only.', compare: true, needsTools: 2 },
+  { id: 'compare', icon: 'route', title: 'Compare tools or models', body: 'The same task, each on its own copy. Keep one, or pieces of each.', compare: true },
 ];

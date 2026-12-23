@@ -36,6 +36,7 @@ import { dialStops } from '../lib/agent-face.mjs';
 import { workspaceView } from '../lib/model-ws-projects.mjs';
 import { Overview, ProjectMark } from '../components/ws-overview.mjs';
 import { AddProject, CreationsView, ProjectView } from '../components/ws-project.mjs';
+import { CompareNotes, ComparisonsView, CompareView } from '../components/ws-compare.mjs';
 
 function goSession(id) {
   const next = `#/workspace${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -110,7 +111,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   // A session, or one of the wide views: all sessions, all creations, one project.
   const at = workspaceView(param);
   const current = at.session ?? null;
-  const wide = ['all', 'creations', 'project'].includes(at.view);
+  const wide = ['all', 'creations', 'project', 'comparisons', 'comparison'].includes(at.view);
   const [adding, setAdding] = useState(false);
   useEffect(() => { document.title = standalone ? 'Cairn Workspace' : 'Workspace · Cairn Hub'; }, [standalone]);
   const tools = ws.data?.tools ?? [];
@@ -200,6 +201,8 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
 function WideView({ at, tab, sessions, projects, prefs, onPrefs, onNew, onAddProject, onChanged }) {
   const listButton = html`<${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} />`;
   if (at.view === 'creations') return html`<${CreationsView} sessions=${sessions} listButton=${listButton} />`;
+  if (at.view === 'comparisons') return html`<${ComparisonsView} listButton=${listButton} onNew=${onNew} />`;
+  if (at.view === 'comparison') return html`<${CompareView} key=${at.comparison} id=${at.comparison} sessions=${sessions} projects=${projects} faces=${prefs.faces} listButton=${listButton} onChanged=${onChanged} />`;
   const project = at.view === 'project' ? projects.find((p) => p.id === at.project) : null;
   if (at.view === 'project' && !project) return html`<section class="ws-main"><div class="ws-pad"><${EmptyState} icon="route" title="This project is not on the list" body="Its sessions were deleted, or it was taken off the list. The folder is untouched." action=${html`<a class="btn btn-secondary btn-md" href="#/workspace/all">All sessions</a>`} /></div></section>`;
   if (project) return html`<${ProjectView} key=${project.id} project=${project} tab=${tab === 'creations' ? 'creations' : 'sessions'} sessions=${sessions} projects=${projects} prefs=${prefs} onNew=${onNew} onChanged=${onChanged} listButton=${listButton} />`;
@@ -241,6 +244,7 @@ function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, 
       ${sessions.length || projects.length ? html`<div class="ws-wide-nav">
         <a href="#/workspace/all" aria-current=${at.view === 'all' ? 'page' : undefined}><${Icon} name="layout" size=${14} /><span>All sessions</span>${needs ? html`<span class="ws-wide-needs">${needs === 1 ? '1 needs you' : `${needs} need you`}</span>` : null}</a>
         <a href="#/workspace/creations" aria-current=${at.view === 'creations' ? 'page' : undefined}><${Icon} name="note" size=${14} /><span>Creations</span></a>
+        <a href="#/workspace/comparisons" aria-current=${at.view === 'comparisons' || at.view === 'comparison' ? 'page' : undefined}><${Icon} name="route" size=${14} /><span>Comparisons</span></a>
       </div>` : null}
       ${sessions.length > 4 ? html`<label class="ws-search"><${Icon} name="search" size=${14} /><span class="sr-only">Search your sessions</span>
         <input class="input" type="search" value=${query} placeholder="Search" onInput=${(e) => setQuery(e.currentTarget.value)} /></label>` : null}
@@ -291,7 +295,7 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
   useEffect(() => { input.current?.focus(); }, []);
   const { tool, compare, chosen, check, warnings } = draft;
   // The Create starter waits for its release with the rest of Create (lib/features.mjs).
-  const starters = STARTERS.filter((s) => (!s.needsCairn || tools.some((t) => t.defaultAgent)) && (!s.needsTools || tools.length >= s.needsTools));
+  const starters = STARTERS.filter((s) => (!s.needsCairn || tools.some((t) => t.defaultAgent)) && (!s.compare || draft.canCompare));
   const pick = (s) => {
     if (s.compare) draft.setCompare(true);
     else if (s.folder) { if (!prefs.chips.includes('folder')) onPrefs((p) => ({ ...p, chips: [...p.chips, 'folder'] })); setTimeout(() => document.querySelector('.ws-home .ws-chip[data-chip="folder"] > summary')?.click(), 60); }
@@ -311,8 +315,9 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
         <p class="ws-home-sentence" aria-live="polite">${draft.sentence}</p>
         <${MessageBox} large inputRef=${input} value=${draft.text} onInput=${draft.setText} onSend=${draft.start} sendKey=${prefs.sendKey}
           label="First message" placeholder=${compare ? 'Describe the task to compare, as you would in each tool.' : `Ask ${tool?.name || 'the agent'} anything, or say what to do`}
-          primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start ${chosen.length} sessions` : 'Send' }}
+          primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start all ${draft.comparing.runs.length}` : 'Send' }}
           chips=${html`<${DraftChips} draft=${draft} prefs=${prefs} />`} />
+        <${CompareNotes} draft=${draft} />
         <${SignInNotice} key=${chosen.map((t) => t.id).join(' ')} ids=${chosen.map((t) => t.id)} />
         ${draft.missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${draft.missing}</${Notice}>` : null}
         ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}
@@ -330,7 +335,7 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
           <div class="ws-preview">
             <p class="small">${check.data.chat ? 'In an empty folder Cairn makes for this chat' : html`In <span class="code">${check.data.cwd}</span>`}:</p>
             ${check.data.compare
-              ? check.data.runs.map((r) => html`<div key=${r.tool}><p class="small"><strong>${r.name}</strong>${r.agent ? `, as ${r.agent}` : ''}</p><pre class="ws-output">${r.command}</pre></div>`)
+              ? check.data.runs.map((r, n) => html`<div key=${n}><p class="small"><strong>${r.name}</strong>${r.agent ? `, as ${r.agent}` : ''}</p><pre class="ws-output">${r.command}</pre></div>`)
               : html`<pre class="ws-output">${check.data.command}</pre>`}
           </div>
         </details>` : null}
@@ -344,7 +349,7 @@ function CompareStrip({ current, rows }) {
   const cards = compareModel(rows);
   if (cards.length < 2) return null;
   return html`<nav class="ws-compare" aria-label="The same task on other tools">
-    <span class="ws-compare-label small">Same task on</span>
+    <a class="ws-compare-label small" href=${`#/workspace/${rows[0].group}`}>Side by side</a>
     <ol>${cards.map((c) => html`<li key=${c.id}>
       <a href=${`#/workspace/${encodeURIComponent(c.id)}`} class=${`ws-compare-card is-${c.status} ${c.id === current ? 'is-current' : ''}`} aria-current=${c.id === current ? 'page' : undefined}>
         <span class="ws-compare-tool">${c.tool}</span>

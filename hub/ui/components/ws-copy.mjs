@@ -16,7 +16,6 @@ import { LandingLine } from './ws-landing.mjs';
 export function PlaceChip({ draft, up = false }) {
   const places = draft.places && draft.places.length ? draft.places : workPlaces({ platform: PLATFORM });
   const current = places.find((p) => p.id === draft.place) || places[0];
-  if (draft.compare) return html`<${Chip} key="place" label="Works" icon="copy" quiet value="In my folder" locked="Comparing runs in Plan only: the tools read your folder and change nothing, so no copy is needed." />`;
   return html`<${Chip} key="place" name="place" label="Works" icon="copy" quiet value=${current.label} hint=${current.hint} wide up=${up}>
     ${(close) => html`<p class="ws-place-q">Where should it work?</p>
       <${Choices} value=${current.id} onPick=${(id) => { draft.setPlace(id); close(); }}
