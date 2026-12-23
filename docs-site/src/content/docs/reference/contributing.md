@@ -24,7 +24,7 @@ Small commits, each one passing tests. Never commit secrets, generated files or 
 
 - Squash-merge, so `main` stays one commit per change.
 - CI must be green before merging (see [CI and local gate](#ci-and-local-gate)).
-- Behavior changes need a test. Update `CHANGELOG.md` under `Unreleased`: one line per change someone will notice, written for them (a bold lead sentence, then the details). These lines become the app's *What's new* page, its update window and the GitHub release, so the notes stay current as pull requests merge. The `changelog` CI job fails a pull request that changes what Cairn ships (`cli/`, `core/`, `hub/`, `packs/`, `desktop/`…) without a new line; label it `no changelog` when no one will notice the change.
+- Behavior changes need a test. Add a file in `changelog.d/` (see its README (`changelog.d/README.md`)), so pull requests never conflict on `CHANGELOG.md`: one line per change someone will notice, written for them (a bold lead sentence, then the details). These lines become the app's *What's new* page, its update window and the GitHub release, so the notes stay current as pull requests merge. The `changelog` CI job fails a pull request that changes what Cairn ships (`cli/`, `core/`, `hub/`, `packs/`, `desktop/`…) without a new line; label it `no changelog` when no one will notice the change.
 - Changes to the protected core (the paths in `.github/CODEOWNERS`) should be reviewed by a code owner. GitHub does not enforce that review today.
 
 Before you ask for a review, check:
@@ -33,7 +33,7 @@ Before you ask for a review, check:
 - [ ] The change follows the [Security standards](/docs/reference/security-standards/). An exception is an entry with a reason in `test/fixtures/security-allowlist.json`, named in the PR description; a rule that is review only is answered in the description too.
 - [ ] A change to an MCP tool's name, description or schema updates `test/fixtures/mcp-tools.snapshot.json` (`UPDATE_SNAPSHOTS=1 node --test test/security-standards.test.mjs`) and says why.
 - [ ] A new network call, port, process or file outside the vault is listed in [SECURITY.md](/docs/reference/security/) and the [Hub API](/docs/reference/hub-api/).
-- [ ] `CHANGELOG.md` has an entry under `Unreleased`.
+- [ ] `changelog.d/` has a file with the lines of this change.
 
 The pull request form (`.github/PULL_REQUEST_TEMPLATE.md`) repeats this list.
 
@@ -89,7 +89,7 @@ For the maintainer, once per repository: **Settings > Secrets and variables > Ac
 `main` stays releasable, and a release presents one theme. A finished feature that belongs to a later release merges switched off:
 
 - Add it to `core/features.mjs` with its `target` version (a minor or major: a patch never adds a feature). Guard every way in with `featureOn('<name>')` (CLI), `requireFeature('<name>')` (hub routes and actions) and `useFeature('<name>')` (hub screens, tabs, palette). Its docs sections open with the *Early feature* note.
-- Its changelog lines go under `## [Upcoming <target>]`, not `Unreleased`: they join the notes of the release that turns it on.
+- Its `changelog.d/` file starts with `## [Upcoming <target>]`: they join the notes of the release that turns it on.
 - Tests of the feature set `process.env.CAIRN_FEATURES = 'all'` (or pass `env`), and CI runs the fast suite a second time with every switch on.
 - The release that reaches the target **deletes the entry and its guards**: from that version the feature is part of Cairn for good, with no switch to turn it off. It also moves the `Upcoming` lines into `Unreleased`, removes the *Early feature* notes from the docs and writes the story. `test/features.test.mjs` refuses an entry whose target is at or below the version in `package.json`.
 
