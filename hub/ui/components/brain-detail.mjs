@@ -16,7 +16,6 @@ import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { BrainMap } from './brain-map.mjs';
 import { BrainReading } from './brain-reading.mjs';
-import { useFeature } from '../lib/features.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
 import { Icon, Waymark } from './icons.mjs';
@@ -338,11 +337,8 @@ export function BrainDetail({ id, tab, notes }) {
   const ctxRes = useResource(raw && raw.active ? '/api/brain/context' : null);
   const ctx = ctxRes && ctxRes.env ? contextModel(ctxRes.env) : null;
   const b = raw ? { ...raw, character: characterModel(raw, new Date(), ctx ? ctx.counts : null) } : null;
-  // The Map tab waits for its release unless it was turned on early (lib/features.mjs).
-  const canMap = useFeature('brain-map');
-  // How it is read: only for a brain in another format, and behind its own switch.
-  const canRead = useFeature('brain-adaptation');
-  const tabs = BRAIN_TABS.filter((t) => (t.id !== 'map' || canMap) && (t.id !== 'reading' || (canRead && b && b.foreign)));
+  // How it is read: only for a brain in another format.
+  const tabs = BRAIN_TABS.filter((t) => t.id !== 'reading' || (b && b.foreign));
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
   useEffect(() => { document.title = `${b ? b.displayName : 'Brain'} · Cairn`; }, [b && b.displayName]);
 

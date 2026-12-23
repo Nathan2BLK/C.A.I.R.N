@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { renderableAgent } from '../core/agents/roster.mjs';
 import { activeProfile, modulePartProblems, moduleProblems, moduleStates, readModuleChoices, readModules, readProfiles, withModuleChoice } from '../core/pack-modules.mjs';
-import { addPack } from '../core/pack-source/add.mjs';
+import { addPack, updatePack } from '../core/pack-source/add.mjs';
 import { validatePack } from '../core/pack-source/validate.mjs';
 import { packModuleChange, packModuleStates, packToggle, resolvePackSet, setPackAgentEnabled, setPackModules, usePacksRoot, withPacksHome, withPlannedChoices } from '../core/packs.mjs';
 import { policyViolations } from '../core/policy/org.mjs';
@@ -53,7 +53,7 @@ function fixture({ on = true, packs = ['core', 'dev', 'river'], ...pack } = {}) 
   for (const id of ['core', 'dev']) cpSync(join(REAL_PACKS, id), join(root, id), { recursive: true });
   const dir = writePack(root, 'river', pack);
   const home = temporary('modules-home');
-  write(join(home, 'config.json'), { packs, ...(on ? { preferences: { earlyFeatures: 'pack-modules,pack-recipes' } } : {}) });
+  write(join(home, 'config.json'), { packs, ...(on ? { preferences: { earlyFeatures: 'pack-modules' } } : {}) });
   const restore = usePacksRoot(root);
   const saved = process.env.CAIRN_FEATURES;
   delete process.env.CAIRN_FEATURES;
@@ -293,8 +293,10 @@ test('pack modules: the hub shows them, previews, applies and refuses like the c
     assert.equal(preview.status, 200);
     assert.deepEqual([preview.json.data.command, preview.json.data.plan.changed], ['cairn pack module river maps on', ['maps']]);
     assert.equal(preview.json.data.plan.config, undefined);
+    assert.deepEqual(preview.json.data.plan.brings, { mcp: [{ name: 'map-server', managed: true, runs: 'map-server' }], recipes: ['count-rows'] });
     assert.equal(f.config().packChoices, undefined, 'a preview writes nothing');
-    assert.equal((await call('POST', path, { pack: 'river', profile: 'everything' })).status, 200);
+    const applied = await call('POST', path, { pack: 'river', profile: 'everything' });
+    assert.equal(applied.status, 200, JSON.stringify(applied.json));
     assert.equal((await river()).choice.profile, 'everything');
     for (const [body, status] of [[{ pack: 'river', module: 'ghost', enabled: true }, 404], [{ pack: 'river', module: 'maps' }, 400], [{ pack: 'river', module: 'maps', enabled: true, profile: 'bare' }, 400], [{ pack: 'river', module: 'maps', enabled: true, extra: 1 }, 400]]) {
       assert.equal((await call('POST', path, body)).status, status, JSON.stringify(body));
@@ -321,9 +323,29 @@ test('pack modules: the pack page says what each brings and greys what is off', 
   assert.deepEqual([view.on, view.chosen, view.modules[0].brings, view.profiles[0].on], [1, true, '1 agent, 1 skill', true]);
   assert.match(view.modules[1].needed, /mode LAKE/);
   assert.equal(modulesView(undefined), null);
-  const plan = { pack: 'river', module: 'maps', enabled: true, modules: { boats: true, maps: true }, changed: ['maps'], unchanged: false, enabledPack: true, install: { changed: [{ path: 'a\\b.md', action: 'create' }] } };
+  const plan = { pack: 'river', module: 'maps', enabled: true, modules: { boats: true, maps: true }, changed: ['maps'], unchanged: false, enabledPack: true, brings: { mcp: [{ name: 'map-server', managed: true, runs: 'map-server --all' }], recipes: ['count-rows'] }, install: { changed: [{ path: 'a\\b.md', action: 'create' }] } };
   const shown = previewModel('pack-modules', { command: 'cairn pack module river maps on', plan });
   assert.match(shown.summary, /turns on maps, then applies the install: 1 file/);
   assert.equal(shown.changes[1].path, 'a/b.md');
+  assert.match(shown.notes[0], /MCP server map-server, which runs: map-server --all\. Cairn writes it into your tools/);
+  assert.match(shown.notes[1], /recipe count-rows/);
   assert.match(resultToast('pack-modules', { result: plan }).title, /2 of 2 modules on/);
+});
+
+test('pack modules: an update that brings a server in a new module asks first, even when the module is off', () => {
+  const home = temporary('modules-update');
+  const source = temporary('modules-update-src');
+  try {
+    const dir = writePack(source, 'river', { modules: { boats: MODULES.boats }, profiles: null });
+    const manifest = () => JSON.parse(readFileSync(join(dir, 'pack.json'), 'utf8'));
+    const { mcp, ...without } = manifest().contributes;
+    write(join(dir, 'pack.json'), { ...manifest(), contributes: without });
+    rmSync(join(dir, 'mcp'), { recursive: true });
+    addPack({ home, source: dir });
+    for (const on of [true, false]) {
+      write(join(dir, 'mcp', 'lake-server.json'), { name: 'lake-server', purpose: 'Lakes.', managed: true, transport: 'stdio', command: 'lake-server', args: [], configure: 'Nothing to do.', harnesses: ['copilot'] });
+      write(join(dir, 'pack.json'), { ...manifest(), version: '1.1.0', contributes: { ...without, mcp }, modules: { boats: MODULES.boats, lakes: { title: 'Lakes', description: 'For lakes.', default: on, mcp: ['lake-server'] } } });
+      assert.throws(() => updatePack({ home, id: 'river', source: dir }), (error) => error.code === 'pack-capabilities-grew' && error.capabilities.added.some((fact) => fact.includes('lake-server')), `default ${on}`);
+    }
+  } finally { for (const path of [home, source]) rmSync(path, { recursive: true, force: true }); }
 });

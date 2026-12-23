@@ -28,7 +28,7 @@ function call(port, method, path, body, token) {
   });
 }
 
-async function world(t, features = 'brain-adaptation') {
+async function world(t) {
   const dir = mkdtempSync(join(tmpdir(), 'cairn-reading-'));
   const home = join(dir, '.cairn');
   const vault = join(dir, 'own');
@@ -37,9 +37,8 @@ async function world(t, features = 'brain-adaptation') {
   mkdirSync(wiki);
   cpSync(vaultFixture, vault, { recursive: true });
   for (let n = 1; n <= 10; n += 1) writeFileSync(join(wiki, `n${n}.md`), `---\ntitre: Note ${n}\nkind: guide\nstatut: actif\nvisibility: team\n---\n\nTexte ${n}.\n`);
-  const before = { CAIRN_HOME: process.env.CAIRN_HOME, CAIRN_FEATURES: process.env.CAIRN_FEATURES };
+  const before = { CAIRN_HOME: process.env.CAIRN_HOME };
   process.env.CAIRN_HOME = home;
-  process.env.CAIRN_FEATURES = features;
   upsertBrain({ id: 'wiki', kind: 'team', access: 'read', path: wiki, format: 'foreign' }, vault);
   const none = join(dir, 'none');
   const hub = createHub({ home, vault, roots: { copilot: none, kiro: none, vscode: none }, ledgerPath: join(home, 'ledger.jsonl') });
@@ -89,15 +88,12 @@ test('How it is read: the hub measures the brain, previews another field, keeps 
   assert.equal(entry().adaptation.fields.type, 'kind', 'back to what Cairn measures');
 });
 
-test('How it is read: refused for a privacy label, an unknown role or brain, a Cairn brain, and while switched off', async (t) => {
+test('How it is read: refused for a privacy label, an unknown role or brain and a Cairn brain', async (t) => {
   const { get, post } = await world(t);
   for (const map of [{ type: 'privacy' }, { owner: 'titre' }, { type: 'a b' }, ['type']]) assert.equal((await post({ id: 'wiki', map, preview: true })).status, 400, JSON.stringify(map));
   assert.equal((await post({ id: 'ghost', preview: true })).status, 404);
   assert.equal((await get('/api/brain/adaptation?brain=ghost')).status, 404);
   assert.equal((await get('/api/brain/adaptation?brain=own')).status, 409);
-  process.env.CAIRN_FEATURES = 'none';
-  assert.equal((await get('/api/brain/adaptation?brain=wiki')).json.error.code, 'feature_off');
-  assert.equal((await post({ id: 'wiki', preview: true })).json.error.code, 'feature_off');
 });
 
 test('the update window asks about packs and brains without an argument, and never holds the update back', () => {

@@ -6,26 +6,10 @@
   "data": {
     "features": [
       {
-        "name": "brain-map",
-        "title": "Brain map",
-        "summary": "The Map tab of each brain: notes as stones, the links between them, zones, paths and a time-lapse.",
-        "target": "1.2.0",
-        "early": false,
-        "on": false
-      },
-      {
         "name": "pack-modules",
         "title": "Optional modules in packs",
         "summary": "Take only the parts of a pack you need: its author groups agents, skills and tools into modules, and you turn each one on or off, or pick a profile (`cairn pack modules`).",
         "target": "1.3.0",
-        "early": false,
-        "on": false
-      },
-      {
-        "name": "forecast-calendar",
-        "title": "Forecast without days off",
-        "summary": "Leave weekends and holidays out of the usage forecast (Settings › Usage forecast).",
-        "target": "1.2.0",
         "early": false,
         "on": false
       }

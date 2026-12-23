@@ -970,7 +970,8 @@ export function packModuleStates({ home } = {}) {
  * modules are switched off; the pack, module or profile is unknown; a coordinator mode that stays loaded has a
  * step for an agent that would leave; what comes back collides with another pack; or an organisation policy says
  * no. A policy that requires the pack does not lock its modules: what must stay belongs in the base of the pack.
- * @returns {{ config, pack, module?, profile?, modules: Object<string, boolean>, changed: string[], unchanged, enabledPack }}
+ * @returns {{ config, pack, module?, profile?, modules: Object<string, boolean>, changed: string[], unchanged, enabledPack,
+ *   brings?: { mcp: Array<{name, managed, runs?, url?}>, recipes: string[] } }} `brings`: the servers and recipes that come with what turns on
  */
 export function packModuleChange({ home, pack, module, enabled, profile, config: given }) {
   if (!modulesOn(home)) throw new PackError('feature-off', featureOffMessage('pack-modules'));
@@ -1003,6 +1004,10 @@ export function packModuleChange({ home, pack, module, enabled, profile, config:
     unchanged: changed.length === 0 && (profile === undefined || JSON.stringify(config[PACK_CHOICES_KEY] ?? null) === JSON.stringify(next[PACK_CHOICES_KEY] ?? null)),
     enabledPack: selection.includes(pack),
   };
+  const arriving = after.filter(({ id, on }) => on && changed.includes(id)).map((item) => modulePart(item, record.artifacts));
+  const mcp = arriving.flatMap(({ servers }) => servers).map(({ name, managed, command, args, url }) => ({ name, managed: Boolean(managed), ...(url ? { url } : { runs: [command, ...(args ?? [])].filter(Boolean).join(' ') }) }));
+  const recipes = arriving.flatMap((parts) => parts.recipes.map(({ name }) => name));
+  if (mcp.length || recipes.length) result.brings = { mcp, recipes };
   if (changed.length === 0 || !result.enabledPack) return result;
   const agentsOff = readAgentsOff(next).off;
   const resolved = resolvePackSet(selection, { home, agentsOff, modules: choices });

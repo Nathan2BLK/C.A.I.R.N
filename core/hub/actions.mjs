@@ -951,7 +951,6 @@ export async function runAction(name, body, hub) {
     return { status: 200, notes: plan.notes, data: { action: name, preview: false, result } };
   }
   if (name === 'brain-adaptation') {
-    requireFeature('brain-adaptation', { home });
     checkKeys(name, body, ['id', 'map']);
     data.requireVault();
     const id = typeof body.id === 'string' ? body.id.trim() : '';

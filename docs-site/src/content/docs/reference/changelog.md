@@ -152,7 +152,7 @@ In Cairn today, switched off until 1.3.0 (Settings › Early features turns each
 
 ## [Upcoming 1.2.0]
 
-In Cairn today, switched off until 1.2.0 (Settings › Early features turns each on now). These lines join the notes of 1.2.0 when it is released.
+In Cairn from 1.2.0. These lines join its notes when it is released.
 
 ### Added
 - **Recipes: a pack can bring exact answers that need no model.** A recipe is a task written once as fixed steps (read a CSV, JSON or log file, keep, calculate, look up, group, compare, sort) that Cairn carries out itself, so an agent gets a finished total instead of reading the whole file, and the same file always gives the same answer. Numbers are exact, a malformed line stops the recipe instead of giving a wrong total, and each answer names the file it comes from and what was left out. `cairn recipe list | show | run | test`; agents use one MCP tool, `recipe_run`, present only when a pack you turned on has a recipe. Nothing runs by itself and no code from the pack runs: recipes only read, inside the work folder, under a time limit. Each recipe carries examples that Cairn replays when the pack is added or updated; the pack card, `cairn pack review` and the pack's page cover them. Start one with `cairn pack new <id> --kinds recipes`. See the [User guide](/docs/reference/user-guide/#recipes-exact-answers-without-a-model) and the [specification](/docs/reference/extension-spec/#recipes).

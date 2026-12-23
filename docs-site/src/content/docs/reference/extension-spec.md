@@ -648,8 +648,6 @@ The contract is versioned on its own: a rule added within a major starts as a wa
 
 ## Recipes
 
-> Part of the early feature `pack-recipes` (Cairn 1.2). `cairn pack validate`, `card` and `review` always check recipes; running one needs the switch. The format may still change until 1.2.0.
-
 A recipe is a task written once as fixed steps, which Cairn carries out itself: read a file, keep some rows, add up, compare. No model takes part and nothing from the pack is executed, so the same input always gives the same answer. A recipe runs only when a person or an agent asks for it by name.
 
 `contributes.recipes` is a folder with one `<name>.json` per recipe (`cairn.recipe/1`, at most 50, 64 KB each). Data files and example files go in subfolders.

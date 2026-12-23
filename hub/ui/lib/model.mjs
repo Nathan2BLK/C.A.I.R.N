@@ -620,7 +620,12 @@ export function previewModel(name, data = {}, context = {}) {
         ...changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
       ],
       more: Math.max(0, changed.length - 40), command: data.command, reversible: true,
-      undo: `Choose the parts again the same way. ${UNDO.backup}`, followUp: null, notes: [], blocked: null, job: false,
+      undo: `Choose the parts again the same way. ${UNDO.backup}`, followUp: null,
+      // What can act on its own is named, not left among the changed files.
+      notes: [
+        ...((p.brings && p.brings.mcp) || []).map((s) => `Brings the MCP server ${s.name}, which ${s.url ? `connects to ${s.url}` : `runs: ${s.runs}`}.${s.managed ? ' Cairn writes it into your tools.' : ' You set it up yourself.'}`),
+        ...((p.brings && p.brings.recipes) || []).map((r) => `Brings the recipe ${r}, which Cairn runs itself when an agent asks.`),
+      ], blocked: null, job: false,
     };
   }
   if (data.plan && name === 'pack-agent') {

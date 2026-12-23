@@ -20,7 +20,7 @@ import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
 import { readWhatsNew } from '../release/whats-new.mjs';
-import { HUB_SCHEMA, HubError, redactHome, requireFeature, toHubError } from './util.mjs';
+import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 import { featureStates } from '../features.mjs';
 import { githubView } from './github.mjs';
 import { isInside } from '../security/real-path.mjs';
@@ -290,8 +290,8 @@ export function createHub({
     { method: 'GET', path: '/api/brain/templates', auth: 'open', handle: read('brain/templates', () => data.brainTemplates()) },
     { method: 'GET', path: '/api/brain/timeline', auth: 'open', handle: read('brain/timeline', () => data.brainTimeline()) },
     { method: 'GET', path: '/api/brain/route', auth: 'open', handle: read('brain/route', (params) => data.brainRoute(params.get('q') ?? '')) },
-    { method: 'GET', path: '/api/brain/adaptation', auth: 'open', handle: read('brain/adaptation', (params) => { requireFeature('brain-adaptation', { home }); return data.brainAdaptation({ brain: params.get('brain') ?? '' }); }) },
-    { method: 'GET', path: '/api/brain/graph', auth: 'open', handle: read('brain/graph', (params) => { requireFeature('brain-map', { home }); return data.brainGraph({ brain: params.get('brain') ?? '' }); }) },
+    { method: 'GET', path: '/api/brain/adaptation', auth: 'open', handle: read('brain/adaptation', (params) => { return data.brainAdaptation({ brain: params.get('brain') ?? '' }); }) },
+    { method: 'GET', path: '/api/brain/graph', auth: 'open', handle: read('brain/graph', (params) => { return data.brainGraph({ brain: params.get('brain') ?? '' }); }) },
     { method: 'GET', path: '/api/health', auth: 'open', handle: read('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } })) },
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
     // Scheduled tasks hold what the person wrote and what the runs answered: the read needs the token.

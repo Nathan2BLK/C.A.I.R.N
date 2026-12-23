@@ -320,6 +320,7 @@ async function mockAction(name, body) {
     const after = Object.fromEntries(modules.map((m) => [m.id, profile ? profile.modules.includes(m.id) : body.profile ? m.default : m.id === body.module ? !!body.enabled : m.on]));
     const plan = { pack: body.pack, ...(body.profile ? { profile: body.profile } : { module: body.module, enabled: !!body.enabled }), modules: after,
       changed: modules.filter((m) => m.on !== after[m.id]).map((m) => m.id), unchanged: false, enabledPack: false };
+    if (plan.changed.includes('maps') && after.maps) plan.brings = { mcp: [{ name: 'map-server', managed: false, runs: 'map-server' }], recipes: [] };
     const command = body.profile ? `cairn pack profile ${body.pack} ${body.profile}` : `cairn pack module ${body.pack} ${body.module} ${body.enabled ? 'on' : 'off'}`;
     return envelope('actions/pack-modules', body.preview ? { action: name, preview: true, command, plan } : { action: name, preview: false, result: plan }, ['Sample data.']);
   }
