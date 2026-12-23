@@ -1,12 +1,13 @@
 // `cairn brain sync`: a brain's git backup state, and push / pull / fetch it on request.
 //   cairn brain sync [--brain <id>|--all] [--json]          state only, no network
-//   cairn brain sync --push [-m <message>] [--keep-private-local] [--yes]
+//   cairn brain sync --push [-m <message>] [--keep-private-local | --encrypted] [--yes]
 //                                                           preview, then commit and push with --yes
 //   cairn brain sync --pull | --fetch                        bring the remote's commits | refresh only
 // When both sides have new commits, a pull and a push merge them note by note (core/brain/merge-brain.mjs).
 //   cairn brain sync --mode shared|solo                      several people write in this brain, or one
 // Without --yes a push only prints what it would send; the checks (secrets, key files, privacy-red
 // notes that would leave in clear for anyone to read) run in both cases and a finding refuses it.
+// --encrypted is your word that a sops, age or other label is true: Cairn cannot check it (this push only).
 // --keep-private-local pushes the rest and keeps privacy-red notes on this computer (never committed).
 import { setCollaboration, sharedRefusal, shareHere } from '../../core/brain/collaboration.mjs';
 import { COLLABORATIONS, findVault } from '../../core/brain/config.mjs';
@@ -21,13 +22,14 @@ const WORD = {
 };
 
 function parse(options) {
-  const parsed = { brain: null, all: false, op: null, message: undefined, yes: false, json: false, keepPrivateLocal: false, mode: null };
+  const parsed = { brain: null, all: false, op: null, message: undefined, yes: false, json: false, keepPrivateLocal: false, trustEncryption: false, mode: null };
   for (let index = 0; index < options.length; index += 1) {
     const option = options[index];
     if (option === '--json') parsed.json = true;
     else if (option === '--all') parsed.all = true;
     else if (option === '--yes' || option === '-y') parsed.yes = true;
     else if (option === '--keep-private-local') parsed.keepPrivateLocal = true;
+    else if (option === '--encrypted') parsed.trustEncryption = true;
     else if (option === '--push' || option === '--pull' || option === '--fetch') {
       if (parsed.op) throw new Error('Use one of --push, --pull or --fetch');
       parsed.op = option.slice(2);
@@ -123,7 +125,7 @@ function syncCommand(options) {
     const result = applyPull(brain);
     return parsed.json ? out(result) : out([`${brain.id}: ${result.pulled ? `${result.pulled} commit(s) pulled` : 'already up to date'}.`, ...describeMerge(result.merge)]);
   }
-  const plan = pushPlan(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal });
+  const plan = pushPlan(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal, trustEncryption: parsed.trustEncryption });
   if (!parsed.yes || plan.blocked) {
     if (parsed.json) out({ preview: true, ...plan });
     else {
@@ -131,11 +133,11 @@ function syncCommand(options) {
         ...describe(brain.id, plan.state),
         ...(plan.problems.length ? ['', 'Must not leave this computer:', ...plan.problems.map((p) => `  ${p.message}`)] : []),
         ...plan.notes.map((n) => `Note: ${n}`),
-        ...(plan.blocked ? ['', `Refused: ${plan.blocked}.`, ...(plan.privateNotes?.canKeepLocal ? ['To push everything else and keep the private notes on this computer: add --keep-private-local.'] : [])] : ['', `Would commit ${plan.files.length} file(s) as "${plan.message}" and push to ${plan.target}.`, `Checked ${plan.checked} file(s). Run again with --yes to do it.`]),
+        ...(plan.blocked ? ['', `Refused: ${plan.blocked}.`, ...(plan.privateNotes?.canKeepLocal ? ['To push everything else and keep the private notes on this computer: add --keep-private-local.'] : []), ...(plan.privateNotes?.canTrustEncryption ? [`If you know this brain is really encrypted on the remote (${plan.privateNotes.encryption.label}): add --encrypted.`] : [])] : ['', `Would commit ${plan.files.length} file(s) as "${plan.message}" and push to ${plan.target}.`, `Checked ${plan.checked} file(s). Run again with --yes to do it.`]),
       ]);
     }
     return plan.blocked ? 2 : 0;
   }
-  const result = applyPush(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal });
+  const result = applyPush(brain, { message: parsed.message, keepPrivateLocal: parsed.keepPrivateLocal, trustEncryption: parsed.trustEncryption });
   return parsed.json ? out(result) : out([`${brain.id}: ${result.commits} commit(s) pushed to ${result.target}.${result.keptLocal?.length ? ` ${result.keptLocal.length} private note(s) kept on this computer.` : ''}`, ...describeMerge(result.merge)]);
 }

@@ -86,7 +86,7 @@ export function Drawer({ open, title, subtitle, onClose, children, actions }) {
  *   reason={{label, required}} onClose onDone={(data) => …} />
  * 1. POST {preview:true, …params}; previewModel() (lib/model.mjs) turns the reply into summary, changes, command, blocked.
  * 2. The confirm button applies the same action without preview. Nothing changes before step 2.
- *    A blocked preview may offer another way (previewModel's `retryWith`: { label, params }): the button
+ *    A blocked preview may offer another way (previewModel's `retryWith`: [{ label, params }]): each button
  *    previews again with those params added, and the confirm button then applies that version.
  *    onDone receives the action data; a job reply carries jobId and the caller tracks it.
  */
@@ -160,7 +160,7 @@ export function ConfirmDialog({ open, action, params = {}, context = {}, title, 
         <span>This cannot run now: ${d.blocked}.</span>
         ${d.blockedList && d.blockedList.length ? html`<ul>${d.blockedList.map((x) => html`<li>${x}</li>`)}</ul>` : null}
         ${d.blockedFix ? html`<p class="preview-fix">${d.blockedFix}</p>` : null}
-        ${d.retryWith ? html`<p class="row"><${Button} variant="secondary" size="sm" onClick=${() => setExtra({ ...(extra || {}), ...d.retryWith.params })}>${d.retryWith.label}</${Button}></p>` : null}
+        ${d.retryWith && d.retryWith.length ? html`<p class="row">${d.retryWith.map((way) => html`<${Button} variant="secondary" size="sm" onClick=${() => setExtra({ ...(extra || {}), ...way.params })}>${way.label}</${Button}>`)}</p>` : null}
       </div></div>` : null}
       ${reason && !(d && d.blocked) ? html`<label class="field">
         <span class="field-label">${reason.label}${reason.required ? '' : html` <span class="faint">(optional)</span>`}</span>
