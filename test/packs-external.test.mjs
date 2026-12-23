@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { copilotAdapter } from '../adapters/copilot/index.mjs';
 import { main } from '../cli/bin/cairn.mjs';
 import { planInstall } from '../core/install/install.mjs';
-import { PackSourceError, addPack, fetchGitPack, fetchHint, gitEnv, parsePackSource, removePack, updatePack } from '../core/pack-source/add.mjs';
+import { PackSourceError, addPack, fetchGitPack, fetchHint, gitEnv, parsePackSource, removePack, updatePack, place } from '../core/pack-source/add.mjs';
 import { cairnRangeFor, scaffoldPack } from '../core/pack-source/scaffold.mjs';
 import { PACK_CONTRACT, validatePack } from '../core/pack-source/validate.mjs';
 import { listPackDefinitions, packFindings, packSelection, packStatus, resolvePackSet, setPackEnabled, withPacksHome } from '../core/packs.mjs';
@@ -441,4 +441,29 @@ test('pack add: git keeps the system config, where Git for Windows declares the 
   assert.equal(env.GIT_TERMINAL_PROMPT, '0', 'never waits on a password prompt');
   assert.equal('GIT_CONFIG_NOSYSTEM' in env, false, 'the system gitconfig (credential.helper=manager) is read');
   assert.equal(env.PATH, '/bin');
+});
+
+test('pack folder: a file held for a moment by another program does not stop the swap, and a lasting refusal keeps the old pack', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cairn-place-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const staged = (text) => {
+    const dir = mkdtempSync(join(root, 'staged-'));
+    writeFileSync(join(dir, 'pack.json'), text);
+    return dir;
+  };
+  const held = () => Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+  const current = () => readFileSync(join(root, 'packs', 'my-team', 'pack.json'), 'utf8');
+  place(root, 'my-team', staged('one'));
+
+  let refusals = 3;
+  place(root, 'my-team', staged('two'), { rename: (from, to) => { if (refusals-- > 0) throw held(); renameSync(from, to); } });
+  assert.equal(current(), 'two');
+
+  const refuse = (from, to) => {
+    if (from.includes('.incoming-')) throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
+    renameSync(from, to);
+  };
+  assert.throws(() => place(root, 'my-team', staged('three'), { rename: refuse }), { code: 'ENOSPC' });
+  assert.equal(current(), 'two');
+  assert.deepEqual(readdirSync(join(root, 'packs')), ['my-team'], 'nothing is left behind');
 });
