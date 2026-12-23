@@ -71,6 +71,16 @@ export function ruleFor(rules, action, agents = []) {
   return answers.length ? strictest(answers) : '';
 }
 
+/**
+ * The rules for a tool that does not say which agent asks (its helpers work unseen): what is "Ask me" or "Never"
+ * for one agent holds for the whole session there. An "Alone" for one agent is not spread.
+ */
+export function rulesForAnyAgent(rules) {
+  const { all, agents } = normalizeRules(rules);
+  const held = Object.fromEntries(ACTION_IDS.map((id) => [id, strictest([all[id] ?? '', ...Object.values(agents).map((list) => list[id]).filter((answer) => answer === 'ask' || answer === 'never')])]).filter(([id, answer]) => answer && (answer !== 'alone' || all[id] === 'alone')));
+  return { all: held, agents: {} };
+}
+
 /** Rules as strict as both: loosening waits for the next time a level is chosen, tightening does not. */
 export function strictestRules(a, b) {
   const merge = (x = {}, y = {}) => Object.fromEntries(ACTION_IDS.map((id) => [id, strictest([x[id] ?? '', y[id] ?? ''])]).filter(([, answer]) => answer));
