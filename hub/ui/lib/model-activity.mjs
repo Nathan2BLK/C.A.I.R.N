@@ -11,6 +11,7 @@ export const JOB_META = {
   collect: { label: 'Usage collection', done: 'Usage collected', href: '#/usage', see: 'See usage' },
   'brain-index': { label: 'Brain index rebuild', done: 'Brain index rebuilt', href: '#/brain', see: 'Open brain' },
   'brains-pull': { label: 'Brain sync', done: 'Brains synced from their remotes', href: '#/brain', see: 'Open brain' },
+  'brains-share': { label: 'Team brains', done: 'Team brains shared', href: '#/brain', see: 'Open brain' },
   'brains-index': { label: 'Brain indexes', done: 'Brain indexes refreshed', href: '#/brain', see: 'Open brain' },
   'architecture-check': { label: 'Setup checks', done: 'Setup checked', href: '#/setup/health', see: 'See health' },
   'packs-update': { label: 'Pack update check', done: 'Packs checked for updates', href: '#/setup/packs', see: 'See packs' },
@@ -33,6 +34,7 @@ function resultLine(job) {
   const r = job && job.result;
   if (r && typeof r === 'object') {
     if (job.kind === 'brains-pull') return `${plural(r.updated ?? 0, 'brain')} updated, ${fmtCount(r.unchanged ?? 0)} up to date${r.skipped && r.skipped.length ? `, ${fmtCount(r.skipped.length)} skipped` : ''}`;
+    if (job.kind === 'brains-share') return r.brains && r.brains.length ? `${plural(r.shared ?? 0, 'brain')} shared, ${fmtCount(r.unchanged ?? 0)} up to date` : 'No brain is set to Shared';
     if (job.kind === 'brains-index') return `${plural(r.changed ?? 0, 'note')} changed in ${plural(r.brains ?? 0, 'brain')}`;
     if (job.kind === 'packs-update') return r.available ? `${plural(r.available, 'pack update')} available` : 'Every pack is up to date';
     if (job.kind === 'update-check') return r.update ? `An update is available${r.available ? `: ${r.available}` : ''}` : 'Cairn is up to date';
