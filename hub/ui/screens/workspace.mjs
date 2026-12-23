@@ -29,6 +29,7 @@ import { TrustBanner } from '../components/ws-autonomy.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
+import { CopyBar } from '../components/ws-copy.mjs';
 import { AgentFace, DetailDial, PlanCairn } from '../components/agent-face.mjs';
 import { dialStops } from '../lib/agent-face.mjs';
 import { workspaceView } from '../lib/model-ws-projects.mjs';
@@ -472,7 +473,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       <span class="ws-bar-list"><${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} /></span>
       <div class="ws-bar-text">
         <h2 id="ws-session-title" class="ws-title" title=${state.toolTitle && state.title && state.toolTitle !== state.title ? `Named by ${toolName(state.tool)}. Started with: ${state.title}` : null}>${sessionName(state)}</h2>
-        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span class="ws-bar-tool">${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span class="ws-bar-folder" title=${state.scratch ? null : state.cwd}>${folderLabel(state)}</span></p>
+        <p class="ws-bar-meta"><${AgentFace} name=${state.agents[0]?.name} status=${state.agents[0]?.status} asking=${state.status === 'needs-you'} lead look=${prefs.faces === 'faces' ? 'faces' : 'none'} size=${20} /><${Badge} tone=${meta.tone}>${meta.word}</${Badge}><span class="ws-bar-tool">${toolName(state.tool)}</span><span class=${`ws-team-tag ${team.used ? 'is-used' : ''}`} title=${team.text}><${Icon} name="team" size=${12} />${team.label}</span><span class="ws-bar-folder" title=${state.scratch ? null : state.source || state.cwd}>${folderLabel(state)}</span>${state.place === 'copy' ? html`<span class="ws-tag" title="The agent works on a copy; your own files stay as they are until you bring the work back">separate copy</span>` : null}</p>
       </div>
       <div class="ws-bar-actions">
         ${prefs.progress ? html`<${PlanCairn} plan=${state.plan} />` : null}
@@ -481,7 +482,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
         <${Chip} label="More" value="More" quiet end hint="New chat here, continue in another tool, delete">
           ${(close) => html`<ul class="ws-menu">
             ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
-            <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
+            <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.source || state.cwd, place: state.place, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
             ${!working ? targets.map((t) => html`<li key=${`${t.id}-${t.same}`}><button type="button" onClick=${() => { close(); pickNext(t); }}><${Icon} name="route" size=${14} />Continue in ${t.label}</button></li>`) : null}
             ${live ? html`<li><button type="button" onClick=${() => { close(); act('stop', {}, 'Stop'); }}><${Icon} name="close" size=${14} />End this session</button></li>` : null}
             ${!live ? html`<li><button type="button" class="is-danger" onClick=${() => { close(); act('forget', {}, 'Delete'); }}><${Icon} name="minus" size=${14} />Delete its history from this computer</button></li>` : null}
@@ -491,6 +492,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       </div>
     </header>
     ${state.group ? html`<${CompareStrip} current=${id} rows=${sessions.filter((s) => s.group === state.group)} />` : null}
+    ${state.place === 'copy' ? html`<${CopyBar} id=${id} state=${state} live=${live} />` : null}
     <div class="ws-body">
       <div class="ws-center">
         <${Linked} state=${state} />

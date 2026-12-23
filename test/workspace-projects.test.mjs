@@ -331,3 +331,32 @@ test('creations: titles, thumbnails and tables read from the text', () => {
   assert.deepEqual(creationFilters({ document: 2 }), [], 'one kind needs no filter');
   assert.deepEqual(creationFilters({ document: 2, code: 1 }).map((f) => f.count), [3, 2, 1]);
 });
+
+test('creations: a file made on a separate copy is shown from the folder once it was brought back and the copy removed', async (t) => {
+  const box = sandbox(t);
+  const copy = join(box.root, 'copy');
+  mkdirSync(join(copy, 'docs'), { recursive: true });
+  writeFileSync(join(copy, 'docs', 'guide.md'), '# Guide\n\nOn the copy');
+  writeFileSync(join(copy, 'lost.md'), 'never brought back');
+  const { creations } = index(box, [
+    { id: 'ws-1', cwd: copy, place: 'copy', source: box.project, project: 'pr-aaaaaaaaaaaa',
+      events: [...edit('1', join(copy, 'docs', 'guide.md'), { name: 'Write', output: 'File created successfully' }), ...edit('2', join(copy, 'lost.md')), ...edit('3', join(copy, 'a.mjs'))] },
+  ]);
+  let guide = (await creations.list()).creations.find((c) => c.name === 'guide.md');
+  assert.equal(guide.missing, false);
+  assert.match(guide.excerpt, /On the copy/, 'while the copy is there, the file is the copy\'s');
+
+  // Brought back (same place in the person's folder), then the copy is removed.
+  mkdirSync(join(box.project, 'docs'), { recursive: true });
+  writeFileSync(join(box.project, 'docs', 'guide.md'), '# Guide\n\nIn my folder');
+  writeFileSync(join(box.project, 'a.mjs'), 'export {};\n');
+  rmSync(copy, { recursive: true, force: true });
+  const after = await creations.list();
+  guide = after.creations.find((c) => c.name === 'guide.md');
+  assert.equal(guide.missing, false);
+  assert.equal(guide.rel, 'docs/guide.md');
+  assert.match(guide.excerpt, /In my folder/);
+  assert.equal((await creations.read(guide.id)).content.as, 'markdown');
+  assert.equal(after.creations.find((c) => c.name === 'lost.md').missing, true, 'what was not brought back is said missing, never looked for elsewhere');
+  assert.deepEqual(after.creations.find((c) => c.kind === 'code').files.map((f) => f.rel), ['a.mjs']);
+});

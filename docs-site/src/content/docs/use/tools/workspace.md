@@ -194,6 +194,32 @@ team*.
 History is kept in `~/.cairn/workspace/sessions/` with secret-like values masked. Deleting a chat without folder
 also removes its empty folder; when the agent left files there, they stay and Cairn tells you where.
 
+## Where the session works
+
+When a chat has a project folder, the **Works** chip next to it asks where the agent should work:
+
+- **In my folder**: directly in your files. Quickest, good for small things you watch as they happen.
+- **On a separate copy**: like a photocopy of your project on a second desk. The agent works on the copy and your
+  own files stay as they are. When you are happy, **Bring back to my folder** adds the copy's changes to your
+  folder, all of them or none: if you changed the same places in the meantime, nothing is touched and the work
+  waits on the copy. The changes arrive as ordinary unsaved changes, for you to review and commit.
+- **In a closed room**: not available yet. Cairn cannot yet lock a tool in on Windows or on every Linux, and it does
+  not show a room that would only look closed.
+
+A copy is **not** a protection: the agent can still reach other folders and the internet, within the approvals you
+chose. It needs a folder that uses git with at least one commit; it starts from your last commit, so changes you
+have not committed and files git ignores (installed dependencies, `.env`) are not in it. Copies live in
+`~/.cairn/workspace/copies/`, each on a branch named `cairn/<session id>` of your repository.
+
+Before bringing back, Cairn points out the files that can run commands or change how your tools behave once in
+your folder (tool settings such as `.claude/` or `.vscode/`, CI workflows, hooks, `.env` files, `package.json`)
+and links, and waits for a second click (`--yes` in a terminal). Look at them on the copy first.
+
+Cairn never deletes work on a copy without asking: removing a copy, or deleting the history of its session, stops
+and asks again while changes were not brought back. Files git ignores that were made on the copy (notes, build
+output, a `.env`) count too: bringing back leaves them on the copy, so copy what you need yourself before you
+confirm.
+
 ## From a terminal
 
 ```powershell
@@ -204,6 +230,9 @@ cairn workspace run --tool claude-code "Explain git worktrees in five lines"   #
 cairn workspace signin                 # which tools are signed in
 cairn workspace signin kiro            # sign one in, with its own command
 cairn workspace list                   # past sessions
+cairn workspace run --tool kiro --cwd E:\Code\my-app --copy "Add the export"   # on a separate copy
+cairn workspace copies                 # the copies and what each holds; --tidy removes the empty ones
+cairn workspace bring <session id>     # add a copy's changes to your folder
 ```
 
 `run` prints each step, asks on the terminal when the agent needs approval (refuses when there is no terminal), stops

@@ -5,7 +5,7 @@
 // Documents, pages, tables, pictures, diagrams and slides are one creation each; the other files a session
 // changed (code, settings) are one creation together. Nothing is copied: a creation is the file where it is.
 import { createHash } from 'node:crypto';
-import { createReadStream, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { open as openFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -163,18 +163,26 @@ export class CreationIndex {
       if (!session.cwd) continue;
       // Many long sessions: let the hub answer other requests in between.
       await new Promise((next) => { setImmediate(next); });
-      const root = realPathOf(session.cwd) ?? session.cwd;
+      const copyRoot = realPathOf(session.cwd) ?? session.cwd;
       const reported = await this.#filesOf(session);
       const files = new Map(reported.map((file) => [file.path, file]));
-      if (session.scratch) for (const file of chatFiles(root)) if (!files.has(file.path)) files.set(file.path, file);
+      if (session.scratch) for (const file of chatFiles(copyRoot)) if (!files.has(file.path)) files.set(file.path, file);
       const who = { id: session.id, name: session.toolTitle || session.title || 'New session', tool: session.tool };
       const others = [];
+      // A session on a separate copy: once its work is brought back and the copy removed, a file it made lives
+      // at the same place in the person's folder (`source`). It is then shown from there instead of going missing.
+      const home = session.place === 'copy' && session.source ? realPathOf(session.source) : null;
       for (const file of files.values()) {
         // Decided on real paths, so a link in the folder cannot show a file from elsewhere.
-        const real = realPathOf(file.path) ?? file.path;
-        if (!isInside(root, real)) { outside += 1; continue; }
+        let real = realPathOf(file.path) ?? file.path;
+        if (!isInside(copyRoot, real)) { outside += 1; continue; }
+        let root = copyRoot;
+        if (home && !existsSync(real)) {
+          const there = realPathOf(join(home, relative(copyRoot, real)));
+          if (there && isInside(home, there) && existsSync(there)) { real = there; root = home; }
+        }
         const kind = creationKind(real);
-        if (kind === 'code') { others.push({ path: real, isNew: file.isNew, at: file.at }); continue; }
+        if (kind === 'code') { others.push({ rel: relative(root, real).replace(/\\/g, '/'), isNew: file.isNew, at: file.at }); continue; }
         const before = byPath.get(real);
         if (before) {
           if (!before.sessions.some((s) => s.id === who.id)) before.sessions.push(who);
@@ -186,8 +194,8 @@ export class CreationIndex {
       }
       if (others.length) {
         const at = others.reduce((last, file) => (String(file.at ?? '') > last ? String(file.at) : last), '') || null;
-        code.push({ id: idOf(`code:${session.id}`), kind: 'code', path: null, root, name: who.name, rel: null, project: this.projectOf(session), isNew: false, at, sessions: [who],
-          files: others.map((file) => ({ rel: relative(root, file.path).replace(/\\/g, '/'), isNew: file.isNew })) });
+        code.push({ id: idOf(`code:${session.id}`), kind: 'code', path: null, root: copyRoot, name: who.name, rel: null, project: this.projectOf(session), isNew: false, at, sessions: [who],
+          files: others.map((file) => ({ rel: file.rel, isNew: file.isNew })) });
       }
     }
     this.#saveCache(new Set(rows.map((row) => row.id)));

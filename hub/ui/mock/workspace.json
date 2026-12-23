@@ -445,6 +445,8 @@
     "id": "ws-mock-kiro",
     "tool": "kiro",
     "cwd": "C:\\Users\\you\\code\\garage-log",
+    "place": "copy",
+    "source": "C:\\Users\\you\\code\\garage-log",
     "title": "Why does the mileage chart skip December? Fix it if it is a bug.",
     "toolTitle": "Mileage chart skips December",
     "status": "working",
