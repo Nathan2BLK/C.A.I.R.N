@@ -12,6 +12,7 @@ import { classificationOf, isRed, privacyOf } from './labels.mjs';
 import { foreignProps, legacyProfile, listForeignNotes, readForeignNote } from './foreign.mjs';
 import { loadVaultZones, zoneOfPath } from './templates/zones.mjs';
 import { fold } from './text.mjs';
+import { unlinkedMentions } from './unlinked.mjs';
 import { isRawLayerFile, listNotes } from './vault.mjs';
 
 export const BRAIN_GRAPH_SCHEMA = 'cairn.brain-graph/1';
@@ -91,7 +92,7 @@ function updatedOf(file, props) {
 /**
  * @param {string} vault the brain folder
  * @param {{audience?: string|null, foreign?: object|null, showRestricted?: boolean, max?: number, id?: string|null, now?: Date}} [options]
- * @returns {object} `cairn.brain-graph/1`: nodes, wanted (unresolved targets), directed links, groups and what was left out
+ * @returns {object} `cairn.brain-graph/1`: nodes, wanted (unresolved targets), directed links, unlinked (a note named without a link), groups and what was left out
  */
 export function brainGraph(vault, { audience = null, foreign = null, showRestricted = false, max = DEFAULT_GRAPH_MAX, id = null, now = new Date() } = {}) {
   if (!Number.isInteger(max) || max < 1) throw new Error('max must be a whole number of 1 or more');
@@ -168,6 +169,8 @@ export function brainGraph(vault, { audience = null, foreign = null, showRestric
     .map(({ source, target, rels, weight }) => ({ source, target, rels: [...rels].sort(), weight }));
   const wantedList = [...wanted.entries()].map(([key, w]) => ({ id: `?${key}`, title: w.title, refs: w.refs, from: [...w.from].filter((path) => kept.has(path)).sort() }))
     .filter((w) => w.from.length).sort((a, b) => b.refs - a.refs || a.id.localeCompare(b.id));
+  // Among the notes on the map only, so the name of a hidden note can never come back through its text.
+  const unlinked = unlinkedMentions(notes.filter(({ path }) => kept.has(path)), (a, b) => pairs.has(`${a}\0${b}`) || pairs.has(`${b}\0${a}`));
   const groups = [...new Set(nodes.map(({ group }) => group))].sort((a, b) => a.localeCompare(b))
     .map((name) => ({ name, zone: zones.some(({ folder }) => folder === name), notes: nodes.filter(({ group }) => group === name).length }));
   return {
@@ -178,8 +181,9 @@ export function brainGraph(vault, { audience = null, foreign = null, showRestric
     nodes,
     links,
     wanted: wantedList,
+    unlinked: unlinked.pairs,
     groups,
-    total: { notes: notes.length, links: pairs.size },
+    total: { notes: notes.length, links: pairs.size, unlinked: unlinked.total },
     cut: { notes: notes.length - nodes.length },
     hidden: { notes: hidden, links: hiddenLinks },
     skipped: { files: skipped, attachments },

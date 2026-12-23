@@ -1171,21 +1171,24 @@ export class HubData {
     return target.readOnly && target.indexable ? join(this.home, 'cache', 'brain-index') : null;
   }
 
-  async brainSearch({ q, type, limit }) {
+  // `brain` (an id, or `own`) searches that brain without switching the active one, under that brain's own rules.
+  async brainSearch({ q, type, limit, brain = '' }) {
     this.requireVault();
     if (!q || !q.trim()) throw new HubError(400, 'invalid_query', 'q is required');
     if (q.length > 200) throw new HubError(400, 'invalid_query', 'q is limited to 200 characters');
     if (type && !NOTE_TYPES.includes(type)) throw new HubError(400, 'invalid_query', `type must be one of ${NOTE_TYPES.join(', ')}`);
-    const target = this.activeBrainTarget();
+    const target = brain ? this.brainTargetFor(brain) : this.activeBrainTarget();
     const { hidden, results } = await brainSearchView(target.root, {
       q: q.trim(), type, limit, audience: target.audience, readOnly: Boolean(target.readOnly), foreign: target.foreign, indexHome: this.indexHomeFor(target),
     }, this.settings().settings.showRestricted);
     // Freshness and privacy come from the brain snapshot (the index does not carry them); the snapshot
     // scans the same root this search just read, so they always describe the active brain's notes.
-    const scan = await this.brain.get();
-    const byPath = new Map((scan.value?.notes ?? []).map((note) => [note.path, note]));
+    // Another brain asked by id has no snapshot: its hits carry what the index knows, nothing from this one.
+    const active = !brain || target.root === this.activeBrainTarget().root;
+    const scan = active ? await this.brain.get() : null;
+    const byPath = new Map((scan?.value?.notes ?? []).map((note) => [note.path, note]));
     const notes = hidden ? [`${plural(hidden, 'restricted result')} (privacy: red) hidden; set showRestricted in the hub settings to show them`] : [];
-    const missing = results.filter(({ path }) => !byPath.has(path)).length;
+    const missing = active ? results.filter(({ path }) => !byPath.has(path)).length : 0;
     if (missing) notes.push(`${plural(missing, 'result')} ${missing === 1 ? 'is' : 'are'} not in the last brain scan yet; their updated and privacy are null until the next scan`);
     const enriched = results.map((result) => {
       const known = byPath.get(result.path);

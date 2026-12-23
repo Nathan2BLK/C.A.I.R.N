@@ -278,6 +278,7 @@
   --map-line: rgba(233, 231, 224, 0.16);
   --map-line-strong: rgba(233, 231, 224, 0.34);
   --map-zone: rgba(233, 231, 224, 0.13);
+  --map-gap: var(--p-amber-300);
   --map-bg: var(--surface-sunk);
   --map-halo: rgba(17, 23, 26, 0.88);
 
@@ -387,6 +388,7 @@
   --map-line: rgba(23, 32, 36, 0.16);
   --map-line-strong: rgba(23, 32, 36, 0.36);
   --map-zone: rgba(23, 32, 36, 0.12);
+  --map-gap: var(--p-amber-600);
   --map-bg: var(--surface-sunk);
   --map-halo: rgba(243, 244, 239, 0.9);
 
