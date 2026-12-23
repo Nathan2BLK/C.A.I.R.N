@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +73,10 @@ function releaseFixture(t, { buildTool = true, notes = true } = {}) {
   cpSync(fileURLToPath(new URL('../scripts/release-notes.mjs', import.meta.url)), join(root, 'scripts', 'release-notes.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-version.mjs', import.meta.url)), join(root, 'scripts', 'release-version.mjs'));
   cpSync(fileURLToPath(new URL('../scripts/release-story.mjs', import.meta.url)), join(root, 'scripts', 'release-story.mjs'));
+  cpSync(fileURLToPath(new URL('../scripts/changelog-fragments.mjs', import.meta.url)), join(root, 'scripts', 'changelog-fragments.mjs'));
+  mkdirSync(join(root, 'changelog.d'));
+  writeFileSync(join(root, 'changelog.d', 'README.md'), '# How to\n');
+  writeFileSync(join(root, 'changelog.d', 'a-line.md'), '### Added\n- From its own file\n');
   mkdirSync(join(root, 'core', 'spec'), { recursive: true });
   cpSync(fileURLToPath(new URL('../core/spec/semver.mjs', import.meta.url)), join(root, 'core', 'spec', 'semver.mjs'));
   mkdirSync(join(root, 'core', 'release'), { recursive: true });
@@ -108,7 +112,8 @@ test('release bumps, moves Unreleased, rebuilds the docs site, commits and tags 
   });
   assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '1.2.4');
   assert.match(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'),
-    /## \[Unreleased\]\n\n## \[1\.2\.4\] - \d{4}-\d{2}-\d{2}\n\n### Added\n- Release workflow/);
+    /## \[Unreleased\]\n\n## \[1\.2\.4\] - \d{4}-\d{2}-\d{2}\n\n### Added\n- From its own file\n- Release workflow/);
+  assert.deepEqual(readdirSync(join(root, 'changelog.d')), ['README.md'], 'the files pull requests left are in the changelog now');
   assert.equal(execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: root, encoding: 'utf8' }).trim(),
     'chore: release v1.2.4');
   assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
@@ -135,7 +140,7 @@ test('release major and an explicit pre-release: 1.0.0-rc.1 is marked and keeps 
   assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '2.0.0-rc.1');
   assert.match(readFileSync(join(root, 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'), /"version": "2\.0\.0-rc\.1"/);
   const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
-  assert.match(changelog, /## \[Unreleased\]\n\n### Added\n- Release workflow[\s\S]*## \[2\.0\.0-rc\.1\] - \d{4}-\d{2}-\d{2} \(pre-release\)\n/);
+  assert.match(changelog, /## \[Unreleased\]\n\n### Added\n- From its own file\n- Release workflow[\s\S]*## \[2\.0\.0-rc\.1\] - \d{4}-\d{2}-\d{2} \(pre-release\)\n/);
   assert.equal(execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: root, encoding: 'utf8' }).trim(), 'chore: release v2.0.0-rc.1 (pre-release)');
   assert.equal(execFileSync('git', ['tag', '--points-at', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), 'v2.0.0-rc.1');
   execFileSync(process.execPath, [join(root, 'scripts', 'release.mjs'), 'major'], { cwd: root, stdio: 'pipe' });
