@@ -14,7 +14,7 @@
 //   - an undone landing whose copy is gone is the last place that work exists: it is never pruned, and it can
 //     be put back.
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { git } from '../security/git.mjs';
@@ -178,7 +178,7 @@ export function land({ copiesDir, landingsDir, parts, confirm = false, now = () 
     try { save(landingsDir, record); } catch { undoWhy = 'Cairn could not keep what it needs to undo this (its folder cannot be written).'; }
   }
   try { prune(landingsDir, copiesDir); } catch { /* next time */ }
-  return { brought: files.length, files: using.flatMap(({ files: list }) => list.map(({ mode, oid, ...file }) => file)), landing: undoWhy === null ? landingView(record) : null, undoWhy, statuses: work.map((w) => copyStatus(getCopy(copiesDir, w.meta.id) ?? w.meta)) };
+  return { brought: files.length, files: using.flatMap(({ meta, files: list }) => list.map(({ mode, oid, ...file }) => ({ ...file, copy: meta.id }))), landing: undoWhy === null ? landingView(record) : null, undoWhy, statuses: work.map((w) => copyStatus(getCopy(copiesDir, w.meta.id) ?? w.meta)) };
 }
 
 /** Bring everything a copy holds back to its folder. */
@@ -187,14 +187,22 @@ export function bringBack({ copiesDir, landingsDir, id, confirm = false, now = (
   return { ...result, status: statuses[0] };
 }
 
+/** The kept change, or null when it is gone or too large. Size and content come from the same opened file. */
+function readPatch(path) {
+  let file = null;
+  try {
+    file = openSync(path, 'r');
+    return fstatSync(file).size > MAX_UNDO_BYTES ? null : readFileSync(file);
+  } catch { return null; } finally { if (file !== null) closeSync(file); }
+}
+
 function open(landingsDir, id, state) {
   const record = readLanding(landingsDir, id);
   if (!record) throw new CopyError(404, 'unknown_landing', 'Cairn no longer keeps that change, so it cannot be undone from here.');
   if (record.state !== state) throw new CopyError(409, 'landing_state', state === 'landed' ? 'That change was undone already.' : 'That change is in your folder already.');
-  const path = patchPath(landingsDir, id);
-  if (!record.kept || !existsSync(path) || statSync(path).size > MAX_UNDO_BYTES) throw new CopyError(409, 'landing_lost', 'Cairn no longer has the exact change, so it cannot be undone from here.');
   if (!existsSync(record.root)) throw new CopyError(409, 'landing_folder_gone', `The folder is no longer at ${record.root}.`);
-  const patch = readFileSync(path);
+  const patch = record.kept ? readPatch(patchPath(landingsDir, id)) : null;
+  if (!patch) throw new CopyError(409, 'landing_lost', 'Cairn no longer has the exact change, so it cannot be undone from here.');
   // Only the exact change Cairn made is ever applied to the folder again.
   if (digest(patch) !== record.sha256) throw new CopyError(409, 'landing_lost', 'The change Cairn kept is not the one it made (its file was modified), so it cannot be undone from here. Nothing was changed.');
   return { record, patch };
