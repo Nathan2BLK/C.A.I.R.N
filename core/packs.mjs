@@ -50,6 +50,24 @@ export function withPacksHome(home, action) {
   return homeContext.run({ home: cairnHome(home) }, action);
 }
 
+// One pass over the install state (a render of every tool, the budget, the checks) asks for the same packs hundreds
+// of times. Inside `withPackReads` they are read and hashed once: with a large pack that is 180 000 file operations
+// less per pass, tens of seconds on a computer whose antivirus looks at each one. Only for passes that read: a
+// change made to a pack or to the config inside the scope is not seen.
+const packReads = new AsyncLocalStorage();
+
+/** Runs `action` (sync or async), which only reads packs, with each pack read once. A scope inside another joins it. */
+export function withPackReads(action) {
+  return packReads.getStore() ? action() : packReads.run(new Map(), action);
+}
+
+function readOnce(key, read) {
+  const kept = packReads.getStore();
+  if (!kept) return read();
+  if (!kept.has(key)) kept.set(key, read());
+  return kept.get(key);
+}
+
 /**
  * Runs `action` with `home` as the Cairn home external packs are read from, unless a command or test
  * already chose one (an adapter's render then follows its caller, e.g. a check rendering into a scratch home).
@@ -294,7 +312,7 @@ export function compatOverrides(config) {
 }
 
 function readCompatOverrides(home) {
-  try { return compatOverrides(readUserConfig({ home: packsHome(home) })); } catch { return {}; }
+  return readOnce(`compat\0${packsHome(home)}`, () => { try { return compatOverrides(readUserConfig({ home: packsHome(home) })); } catch { return {}; } });
 }
 
 // The agents this person turned off inside their packs (config `packChoices`, core/pack-choices.mjs). A preview
@@ -309,7 +327,7 @@ export function withPlannedChoices(config, action) {
 function readConfigAgentsOff(home) {
   const planned = plannedChoices.getStore();
   if (planned) return planned.off;
-  try { return readAgentsOff(readUserConfig({ home: packsHome(home) })).off; } catch { return new Map(); }
+  return readOnce(`off\0${packsHome(home)}`, () => { try { return readAgentsOff(readUserConfig({ home: packsHome(home) })).off; } catch { return new Map(); } });
 }
 
 /** True when the only reason `record` cannot load is its `cairn` range (what `--force` may override). */
@@ -406,8 +424,13 @@ function readExternalRecords({ home, version, taken }) {
  * skipped records, never throws.
  */
 export function readPackRecords({ root = packsRoot, home, external = true, compat } = {}) {
-  const version = cairnVersion();
   const overrides = compat ?? readCompatOverrides(home);
+  // A new list each time, as without the scope: callers may sort it. The records are shared, and never changed.
+  return [...readOnce(['records', root, external ? packsHome(home) : '', JSON.stringify(overrides)].join('\0'), () => readPackRecordsNow({ root, home, external, overrides }))];
+}
+
+function readPackRecordsNow({ root, home, external, overrides }) {
+  const version = cairnVersion();
   const shipped = !existsSync(root) ? [] : readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map(({ name }) => name)
@@ -1053,7 +1076,7 @@ export function selectedModes(packs) {
 export function packMcpServers(name) {
   const record = readPackRecords().find(({ id }) => id === name);
   if (!record || record.skip) return [];
-  const artifacts = readArtifacts(record);
+  const artifacts = (record.artifacts ??= readArtifacts(record));
   return artifacts.problems.length > 0 ? [] : artifacts.servers.map((server) => ({ ...server, pack: name }));
 }
 

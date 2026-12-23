@@ -13,7 +13,7 @@ import { checkDrift } from '../install/drift.mjs';
 import { userHome } from '../install/paths.mjs';
 import { cairnHome, readJson } from '../install/state.mjs';
 import { parseJson, readJsonFile } from '../fs/json.mjs';
-import { installPackNames, selectedMcpServers, selectedPackAgents, selectedPackModels, withPacksHome } from '../packs.mjs';
+import { installPackNames, selectedMcpServers, selectedPackAgents, selectedPackModels, withPackReads, withPacksHome } from '../packs.mjs';
 
 // `cairn verify`: a static, free proof that each tool really sees what Cairn installed. Nothing is
 // started and no model is called: the files each tool reads are parsed and compared with what the
@@ -330,7 +330,7 @@ function driftRow(tool, drift) {
  * `env` and `platform` are test seams (PATH lookup).
  */
 export function verifyInstall(options = {}) {
-  return withPacksHome(cairnHome(options.home), () => verifyIn(options));
+  return withPacksHome(cairnHome(options.home), () => withPackReads(() => verifyIn(options)));
 }
 
 function verifyIn({ home, tool, env = process.env, platform = process.platform } = {}) {
