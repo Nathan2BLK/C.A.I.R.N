@@ -10,7 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { clipOutput, exitOf, OUTPUT_CAP } from '../core/workspace/clip-output.mjs';
 import { bashExit } from '../core/workspace/drivers/claude-code.mjs';
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
-import { formatProof } from '../cli/commands/workspace.mjs';
+import { formatProof, runWorkspace } from '../cli/commands/workspace.mjs';
+import { createWorkspaceRoutes } from '../core/hub/workspace-routes.mjs';
+import { withProofs } from '../hub/ui/components/ws-proof.mjs';
+import { conversationBlocks } from '../hub/ui/lib/model-workspace.mjs';
 import { CHECK_KINDS, PROOF_SCHEMA, VERDICTS, checkKind, proofLine, proofSummary, readClaims, readLine, readTestSummary, sessionChecks, sessionProof, turnProof } from '../hub/ui/lib/proof.mjs';
 import { reduceEvents, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
 
@@ -124,6 +127,8 @@ test('proof: claims are read from plain sentences, in English and in French', ()
   assert.deepEqual(kinds('C\'est corrigé : le build passe et j\'ai commité.'), ['build', 'commit', 'done']);
   assert.deepEqual(kinds('**Done!** ✅ The test suite is green.'), ['done', 'tests']);
   assert.equal(readClaims('I fixed it.\n\nAll tests pass now, the whole suite.')[1].quote, 'All tests pass now, the whole suite.', 'the quote is the sentence as written');
+  assert.deepEqual(kinds('All 12 tests pass and lint is clean. I committed the fix; I have not pushed it.'), ['commit', 'lint', 'tests'], 'each side of a ";" speaks for itself');
+  assert.deepEqual(kinds('The build passes, but the tests are still failing.'), ['build', 'failing']);
   // What should be true, what will be done, what the person should do: no claim.
   for (const none of ['The tests should pass now.', 'Once the tests pass, you can merge.', 'I will run the tests next.', 'Please run npm test to check that the tests pass.',
     'If the build passes we are done.', 'Next steps: make sure lint is clean.', 'Here is the plan for the change.', 'Les tests devraient passer.',
@@ -190,6 +195,8 @@ test('proof: the last run failed and nothing came after: contradicted', () => {
   assert.match(retry.reason, /failed, then 1 file changed after it \(a\.js\), and it was not run again/);
   // Failed, changed, run again and passed: proved.
   assert.equal(verdictOf(session([['run', 'npm test', { exit: 1 }], ['edit', '/repo/a.js'], ['run', 'npm test'], ['answer', 'Tests pass now.']]), 'tests').verdict, 'proved');
+  // The same command written another way is the same run: the later one counts.
+  assert.equal(verdictOf(session([['run', 'npm test', { exit: 1 }], ['edit', '/repo/a.js'], ['run', 'CI=1 npm test 2>&1 | tail -5', { output: NODE_PASS }], ['answer', 'Tests pass now.']]), 'tests').verdict, 'proved');
   // Two different test commands: one green does not hide the other.
   const two = verdictOf(session([['edit', '/repo/a.js'], ['run', 'npm run e2e', { exit: 1 }], ['run', 'npm test'], ['answer', 'All tests pass.']]), 'tests');
   assert.equal(two.verdict, 'contradicted');
@@ -335,6 +342,30 @@ test('proof: no verdict is ever "proved" without a passed check that nothing fol
   assert.ok(seen > 100, 'the guard really met proved claims');
 });
 
+test('proof: the conversation shows one card under the last words of each finished turn', () => {
+  const state = session([
+    ['say', 'Fix it'], ['edit', '/repo/a.js'], ['run', 'npm test', { exit: 1 }], ['answer', 'Fixed. All tests pass.'],
+    ['say', 'Thanks'], ['answer', 'You are welcome.'],
+    ['say', 'Again'], ['run', 'npm test'],
+  ], { open: true });
+  const proofs = new Map([[1, turnProof(state, 1)]]);
+  assert.equal(turnProof(state, 2), null);
+  const blocks = withProofs(conversationBlocks(state, { detail: 'steps' }), proofs);
+  const kinds = blocks.map((block) => block.type);
+  assert.deepEqual(kinds, ['user', 'work', 'answer', 'proof', 'user', 'answer', 'user', 'work']);
+  assert.equal(blocks[3].proof.verdict, 'contradicted');
+  assert.equal(blocks[3].id, 'proof-1');
+  const plain = conversationBlocks(state, { detail: 'steps' });
+  assert.equal(withProofs(plain, new Map()), plain, 'no proof, no change');
+  // The card and its words exist, and a verdict is never a colour alone.
+  const card = readFileSync(new URL('../hub/ui/components/ws-proof.mjs', import.meta.url), 'utf8');
+  assert.match(card, /VERDICT_WORDS\[proof\.verdict\]/);
+  assert.match(card, /VERDICT_WORDS\[claim\.verdict\]/);
+  const css = readFileSync(new URL('../hub/ui/styles/screens/workspace-proof.css', import.meta.url), 'utf8');
+  for (const name of card.match(/class="(wsp[\w-]*)/g).map((found) => found.slice(7))) assert.ok(css.includes(`.${name}`), `${name} is styled`);
+  assert.match(readFileSync(new URL('../hub/ui/index.html', import.meta.url), 'utf8'), /styles\/screens\/workspace-proof\.css/);
+});
+
 // ---- what the drivers keep for the proof ----
 
 test('proof: the session keeps the end of a long output and the exit status the tool gives', () => {
@@ -389,6 +420,39 @@ test('proof: a real session through the Claude Code driver is proved, contradict
   assert.equal(m.proof(started.id, { turn: 1 }).verdict, 'proved');
   assert.throws(() => m.proof(started.id, { turn: 9 }), /turn/);
   assert.match(formatProof(proof), /Contradicted/);
+
+  // The same proof from a terminal and from the hub: an exit code a script can act on, a read-only route.
+  let out = '';
+  const cli = (args) => { out = ''; return runWorkspace(args, { manager: () => m, write: (text) => { out += text; }, writeErr: (text) => { out += text; } }); };
+  assert.equal(await cli(['proof', started.id]), 3, 'contradicted');
+  assert.match(out, /^Turn 2: Contradicted\n\n\[contradicted\] Tests pass: "All tests pass\."\n\s+`API_TOKEN=\[redacted\] npm test` failed/);
+  assert.match(out, /Note: Cairn reads what the tool reported about each command\. It ran nothing itself\./);
+  assert.equal(await cli(['proof', started.id, '--turn', '1']), 0, 'proved');
+  assert.equal(await cli(['proof', started.id, '--json']), 3);
+  assert.equal(JSON.parse(out).schema, PROOF_SCHEMA);
+  assert.deepEqual(JSON.parse(out), JSON.parse(JSON.stringify(proof)), 'the --json output is the proof itself');
+  assert.equal(await cli(['proof']), 1);
+  assert.equal(await cli(['proof', 'ws-unknown-0000']), 1);
+  assert.equal(await cli(['proof', started.id, '--turn', 'two']), 1);
+  assert.equal(await cli(['proof', started.id, '--turn', '7']), 1);
+  const routes = createWorkspaceRoutes({ home: cairnHome, manager: m });
+  const ask = async (path, method = 'GET', query = '') => {
+    let sent = null;
+    await routes.handle({ path, method, params: new URLSearchParams(query), req: {}, readBody: async () => ({}), res: {}, envelope: (res, resource, body, status = 200) => { sent = { resource, status, ...body }; } }).catch((error) => { sent = { status: error.status, code: error.code }; });
+    return sent;
+  };
+  const served = await ask(`/api/workspace/sessions/${started.id}/proof`);
+  assert.equal(served.resource, 'workspace/proof');
+  assert.deepEqual(served.data, proof);
+  assert.equal((await ask(`/api/workspace/sessions/${started.id}/proof`, 'GET', 'turn=1')).data.verdict, 'proved');
+  assert.equal((await ask(`/api/workspace/sessions/${started.id}/proof`, 'POST')).status, 405, 'the proof is read, never written');
+  assert.equal((await ask(`/api/workspace/sessions/${started.id}/proof`, 'GET', 'turn=x')).status, 400);
+  assert.equal((await ask(`/api/workspace/sessions/${started.id}/proof`, 'GET', 'turn=99')).status, 400);
+
+  // `cairn workspace run` ends with the verdict of its turn.
+  let ran = '';
+  assert.equal(await runWorkspace(['run', '--tool', 'claude-code', '--cwd', realpathSync.native(project), 'make the tests red'], { manager: () => m, write: (text) => { ran += text; }, writeErr() {}, interactive: false, signal: null }), 0);
+  assert.match(ran, /\nContradicted: tests pass\. `API_TOKEN=\[redacted\] npm test` failed: its own summary counts 1 failed\..*\nHistory kept: ws-/);
 
   m.stop(started.id);
   const log = readFileSync(join(cairnHome, 'workspace', 'sessions', `${started.id}.jsonl`), 'utf8');

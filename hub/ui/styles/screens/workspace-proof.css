@@ -1,0 +1,44 @@
+/* Proof of done (components/ws-proof.mjs): what the agent said, set against what the session shows. */
+.wsp { max-width: 74ch; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-2); }
+.wsp[data-verdict="proved"] { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+.wsp[data-verdict="unverified"] { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.wsp[data-verdict="contradicted"] { border-color: var(--error); background: var(--error-soft); box-shadow: inset 3px 0 0 var(--error); }
+
+.wsp-head {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 32px; padding: 6px 10px;
+  border: 0; border-radius: var(--p-radius-md); background: transparent; color: var(--text-2); font: inherit; font-size: var(--p-text-sm); text-align: left; cursor: pointer;
+}
+.wsp-head:hover { color: var(--text); }
+.wsp-head > .wm, .wsp-head > .icon { flex: none; align-self: center; }
+.wsp-head > .icon { color: var(--text-3); }
+.wsp-verdict { flex: none; font-weight: 650; color: var(--text); }
+.wsp[data-verdict="proved"] .wsp-verdict { color: var(--ok); }
+.wsp[data-verdict="unverified"] .wsp-verdict { color: var(--warn); }
+.wsp[data-verdict="contradicted"] .wsp-verdict { color: var(--error); }
+.wsp-gist { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsp-head[aria-expanded="true"] .wsp-gist { white-space: normal; overflow: visible; }
+.wsp-gist-label { color: var(--text); }
+.wsp-count { flex: none; font-size: var(--p-text-2xs); color: var(--text-3); }
+.wsp code { font-family: var(--font-code); font-size: 0.92em; padding: 0 4px; border-radius: var(--p-radius-xs); background: var(--surface-3); color: var(--text); overflow-wrap: anywhere; }
+
+.wsp-body { padding: 2px 12px 10px 32px; display: grid; gap: var(--p-space-2); }
+.wsp-claims { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--p-space-3); }
+.wsp-claim { display: grid; gap: 2px; font-size: var(--p-text-sm); }
+.wsp-claim-head { margin: 0; display: flex; align-items: center; gap: 6px; }
+.wsp-claim-head strong { font-weight: 600; }
+.wsp-tag { font-size: var(--p-text-2xs); font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid currentColor; }
+.wsp-claim[data-verdict="proved"] .wsp-tag { color: var(--ok); }
+.wsp-claim[data-verdict="unverified"] .wsp-tag { color: var(--warn); }
+.wsp-claim[data-verdict="contradicted"] .wsp-tag { color: var(--error); }
+.wsp-quote { margin: 0 0 0 18px; padding-left: 10px; border-left: 2px solid var(--line-strong); color: var(--text-3); font-style: italic; overflow-wrap: anywhere; }
+.wsp-reason { margin: 0 0 0 18px; color: var(--text); line-height: var(--leading-body); overflow-wrap: anywhere; }
+.wsp-limits { font-size: var(--p-text-xs); color: var(--text-3); }
+.wsp-limits summary { cursor: pointer; width: fit-content; }
+.wsp-limits summary:hover { color: var(--text-2); }
+.wsp-limits ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.wsc[data-look="trail"] .wsp::before { display: none; }
+
+/* On a session row: the last "done" was not proved. */
+.ws-row-proof { display: inline-flex; align-items: center; gap: 4px; font-size: var(--p-text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-row-proof[data-verdict="unverified"] { color: var(--warn); }
+.ws-row-proof[data-verdict="contradicted"] { color: var(--error); }

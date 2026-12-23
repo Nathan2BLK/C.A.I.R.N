@@ -80,6 +80,7 @@ const NOT_RUN = {
   'usage': 'owned by the usage commands, which have their own schema tests',
   'brain': 'owned by the brain commands',
   'team': 'team graph has cairn.team-graph/1 (test/team-graph.test.mjs)',
+  'workspace proof': 'needs a kept session; its --json carries cairn.proof/1, checked in test/workspace-proof.test.mjs',
 };
 
 function usageKeys() {

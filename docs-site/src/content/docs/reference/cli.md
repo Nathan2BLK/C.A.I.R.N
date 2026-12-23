@@ -205,6 +205,7 @@ Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's
 
 ```text
 cairn workspace <tools|list|run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] "<message>"> [--json] [--home <dir>]
+cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
 ```
 
 Read more: [workspace](/docs/use/tools/workspace/) · [hub api](/docs/reference/hub-api/)

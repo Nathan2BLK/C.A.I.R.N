@@ -13,6 +13,7 @@ import { Markdown } from './brain-markdown.mjs';
 import { AgentFace } from './agent-face.mjs';
 import { RiskLine } from './ws-autonomy.mjs';
 import { friendlyAgentName } from '../lib/agent-face.mjs';
+import { ProofCard, useProofs, withProofs } from './ws-proof.mjs';
 
 const STATUS_WAYMARK = { completed: 'ok', failed: 'problem', in_progress: 'info', pending: 'pending', cancelled: 'pending' };
 
@@ -119,7 +120,8 @@ export function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
  * closes one by hand; changing the level resets that.
  */
 export function Conversation({ state, live, prefs, onAnswer, busy, empty = null, userText = (text) => text }) {
-  const blocks = conversationBlocks(state, { detail: prefs.detail, thinking: prefs.thinking });
+  // After the last block of a finished turn: what the agent said, set against what the session shows.
+  const blocks = withProofs(conversationBlocks(state, { detail: prefs.detail, thinking: prefs.thinking }), useProofs(state));
   const [byHand, setByHand] = useState(() => new Map());
   useEffect(() => { setByHand(new Map()); }, [prefs.detail]);
   const now = useNow(state.status === 'working' ? 1000 : 60000);
@@ -152,6 +154,7 @@ export function Conversation({ state, live, prefs, onAnswer, busy, empty = null,
           if (block.type === 'user') return html`<li key=${block.id} class="wsc-user"><div class="wsc-bubble"><span class="sr-only">You: </span>${userText(block.item.text)}</div></li>`;
           if (block.type === 'answer') return html`<li key=${block.id} class=${`wsc-answer ${block.item.streaming ? 'is-streaming' : ''}`}><${Markdown} text=${block.item.text} topLevel=${3} className="wsc-md" /></li>`;
           if (block.type === 'work') return html`<${WorkBlock} faces=${prefs.faces} key=${block.id} block=${block} state=${state} detail=${prefs.detail} open=${isOpen(block)} onToggle=${() => toggle(block)} now=${now} />`;
+          if (block.type === 'proof') return html`<${ProofCard} key=${block.id} proof=${block.proof} openAll=${prefs.detail === 'everything'} />`;
           if (block.type === 'ask') return html`<${AskCard} faces=${prefs.faces} key=${block.id} item=${block.item} state=${state} onAnswer=${onAnswer} busy=${busy} />`;
           const tone = block.item.level === 'error' ? 'error' : 'warn';
           return html`<li key=${block.id} class="wsc-notice"><${Notice} tone=${tone}>${block.item.text}</${Notice}></li>`;

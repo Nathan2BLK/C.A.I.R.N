@@ -361,6 +361,12 @@ function judge(state, item, line, at, kind, kept) {
 
 const CHANGE_KINDS = new Set(['edit', 'delete', 'move']);
 
+/** The same run written two ways (`npm test`, `CI=1 npm test 2>&1`) is one command: the later run replaces the earlier. */
+function sameRun(words) {
+  const read = bare(words);
+  return read ? [read.program, ...read.args].join(' ') : words.join(' ');
+}
+
 /**
  * Every check the session ran, in order: `[{ id, callId, kind, command, line, agent, turn, at, endedAt, result,
  * how, why, counts, partial, changedAfter }]`. `result` is passed, failed or unknown (with `why` in plain words);
@@ -383,7 +389,7 @@ export function sessionChecks(state, { untilTurn = Infinity } = {}) {
       const is = checkKind(part.words);
       if (!is) return;
       checks.push({
-        id: `${item.id}#${at}`, callId: item.id, index, kind: is.kind, command: short(part.text, 200), line: source.text, agent: item.agent ?? null, turn: item.turn ?? null,
+        id: `${item.id}#${at}`, callId: item.id, index, kind: is.kind, command: short(part.text, 200), key: sameRun(part.words), line: source.text, agent: item.agent ?? null, turn: item.turn ?? null,
         at: item.at ?? null, endedAt: item.endedAt ?? null, partial: is.partial, ...judge(state, item, line, at, is.kind, source.kept),
       });
     });
@@ -391,11 +397,13 @@ export function sessionChecks(state, { untilTurn = Infinity } = {}) {
     const harmless = line.whole && source.kept && line.parts.every((part) => leavesFiles(part.words));
     if (!harmless && item.status !== 'cancelled' && !refused(state, item)) changes.push({ at: index, files: [], command: short(source.text, 80) });
   });
-  return checks.map(({ index, ...check }) => {
+  return checks.map(({ index, key, ...check }) => {
     const later = changes.filter((change) => change.at > index);
     const files = [...new Set(later.flatMap((change) => change.files))];
     const command = later.find((change) => change.command)?.command ?? null;
-    return { ...check, changedAfter: later.length ? { count: files.length, files: files.slice(0, 5), command } : null };
+    const changedAfter = later.length ? { count: files.length, files: files.slice(0, 5), command } : null;
+    // `key` (not listed, not printed): what makes two lines the same run, whatever stands around the command.
+    return Object.defineProperty({ ...check, changedAfter }, 'key', { value: key, enumerable: false });
   });
 }
 
@@ -444,7 +452,8 @@ const POSITIVE = {
 /** The prose of an answer: code blocks left out, one sentence per entry. */
 function sentences(text) {
   const prose = String(text ?? '').replace(/```[\s\S]*?(?:```|$)/g, '\n').replace(/`([^`\n]*)`/g, '$1');
-  return prose.split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9"“(*])/).map((part) => part.replace(/^[\s>*#\-–•\d.)✅✔☑✓]+/, '').replace(/[*_]{1,3}/g, '').trim()).filter((part) => part.length > 2 && part.length <= 400);
+  // A sentence, and each side of a `;` or a "but": "I committed the fix; I have not pushed it" says two things.
+  return prose.split(/\n+|(?<=[.!?])\s+(?=[A-ZÀ-Ý0-9"“(*])|;\s+|,?\s+(?:but|however|though|mais|cependant|par contre)\s+/i).map((part) => part.replace(/^[\s>*#\-–•\d.)✅✔☑✓]+/, '').replace(/[*_]{1,3}/g, '').trim()).filter((part) => part.length > 2 && part.length <= 400);
 }
 
 /**
@@ -488,7 +497,7 @@ function since(check) {
 /** The last run of each distinct command of one kind. */
 function latest(checks, kind) {
   const last = new Map();
-  for (const check of checks) if (check.kind === kind) { last.delete(check.command); last.set(check.command, check); }
+  for (const check of checks) if (check.kind === kind) { const key = check.key ?? check.command; last.delete(key); last.set(key, check); }
   return [...last.values()];
 }
 
