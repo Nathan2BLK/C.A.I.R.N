@@ -192,20 +192,24 @@ const cap = (word) => (word ? word[0].toUpperCase() + word.slice(1) : word);
  * ({ kind, name }) can be opened to see what is inside (GET /api/packs/item). `summary` is the closed line
  * ("5 agents, 4 skills, 4 modes"); null when the API sent no contents (an older hub server).
  */
-export function packContentsView(c) {
+export function packContentsView(c, choice = null) {
   if (!c || typeof c !== 'object') return null;
   const list = (value) => (Array.isArray(value) ? value : []);
+  // A part of an optional module that is off carries `out`, the title of that module.
+  const leftOut = list(choice && choice.modules).filter((m) => !m.on);
+  const out = (kind, name) => { const m = leftOut.find((x) => list(x.parts && x.parts[kind]).includes(name)); return m ? { out: m.title } : {}; };
+  const here = (kind, items) => items.filter((x) => !out(kind, x.name).out).length;
   const groups = [];
   const agents = list(c.agents);
-  if (agents.length) groups.push({ id: 'agents', title: 'Agents', items: agents.map((a) => ({ name: a.name, badge: a.tier ? cap(a.tier) : null, text: a.description || '', open: { kind: 'agent', name: a.name } })) });
+  if (agents.length) groups.push({ id: 'agents', title: 'Agents', items: agents.map((a) => ({ name: a.name, badge: a.tier ? cap(a.tier) : null, text: a.description || '', open: { kind: 'agent', name: a.name }, ...out('agents', a.name) })) });
   const skills = list(c.skills);
-  if (skills.length) groups.push({ id: 'skills', title: 'Skills', items: skills.map((s) => ({ name: s.name, text: s.description || '', open: { kind: 'skill', name: s.name } })) });
+  if (skills.length) groups.push({ id: 'skills', title: 'Skills', items: skills.map((s) => ({ name: s.name, text: s.description || '', open: { kind: 'skill', name: s.name }, ...out('skills', s.name) })) });
   const modes = list(c.modes);
-  if (modes.length) groups.push({ id: 'modes', title: 'Coordinator modes', items: modes.map((m) => ({ name: m.name, text: m.route || '', open: { kind: 'mode', name: m.name } })) });
+  if (modes.length) groups.push({ id: 'modes', title: 'Coordinator modes', items: modes.map((m) => ({ name: m.name, text: m.route || '', open: { kind: 'mode', name: m.name }, ...out('modes', m.name) })) });
   const mcp = list(c.mcp);
-  if (mcp.length) groups.push({ id: 'mcp', title: 'MCP servers', items: mcp.map((m) => ({ name: m.name, text: m.purpose || '', open: { kind: 'mcp', name: m.name } })) });
+  if (mcp.length) groups.push({ id: 'mcp', title: 'MCP servers', items: mcp.map((m) => ({ name: m.name, text: m.purpose || '', open: { kind: 'mcp', name: m.name }, ...out('mcp', m.name) })) });
   const recipes = list(c.recipes);
-  if (recipes.length) groups.push({ id: 'recipes', title: 'Recipes', items: recipes.map((r) => ({ name: r.name, text: r.description || '', open: { kind: 'recipe', name: r.name } })) });
+  if (recipes.length) groups.push({ id: 'recipes', title: 'Recipes', items: recipes.map((r) => ({ name: r.name, text: r.description || '', open: { kind: 'recipe', name: r.name }, ...out('recipes', r.name) })) });
   const brand = [];
   if (c.branding) brand.push({ name: c.branding, text: 'Colours, fonts, logos and tone for decks and documents.', open: { kind: 'branding', name: '' } });
   if (c.templates) brand.push({ name: 'Templates', text: plural(c.templates, 'template'), open: { kind: 'templates', name: '' } });
@@ -249,10 +253,25 @@ export function packContentsView(c) {
     models && list(models.tierSets).length ? plural(list(models.tierSets).length, 'tier set') : null,
   ].filter(Boolean);
   // The agents one by one for the Packs screen: off (the person turned it off) and lock (why it cannot be).
-  const agentRows = agents.map((a) => ({ name: a.name, tier: a.tier ? cap(a.tier) : null, text: a.description || '', off: a.off === true, lock: lockView(a.lock), named: list(a.named).map(String) }));
-  return { groups, agents: agentRows, counts: { agents: agents.length, agentsOn: agentRows.filter((a) => !a.off).length, skills: skills.length, modes: modes.length, mcp: mcp.length, recipes: recipes.length },
+  const agentRows = agents.map((a) => ({ name: a.name, tier: a.tier ? cap(a.tier) : null, text: a.description || '', off: a.off === true, lock: lockView(a.lock), named: list(a.named).map(String), ...out('agents', a.name) }));
+  return { groups, agents: agentRows, counts: { agents: agents.length, agentsOn: agentRows.filter((a) => !a.off && !a.out).length, skills: here('skills', skills), modes: here('modes', modes), mcp: here('mcp', mcp), recipes: here('recipes', recipes) },
     summary: parts.length ? parts.join(', ') : 'nothing to install', problems: list(c.problems), empty: groups.every((g) => g.id === 'needs'),
     needsPacks: packs.map((p) => p.name) };
+}
+
+const MODULE_PARTS = [['agents', 'agent'], ['skills', 'skill'], ['modes', 'mode'], ['mcp', 'MCP server'], ['recipes', 'recipe']];
+
+/** The optional modules of a pack for its page, or null when it has none: rows with what each brings, and its profiles. */
+export function modulesView(choice) {
+  if (!choice || !Array.isArray(choice.modules) || !choice.modules.length) return null;
+  const modules = choice.modules.map((m) => ({
+    id: m.id, title: m.title, text: m.description, on: !!m.on, chosen: !!m.chosen,
+    brings: MODULE_PARTS.map(([kind, word]) => ((m.counts && m.counts[kind]) ? plural(m.counts[kind], word) : null)).filter(Boolean).join(', '),
+    words: m.words || 0,
+    needed: (m.needed || []).length ? `A step of ${m.needed.length > 1 ? 'the modes' : 'the mode'} ${m.needed.join(', ')} in another pack needs it.` : null,
+  }));
+  const profiles = (choice.profiles || []).map((x) => ({ id: x.id, title: x.title, text: x.description || '', on: x.id === choice.profile }));
+  return { modules, profiles, on: modules.filter((m) => m.on).length, chosen: modules.some((m) => m.chosen) };
 }
 
 /** Why an agent of a pack cannot be turned off, in words, or null when it can. */
@@ -277,7 +296,7 @@ function packsModel(packs = {}, budget) {
       blurb: info.blurb || p.description || '', adds: packAdds(p), words: info.base ? null : packWords(p.name, budget),
       offWarning: info.offWarning || null, kind: p.origin === 'external' ? 'external' : 'shipped',
       ...(p.origin === 'external' ? externalFields(p) : {}),
-      contents: packContentsView(p.contents),
+      contents: packContentsView(p.contents, p.choice), modules: modulesView(p.choice),
     };
   });
   const order = ['core', 'dev', 'creative', 'brain-skill'];

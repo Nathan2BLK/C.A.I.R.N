@@ -11,7 +11,7 @@ import { previewProposal } from '../proposals/preview.mjs';
 import { readProposal } from '../proposals/store.mjs';
 import { runInstall } from '../install/install.mjs';
 import { assertPolicyAllows } from '../policy/org.mjs';
-import { PackError, installPackNames, listPackDefinitions, packAgentToggle, packSelection, packToggle, selectedPackModels, setPackAgentEnabled, setPackEnabled, withPacksHome, withPlannedChoices } from '../packs.mjs';
+import { PackError, installPackNames, listPackDefinitions, packAgentToggle, packModuleChange, packSelection, packToggle, selectedPackModels, setPackAgentEnabled, setPackEnabled, setPackModules, withPacksHome, withPlannedChoices } from '../packs.mjs';
 import { packPresetTiers } from '../config/pack-models.mjs';
 import { packCheckArgs, packSourceArgs, packSourceError } from './packs-source.mjs';
 import { readUserConfig, updateUserConfig } from '../config/user-config.mjs';
@@ -166,7 +166,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-modules', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -190,7 +190,7 @@ function updateError(error, code) {
 // for `agent-needed`, the modes that still send work to the agent.
 function packAgentError(error) {
   if (!(error instanceof PackError)) return error;
-  if (error.code === 'pack-unknown' || error.code === 'agent-unknown') return new HubError(404, 'not_found', error.message);
+  if (error.code === 'pack-unknown' || error.code === 'agent-unknown' || error.code === 'module-unknown') return new HubError(404, 'not_found', error.message);
   return new HubError(409, 'refused', error.message, { reason: error.code, ...(error.code === 'agent-needed' ? { needs: error.problems } : {}) });
 }
 
@@ -535,6 +535,31 @@ export async function runAction(name, body, hub) {
     data.invalidate('installSnapshot', 'doctor', 'checks');
     return { status: 200, notes: install ? install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`) : [],
       data: { action: name, preview: false, result: { pack, agent, enabled: body.enabled, unchanged: plan.unchanged, ...(install ? { install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } : {}) } } };
+  }
+  if (name === 'pack-modules') {
+    // Optional modules of a pack: one on or off (`module`, `enabled`), or all of them with a `profile`.
+    requireFeature('pack-modules', { home });
+    checkKeys(name, body, ['pack', 'module', 'enabled', 'profile']);
+    const pack = requireString(body, 'pack');
+    const byProfile = body.profile !== undefined;
+    if (byProfile && (body.module !== undefined || body.enabled !== undefined)) bad('give a profile, or a module with enabled, not both');
+    if (!byProfile && typeof body.enabled !== 'boolean') bad('enabled must be true or false');
+    const choice = byProfile ? { pack, profile: requireString(body, 'profile') } : { pack, module: requireString(body, 'module'), enabled: body.enabled };
+    let plan;
+    try { plan = packModuleChange({ home, ...choice }); } catch (error) { throw packAgentError(error); }
+    const { config, ...shown } = plan;
+    const moves = plan.enabledPack && plan.changed.length > 0;
+    if (preview) {
+      const install = moves ? await withPlannedChoices(config, () => runInstall({ home, adapters: hub.adapters })) : null;
+      return { status: 200, notes: install ? install.skipped.map((item) => `install would skip ${item.path}: ${item.reason}`) : [],
+        data: { action: name, preview: true, command: byProfile ? `cairn pack profile ${pack} ${choice.profile}` : `cairn pack module ${pack} ${choice.module} ${body.enabled ? 'on' : 'off'}`,
+          plan: { ...shown, ...(install ? { install: { changed: install.changed, skipped: install.skipped } } : {}) } } };
+    }
+    try { setPackModules({ home, ...choice }); } catch (error) { throw packAgentError(error); }
+    const install = moves ? await runInstall({ home, adapters: hub.adapters, apply: true }) : null;
+    data.invalidate('installSnapshot', 'doctor', 'checks');
+    return { status: 200, notes: install ? install.skipped.map((item) => `install skipped ${item.path}: ${item.reason}`) : [],
+      data: { action: name, preview: false, result: { ...shown, ...(install ? { install: { changed: install.changed, skipped: install.skipped, backup: install.backup } } : {}) } } };
   }
   if (name === 'pack-add' || name === 'pack-update' || name === 'pack-remove') {
     const args = packSourceArgs(name, body);

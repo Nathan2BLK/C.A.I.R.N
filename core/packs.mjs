@@ -7,10 +7,13 @@ import { readModes } from './agents/modes.mjs';
 import { mergePackModels, readModelsContribution } from './config/pack-models.mjs';
 import { rosterTextProblems } from './agents/roster-text.mjs';
 import { readUserConfig, withUserConfigLock, writeUserConfig } from './config/user-config.mjs';
-import { agentIsOff, agentNeeds, readAgentsOff, splitNeeds, withAgentChoice } from './pack-choices.mjs';
+import { PACK_CHOICES_KEY, agentIsOff, agentNeeds, readAgentsOff, splitNeeds, withAgentChoice } from './pack-choices.mjs';
+import { featureOffMessage, featureOn } from './features.mjs';
+import { activeProfile, modulePartProblems, modulePart, moduleProblems, moduleStates, readModuleChoices, readModules, readProfiles, withModuleChoice, withoutModules } from './pack-modules.mjs';
 import { cairnHome } from './install/state.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations } from './mcp/declarations.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
+import { loadedWords } from './pack-source/loaded-words.mjs';
 import { readPackRecipes, readsFiles } from './recipes/model.mjs';
 import { assertPolicyAllows, readPolicies } from './policy/org.mjs';
 import { hashDirectory } from './spec/hash.mjs';
@@ -297,19 +300,35 @@ function readCompatOverrides(home) {
   try { return compatOverrides(readUserConfig({ home: packsHome(home) })); } catch { return {}; }
 }
 
-// The agents this person turned off inside their packs (config `packChoices`, core/pack-choices.mjs). A preview
-// plans on a config not written yet: `withPlannedChoices` makes every resolve inside it read that config instead.
+// What this person chose inside their packs (config `packChoices`): the agents turned off (core/pack-choices.mjs)
+// and the optional modules (core/pack-modules.mjs). A preview plans on a config not written yet: `withPlannedChoices` makes every resolve inside it read that config instead.
 const plannedChoices = new AsyncLocalStorage();
 
-/** Runs `action` (sync or async) with the agents turned off as `config` says, without writing it. */
+/** Runs `action` (sync or async) with the agents and modules as `config` says, without writing it. */
 export function withPlannedChoices(config, action) {
-  return plannedChoices.run({ off: readAgentsOff(config).off }, action);
+  return plannedChoices.run({ off: readAgentsOff(config).off, modules: readModuleChoices(config).choices }, action);
 }
 
 function readConfigAgentsOff(home) {
   const planned = plannedChoices.getStore();
   if (planned) return planned.off;
   try { return readAgentsOff(readUserConfig({ home: packsHome(home) })).off; } catch { return new Map(); }
+}
+
+function readConfigModules(home) {
+  const planned = plannedChoices.getStore();
+  if (planned) return planned.modules;
+  try { return readModuleChoices(readUserConfig({ home: packsHome(home) })).choices; } catch { return new Map(); }
+}
+
+/** Whether optional modules count here. While the switch is off every pack is whole, as on a Cairn that does not know them. */
+export const modulesOn = (home) => featureOn('pack-modules', { home: packsHome(home) });
+
+/** What is wrong with the modules of a pack record (shape, then names and modes), as sentences. Empty when it has none. */
+export function recordModuleProblems(record) {
+  const shape = moduleProblems(record.manifest);
+  // A part that cannot be read is already a problem of its own: do not also call it missing.
+  return shape.length || packArtifacts(record).problems.length ? shape : modulePartProblems(readModules(record.manifest), packArtifacts(record)).problems;
 }
 
 /** True when the only reason `record` cannot load is its `cairn` range (what `--force` may override). */
@@ -444,12 +463,14 @@ export function orderRecords(records, { baseFirst = true } = {}) {
  * readable artifacts, `requires`, then collisions (B3: an earlier layer wins a name with a warning;
  * two packs of one layer: the later id is skipped whole; checked for agents, skills, MCP servers
  * and coordinator modes), protected names (coach) and harness
- * built-in entries. A skip can unblock or block another pack, so the rules repeat until stable.
+ * built-in entries. A part of an optional module the person left out (`modules`) is not there at all: it is not
+ * rendered and claims no name; `modulesOff` lists what left with it. A skip can unblock or block another pack, so the rules repeat until stable.
  * @returns {{requested: string[], loaded: string[], skipped: Array<{pack, layer, rules}>, findings: object[],
  *   agents: object[], servers: object[], skills: Array<{pack, name, file, installed}>,
- *   builtins: Array<{pack, entries}>, modes: Array<{pack, name, route, rules}>, records: Map<string, object>}}
+ *   builtins: Array<{pack, entries}>, modes: Array<{pack, name, route, rules}>, recipes: object[],
+ *   modulesOff: Array<{pack, module, agents: string[]}>, records: Map<string, object>}}
  */
-export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOff = readConfigAgentsOff(home) } = {}) {
+export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOff = readConfigAgentsOff(home), modules = readConfigModules(home) } = {}) {
   const every = readPackRecords({ root, home, compat });
   // An external folder with the id of a shipped pack never replaces it; it is only reported.
   const shadows = every.filter((record) => record.skipRules?.includes('pack-id-taken'));
@@ -470,6 +491,11 @@ export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOf
     skipped.get(id).add(rule);
   };
   const active = new Set();
+  // The parts of each pack this person has: the whole pack, less the modules they left out.
+  const useModules = modulesOn(home);
+  const chosen = new Map();
+  const modulesOff = [];
+  const partsOf = (record) => chosen.get(record.id) ?? record.artifacts;
   for (const shadow of shadows) {
     if (requested.includes(shadow.id)) for (const finding of shadow.findings.filter(({ rule }) => rule === 'pack-id-taken')) report({ ...finding, severity: 'warn' });
   }
@@ -487,6 +513,17 @@ export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOf
       for (const problem of record.artifacts.problems) report({ rule: 'pack-artifact', severity: 'error', pack: id, message: `${id}: ${problem}; ${id} is skipped.` });
       skip(id, 'pack-artifact');
       continue;
+    }
+    if (useModules && (record.manifest?.modules !== undefined || record.manifest?.profiles !== undefined)) {
+      const problems = recordModuleProblems(record);
+      if (problems.length > 0) {
+        for (const problem of problems) report({ rule: 'pack-modules', severity: 'error', pack: id, message: `${id}: ${problem} ${id} is skipped.` });
+        skip(id, 'pack-modules');
+        continue;
+      }
+      const states = moduleStates(readModules(record.manifest), modules.get(id));
+      chosen.set(id, withoutModules(record.artifacts, states));
+      for (const module of states) if (!module.on) modulesOff.push({ pack: id, module: module.id, agents: module.parts.agents });
     }
     active.add(id);
   }
@@ -516,16 +553,18 @@ export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOf
     const claimed = Object.fromEntries(KINDS_WITH_NAMES.map((kind) => [kind, new Map()]));
     const ordered = orderRecords([...active].map((id) => byId.get(id)), { baseFirst: false });
     for (const record of ordered) {
+      const parts = partsOf(record);
       const names = {
-        agent: record.artifacts.agents.map(({ name }) => name),
-        skill: record.artifacts.skills.map(({ name }) => name),
-        mcp: record.artifacts.servers.map(({ name }) => name),
-        mode: record.artifacts.modes.map(({ name }) => name),
+        agent: parts.agents.map(({ name }) => name),
+        skill: parts.skills.map(({ name }) => name),
+        mcp: parts.servers.map(({ name }) => name),
+        mode: parts.modes.map(({ name }) => name),
       };
       if (record.id !== PROTECTED_OWNER) {
+        // The whole pack: a protected name is refused even in a module that is off.
         const taken = [
-          ...protectedNames('agent', names.agent).map((name) => `agent "${name}"`),
-          ...protectedNames('skill', names.skill).map((name) => `skill "${name}"`),
+          ...protectedNames('agent', record.artifacts.agents.map(({ name }) => name)).map((name) => `agent "${name}"`),
+          ...protectedNames('skill', record.artifacts.skills.map(({ name }) => name)).map((name) => `skill "${name}"`),
         ];
         if (taken.length > 0) {
           report({ rule: 'coach-protected', severity: 'error', pack: record.id, message: `Pack ${record.id} defines ${taken.join(', ')}, which only the ${PROTECTED_OWNER} pack may define; ${record.id} is skipped.` });
@@ -559,7 +598,7 @@ export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOf
 
     const agentNames = new Set();
     for (const id of active) {
-      for (const agent of byId.get(id).artifacts.agents) if (!dropped.has(droppedKey(id, 'agent', agent.name))) agentNames.add(agent.name);
+      for (const agent of partsOf(byId.get(id)).agents) if (!dropped.has(droppedKey(id, 'agent', agent.name))) agentNames.add(agent.name);
     }
     for (const record of ordered) {
       for (const entry of record.artifacts.builtins) {
@@ -588,13 +627,15 @@ export function resolvePackSet(names, { root = packsRoot, home, compat, agentsOf
     findings,
     // An agent the person turned off (config packChoices) is left out of every render, like a dropped one;
     // `agentsOff` lists those that existed, so screens and checks can show them as off.
-    agents: loaded.flatMap((record) => record.artifacts.agents.filter(({ name }) => kept(record.id, 'agent', name) && !agentIsOff(agentsOff, record.id, name)).map((agent) => ({ ...agent, pack: record.id }))),
-    agentsOff: loaded.flatMap((record) => record.artifacts.agents.filter(({ name }) => agentIsOff(agentsOff, record.id, name)).map(({ name }) => ({ pack: record.id, name }))),
-    servers: loaded.flatMap((record) => record.artifacts.servers.filter(({ name }) => kept(record.id, 'mcp', name)).map((server) => ({ ...server, pack: record.id, origin: record.origin }))),
-    skills: skillOrder.flatMap((record) => record.artifacts.skills.map(({ name, file }) => ({ pack: record.id, name, file, installed: kept(record.id, 'skill', name) }))),
+    agents: loaded.flatMap((record) => partsOf(record).agents.filter(({ name }) => kept(record.id, 'agent', name) && !agentIsOff(agentsOff, record.id, name)).map((agent) => ({ ...agent, pack: record.id }))),
+    agentsOff: loaded.flatMap((record) => partsOf(record).agents.filter(({ name }) => agentIsOff(agentsOff, record.id, name)).map(({ name }) => ({ pack: record.id, name }))),
+    servers: loaded.flatMap((record) => partsOf(record).servers.filter(({ name }) => kept(record.id, 'mcp', name)).map((server) => ({ ...server, pack: record.id, origin: record.origin }))),
+    skills: skillOrder.flatMap((record) => partsOf(record).skills.map(({ name, file }) => ({ pack: record.id, name, file, installed: kept(record.id, 'skill', name) }))),
     builtins: loaded.map((record) => ({ pack: record.id, entries: record.artifacts.builtins })),
-    modes: loaded.flatMap((record) => record.artifacts.modes.filter(({ name }) => kept(record.id, 'mode', name)).map((mode) => ({ ...mode, pack: record.id }))),
+    modes: loaded.flatMap((record) => partsOf(record).modes.filter(({ name }) => kept(record.id, 'mode', name)).map((mode) => ({ ...mode, pack: record.id }))),
     models: loaded.filter((record) => record.artifacts.models).map((record) => ({ pack: record.id, models: record.artifacts.models })),
+    recipes: loaded.flatMap((record) => partsOf(record).recipes.map((recipe) => ({ ...recipe, pack: record.id }))),
+    modulesOff: modulesOff.filter(({ pack }) => active.has(pack)),
     records: new Map(loaded.map((record) => [record.id, record])),
   };
 }
@@ -841,7 +882,7 @@ export function packAgentToggle({ home, pack, agent, enabled, config: given, pol
   if (isCoreAgent(pack, agent)) throw new PackError('agent-core', `Refused: ${agent} stays on: ${agent === 'coach' ? 'Create and Improve work through it' : 'every request goes through it'}.`);
   const required = (policies ?? readPolicies({ home }).policies).filter(({ policy }) => (policy?.packs?.required ?? []).includes(pack)).map(({ pack: owner }) => owner);
   if (required.length > 0) throw new PackError('agent-policy', `Refused: the policy of ${listed(required)} requires the ${pack} pack, so its agents stay on.`, required);
-  const resolved = resolvePackSet(selection, { home, agentsOff: readAgentsOff(next).off });
+  const resolved = resolvePackSet(selection, { home, agentsOff: readAgentsOff(next).off, modules: readModuleChoices(next).choices });
   const { blocking, named } = splitNeeds(agentNeeds(agent, { modes: resolved.modes }));
   if (blocking.length > 0) {
     const what = blocking.map((need) => `mode ${need.name} of the ${need.pack} pack`);
@@ -862,7 +903,7 @@ export function packAgentStates({ home, policies } = {}) {
   try { config = readUserConfig({ home }); } catch { config = {}; }
   const off = readAgentsOff(config).off;
   const selection = packSelection({ home, config }).names;
-  const modes = resolvePackSet(selection, { home, agentsOff: off }).modes;
+  const modes = resolvePackSet(selection, { home, agentsOff: off, modules: readModuleChoices(config).choices }).modes;
   let required = [];
   try { required = (policies ?? readPolicies({ home }).policies).flatMap(({ policy }) => policy?.packs?.required ?? []); } catch { required = []; }
   const states = new Map();
@@ -887,6 +928,102 @@ export function setPackAgentEnabled({ home, pack, agent, enabled, policies }) {
     const plan = packAgentToggle({ home, pack, agent, enabled, policies });
     if (!plan.unchanged) writeUserConfig(plan.config, { home });
     const { config: _config, ...rest } = plan;
+    return rest;
+  });
+}
+
+const partCounts = (parts) => Object.fromEntries(Object.entries(parts).map(([kind, names]) => [kind, names.length]));
+
+/**
+ * The optional modules of each pack that has some: `Map<pack, { modules, profiles, profile }>`. A module comes
+ * with `on`, `chosen` (the person decided, rather than the author's default), its parts by name, the words it
+ * adds to every turn, and `needed`: the loaded modes of other packs that have a step for one of its agents.
+ * Empty while the switch is off. packModuleChange stays the check that decides.
+ */
+export function packModuleStates({ home } = {}) {
+  const states = new Map();
+  if (!modulesOn(home)) return states;
+  let config = {};
+  try { config = readUserConfig({ home }); } catch { config = {}; }
+  const { choices } = readModuleChoices(config);
+  let modes = null;
+  for (const record of readPackRecords({ home })) {
+    if (record.skip || record.skipRules?.includes('pack-id-taken')) continue;
+    const modules = readModules(record.manifest);
+    if (!modules.length || recordModuleProblems(record).length) continue;
+    modes ??= resolvePackSet(packSelection({ home, config }).names, { home, modules: choices, agentsOff: readAgentsOff(config).off }).modes;
+    const list = moduleStates(modules, choices.get(record.id)).map((module) => {
+      const own = new Set(module.parts.modes);
+      const others = modes.filter((mode) => mode.pack !== record.id || !own.has(mode.name));
+      const needed = [...new Set(module.parts.agents.flatMap((agent) => splitNeeds(agentNeeds(agent, { modes: others })).blocking.map(({ name }) => name)))];
+      return { ...module, counts: partCounts(module.parts), words: loadedWords(modulePart(module, packArtifacts(record))).total, needed };
+    });
+    const profiles = readProfiles(record.manifest);
+    states.set(record.id, { modules: list, profiles, profile: activeProfile(profiles, list) });
+  }
+  return states;
+}
+
+/**
+ * The config change that turns one module of a pack on or off (`module`, `enabled`), or chooses a `profile`
+ * (`default` follows the author again), without writing it. Refused with a PackError that names the reason when:
+ * modules are switched off; the pack, module or profile is unknown; a coordinator mode that stays loaded has a
+ * step for an agent that would leave; what comes back collides with another pack; or an organisation policy says
+ * no. A policy that requires the pack does not lock its modules: what must stay belongs in the base of the pack.
+ * @returns {{ config, pack, module?, profile?, modules: Object<string, boolean>, changed: string[], unchanged, enabledPack }}
+ */
+export function packModuleChange({ home, pack, module, enabled, profile, config: given }) {
+  if (!modulesOn(home)) throw new PackError('feature-off', featureOffMessage('pack-modules'));
+  const config = given ?? readUserConfig({ home });
+  const record = readPackRecords({ home }).find((item) => item.id === pack && !item.skipRules?.includes('pack-id-taken'));
+  if (!record) throw new PackError('pack-unknown', `Unknown pack: ${pack}`);
+  const problems = record.skip ? [] : recordModuleProblems(record);
+  if (problems.length > 0) throw new PackError('pack-refused', `Refused: ${pack} does not load: ${problems.join(' ')}`, problems);
+  const modules = record.skip ? [] : readModules(record.manifest);
+  if (!modules.length) throw new PackError('module-unknown', `Pack ${pack} has no optional modules.`);
+  let set;
+  if (profile !== undefined) {
+    const profiles = readProfiles(record.manifest);
+    const wanted = profiles.find(({ id }) => id === profile);
+    if (!wanted && profile !== 'default') throw new PackError('module-unknown', `Pack ${pack} has no profile ${profile} (it has ${listed([...profiles.map(({ id }) => id), 'default'])}).`);
+    set = wanted ? Object.fromEntries(modules.map(({ id }) => [id, wanted.modules.includes(id)])) : null;
+  } else {
+    if (!modules.some(({ id }) => id === module)) throw new PackError('module-unknown', `Pack ${pack} has no module ${module} (it has ${listed(modules.map(({ id }) => id))}).`);
+    set = { [module]: Boolean(enabled) };
+  }
+  const before = moduleStates(modules, readModuleChoices(config).choices.get(pack));
+  const next = withModuleChoice(config, { pack, set });
+  const choices = readModuleChoices(next).choices;
+  const after = moduleStates(modules, choices.get(pack));
+  const changed = after.filter((item, index) => item.on !== before[index].on).map(({ id }) => id);
+  const selection = packSelection({ home, config: next }).names;
+  const result = {
+    config: next, pack, ...(profile !== undefined ? { profile } : { module, enabled: Boolean(enabled) }),
+    modules: Object.fromEntries(after.map(({ id, on }) => [id, on])), changed,
+    unchanged: changed.length === 0 && (profile === undefined || JSON.stringify(config[PACK_CHOICES_KEY] ?? null) === JSON.stringify(next[PACK_CHOICES_KEY] ?? null)),
+    enabledPack: selection.includes(pack),
+  };
+  if (changed.length === 0 || !result.enabledPack) return result;
+  const agentsOff = readAgentsOff(next).off;
+  const resolved = resolvePackSet(selection, { home, agentsOff, modules: choices });
+  for (const item of after.filter(({ id, on }) => !on && changed.includes(id))) {
+    for (const agent of item.parts.agents) {
+      const { blocking } = splitNeeds(agentNeeds(agent, { modes: resolved.modes }));
+      if (blocking.length > 0) throw new PackError('agent-needed', `Refused: cannot turn off ${item.id}: its agent ${agent} is a step of ${listed(blocking.map((need) => `mode ${need.name} of the ${need.pack} pack`))}.`, blocking);
+    }
+  }
+  const known = new Set(resolvePackSet(selection, { home, agentsOff, modules: readModuleChoices(config).choices }).findings.map(({ rule, message }) => `${rule}\0${message}`));
+  const fresh = resolved.findings.filter((finding) => finding.severity === 'error' && !known.has(`${finding.rule}\0${finding.message}`));
+  if (fresh.length > 0) throw new PackError('pack-refused', `Refused: ${fresh.map(({ message }) => message).join(' ')}`, fresh.map(({ message }) => message));
+  assertPolicyAllows({ home, before: config, after: next, action: `changing the modules of pack ${pack}` });
+  return result;
+}
+
+/** Writes the change packModuleChange plans, under the config lock. Returns what changed. */
+export function setPackModules({ home, ...choice }) {
+  return withUserConfigLock({ home }, () => {
+    const { config, ...rest } = packModuleChange({ home, ...choice });
+    if (!rest.unchanged) writeUserConfig(config, { home });
     return rest;
   });
 }

@@ -31,6 +31,11 @@ export const FEATURES = Object.freeze({
     title: 'Recipes in packs',
     summary: 'Tasks a pack writes as fixed steps and Cairn carries out itself, without a model: count, sum, compare and look up in your files, with the same answer every time (`cairn recipe`).',
   }),
+  'pack-modules': Object.freeze({
+    target: '1.3.0',
+    title: 'Optional modules in packs',
+    summary: 'Take only the parts of a pack you need: its author groups agents, skills and tools into modules, and you turn each one on or off, or pick a profile (`cairn pack modules`).',
+  }),
   'forecast-calendar': Object.freeze({
     target: '1.2.0',
     title: 'Forecast without days off',

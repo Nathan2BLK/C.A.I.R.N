@@ -10,7 +10,7 @@ export const G1_TARGET = -30; // product goal: credits per session down 30% or m
 
 export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
-  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
+  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'pack-modules': 'Choose the parts of a pack', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
   'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings', 'brain-adaptation': 'Choose the fields Cairn reads',
   'repair-file': 'Repair a file',
@@ -603,6 +603,26 @@ export function previewModel(name, data = {}, context = {}) {
       undo: UNDO.backup, followUp: null, blocked: null, job: false,
     };
   }
+  if (data.plan && name === 'pack-modules') {
+    // Optional modules of a pack, one by one or with a profile (config packChoices.<pack>.modules).
+    const p = data.plan;
+    const changed = (p.install && p.install.changed) || [];
+    const turned = (on) => (p.changed || []).filter((id) => p.modules[id] === on);
+    const what = [turned(true).length ? `turns on ${turned(true).join(', ')}` : null, turned(false).length ? `turns off ${turned(false).join(', ')}` : null].filter(Boolean).join(' and ');
+    return {
+      summary: p.unchanged ? 'It is already that way. Nothing changes.'
+        : !what ? 'The same parts stay on; Cairn keeps your choice when the pack is updated.'
+          : p.enabledPack ? `In the ${p.pack} pack, this ${what}, then applies the install: ${plural(changed.length, 'file')} change. A backup is kept.`
+            : `In the ${p.pack} pack, this ${what}. The pack is off, so your tools change only when you turn it on.`,
+      changes: [
+        ...(p.unchanged ? [] : [{ path: '~/.cairn/config.json', op: 'modify', lines: p.profile === 'default' ? [{ type: 'del', text: `"packChoices": { "${p.pack}": { "modules": … } }` }]
+          : [{ type: 'add', text: `"packChoices": { "${p.pack}": { "modules": ${JSON.stringify(p.profile ? p.modules : { [p.module]: p.enabled })} } }` }] }]),
+        ...changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
+      ],
+      more: Math.max(0, changed.length - 40), command: data.command, reversible: true,
+      undo: `Choose the parts again the same way. ${UNDO.backup}`, followUp: null, notes: [], blocked: null, job: false,
+    };
+  }
   if (data.plan && name === 'pack-agent') {
     // One agent of a pack on or off (config packChoices): the rest of the pack stays as it is.
     const p = data.plan;
@@ -678,6 +698,10 @@ export function resultToast(name, data = {}) {
     return { tone: failed ? 'error' : manual ? 'warn' : 'ok', title: failed ? `${plural(failed, 'fix', 'fixes')} failed` : `${plural(r.results.length, 'fix', 'fixes')} done`, body: manual ? `${plural(manual, 'finding')} left for you: see Health.` : 'Health is checked again.' };
   }
   if (name === 'pack-agent' && r && r.agent) return { tone: 'ok', title: `${r.agent} is ${r.enabled ? 'on' : 'off'} in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : 'Your tools follow when the pack is on.' };
+  if (name === 'pack-modules' && r && r.modules) {
+    const on = Object.values(r.modules).filter(Boolean).length;
+    return { tone: 'ok', title: `${on} of ${plural(Object.keys(r.modules).length, 'module')} on in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : r.enabledPack ? 'Your choice is kept.' : 'Your tools follow when the pack is on.' };
+  }
   if (name === 'repair-file' && r && r.file) return repairToast(r);
   if (name === 'schedule-set') return { tone: 'ok', title: r.enabled ? 'The task is on' : 'The task is off' };
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }

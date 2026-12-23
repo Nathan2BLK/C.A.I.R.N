@@ -51,6 +51,7 @@ export const ACTION_META = {
   'pack-enable': { title: 'Turn on a pack', verb: 'Turn on' },
   'pack-disable': { title: 'Turn off a pack', verb: 'Turn off', tone: 'danger' },
   'pack-agent': { title: 'Switch an agent of a pack', verb: 'Apply' },
+  'pack-modules': { title: 'Choose the parts of a pack', verb: 'Apply' },
   'proposal-accept': { title: 'Accept this improvement', verb: 'Accept' },
   'proposal-reject': { title: 'Reject this improvement', verb: 'Reject', tone: 'danger' },
   'proposal-revert': { title: 'Revert this improvement', verb: 'Revert', tone: 'danger' },

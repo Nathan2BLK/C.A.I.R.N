@@ -10,8 +10,7 @@ export const recipesOff = (options) => (featureOn('pack-recipes', options) ? nul
 /** The recipes of the enabled packs, each with its `pack`, in pack order. Empty while the switch is off. */
 export function enabledRecipes({ home, env } = {}) {
   if (recipesOff({ home, env })) return [];
-  const resolved = resolvePackSet(enabledPackNames({ home }), { home });
-  return resolved.loaded.flatMap((id) => (resolved.records.get(id)?.artifacts?.recipes ?? []).map((recipe) => ({ ...recipe, pack: id })));
+  return resolvePackSet(enabledPackNames({ home }), { home }).recipes;
 }
 
 /** The recipe called `name`, or `<pack>:<name>` when two packs use the same name. */

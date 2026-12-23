@@ -16,7 +16,7 @@ import { MODEL_TOOLS, TIERS, agentModel, defaultModelsConfig, effectiveTier, val
 import { withPackModels } from '../config/pack-models.mjs';
 import { cairnHome } from '../install/state.mjs';
 import {
-  BASE_PACK, PackError, packSelection, readPackRecords, selectedPackAgents, selectedPackModels, withPacksHome,
+  BASE_PACK, PackError, packSelection, readPackRecords, selectedPackAgents, selectedPackModels, withPacksHome, withPlannedChoices,
 } from '../packs.mjs';
 import { PERSONAL_PACK } from '../personal/pack.mjs';
 import { compareVersions, parseVersion } from '../spec/semver.mjs';
@@ -151,7 +151,12 @@ function modelsOf(config) {
  * `policy-pack-not-allowed`, `policy-pack-required`, `policy-model-tier`, `policy-model-not-allowed`,
  * `policy-preset-required`, `policy-cairn-version`.
  */
-export function policyViolations({ home, config, policies, version = currentVersion() } = {}) {
+export function policyViolations(options = {}) {
+  // A config not written yet is judged with the agents and modules it chooses, not with those of the file.
+  return options.config ? withPlannedChoices(options.config, () => violationsOf(options)) : violationsOf(options);
+}
+
+function violationsOf({ home, config, policies, version = currentVersion() }) {
   const root = cairnHome(home);
   return withPacksHome(root, () => {
     const list = policies ?? readPolicies({ home: root }).policies;

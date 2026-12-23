@@ -89,7 +89,7 @@
       "agents",
       "skills"
      ],
-     "description": "An example pack kept in its own repository: one agent and one skill.",
+     "description": "An example pack kept in its own repository, with two optional parts.",
      "descriptionSource": "pack.json",
      "contents": {
       "agents": [
@@ -98,16 +98,41 @@
         "tier": "standard",
         "description": "Plan a river trip from gauges, weather and the club rules.",
         "off": false
+       },
+       {
+        "name": "boat-keeper",
+        "tier": "light",
+        "description": "Look after the boats: checks, repairs due and who has the keys.",
+        "off": false
+       },
+       {
+        "name": "map-maker",
+        "tier": "standard",
+        "description": "Draw a map of a river section with its access points and hazards.",
+        "off": false
        }
       ],
       "skills": [
        {
         "name": "gauge-read",
         "description": "Read a river gauge and say if the level is safe."
+       },
+       {
+        "name": "tie-knots",
+        "description": "Pick the right knot for a job and explain it step by step."
+       },
+       {
+        "name": "map-legend",
+        "description": "Write the legend of a river map with the usual symbols."
        }
       ],
       "modes": [],
-      "mcp": [],
+      "mcp": [
+       {
+        "name": "map-server",
+        "purpose": "Search and read public maps."
+       }
+      ],
       "instructions": false,
       "presets": [],
       "branding": null,
@@ -122,6 +147,96 @@
        "engines": []
       },
       "problems": []
+     },
+     "choice": {
+      "modules": [
+       {
+        "id": "boats",
+        "title": "Boats",
+        "description": "For people who look after the boats.",
+        "default": true,
+        "on": true,
+        "chosen": false,
+        "parts": {
+         "agents": [
+          "boat-keeper"
+         ],
+         "skills": [
+          "tie-knots"
+         ],
+         "modes": [],
+         "mcp": [],
+         "recipes": []
+        },
+        "counts": {
+         "agents": 1,
+         "skills": 1,
+         "modes": 0,
+         "mcp": 0,
+         "recipes": 0
+        },
+        "words": 14,
+        "needed": []
+       },
+       {
+        "id": "maps",
+        "title": "Maps",
+        "description": "For people who draw and check river maps.",
+        "default": false,
+        "on": false,
+        "chosen": false,
+        "parts": {
+         "agents": [
+          "map-maker"
+         ],
+         "skills": [
+          "map-legend"
+         ],
+         "modes": [],
+         "mcp": [
+          "map-server"
+         ],
+         "recipes": []
+        },
+        "counts": {
+         "agents": 1,
+         "skills": 1,
+         "modes": 0,
+         "mcp": 1,
+         "recipes": 0
+        },
+        "words": 17,
+        "needed": []
+       }
+      ],
+      "profiles": [
+       {
+        "id": "keeper",
+        "title": "Boat keeper",
+        "description": "",
+        "modules": [
+         "boats"
+        ]
+       },
+       {
+        "id": "cartographer",
+        "title": "Map maker",
+        "description": "",
+        "modules": [
+         "maps"
+        ]
+       },
+       {
+        "id": "everything",
+        "title": "Everything",
+        "description": "",
+        "modules": [
+         "boats",
+         "maps"
+        ]
+       }
+      ],
+      "profile": "keeper"
      }
     },
     {

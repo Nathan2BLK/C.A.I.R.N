@@ -1,5 +1,5 @@
 import { assertPolicyAllows } from '../../core/policy/org.mjs';
-import { listPackDefinitions, packAgentToggle, packFindings, packStatus, packToggle, readPackRecords, renamedPackMessage, setPackAgentEnabled, setPackEnabled } from '../../core/packs.mjs';
+import { listPackDefinitions, packAgentToggle, packFindings, packModuleChange, packModuleStates, modulesOn, packStatus, packToggle, readPackRecords, renamedPackMessage, setPackAgentEnabled, setPackEnabled, setPackModules } from '../../core/packs.mjs';
 import { PackSourceError, addPack, removePack, updatePack } from '../../core/pack-source/add.mjs';
 import { SCAFFOLD_KINDS, scaffoldPack } from '../../core/pack-source/scaffold.mjs';
 import { applyPackUpdates, checkPackUpdates, syncPacks } from '../../core/pack-source/updates.mjs';
@@ -9,6 +9,7 @@ import { formatNeeds, needsReport } from '../../core/pack-source/needs.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { PackIndexError, loadPackIndex, searchPackIndex, shippedPackIds } from '../../core/pack-source/pack-index.mjs';
+import { featureOffMessage } from '../../core/features.mjs';
 import { currentVersion } from '../../core/version.mjs';
 import { findVault } from '../../core/brain/config.mjs';
 import { migratePack } from '../../core/pack-source/migrate.mjs';
@@ -31,9 +32,27 @@ function followPackBrains(home, dryRun) {
   }
 }
 
+// The modules of a pack as text: what is on, what each brings and what it costs every turn.
+const PART_LABELS = { agents: 'agent', skills: 'skill', modes: 'mode', mcp: 'MCP server', recipes: 'recipe' };
+function formatModules({ modules, profiles, profile }) {
+  const brings = (counts) => Object.entries(counts).filter(([, count]) => count).map(([kind, count]) => `${count} ${PART_LABELS[kind]}${count > 1 ? 's' : ''}`).join(', ');
+  return [
+    ...modules.flatMap((module) => [
+      `${module.on ? '[on] ' : '[off]'} ${module.id}: ${module.title}${module.chosen ? '' : ' (as the author proposes)'}`,
+      `      ${module.description}`,
+      `      ${brings(module.counts)}; about ${module.words} words on every turn.${module.needed.length ? ` Needed by the mode ${module.needed.join(', ')}.` : ''}`,
+    ]),
+    ...(profiles.length ? ['', 'Profiles:', ...profiles.map((item) => `${item.id === profile ? '*' : ' '} ${item.id}: ${item.title} (${item.modules.join(', ') || 'the base only'})`)] : []),
+    '', 'What no module names is always there.',
+  ];
+}
+
 const USAGE = `pack requires one of:
   list | info <name> | enable <name> [--force] | disable <name>      [--dry-run] [--home <dir>]
   agent <pack> <agent> on|off                                        [--dry-run] [--home <dir>]
+  modules <pack>                                                     [--json] [--home <dir>]
+  module <pack> <module> on|off                                      [--dry-run] [--home <dir>]
+  profile <pack> <profile | default>                                 [--dry-run] [--home <dir>]
   new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds ${SCAFFOLD_KINDS.join(',')}]
   validate [<folder>] [--strict] [--json] [--org]
   card <name | folder> [--check] [--json] [--org] [--home <dir>]
@@ -50,6 +69,7 @@ const VALUE_OPTIONS = new Set(['--home', '--dir', '--title', '--description', '-
 const FLAG_OPTIONS = new Set(['--dry-run', '--strict', '--json', '--org', '--all', '--force', '--yes', '--check', '--write']);
 const ALLOWED = {
   list: ['--home'], info: ['--home'], agent: ['--home', '--dry-run'], enable: ['--home', '--dry-run', '--force'], disable: ['--home', '--dry-run'],
+  modules: ['--home', '--json'], module: ['--home', '--dry-run'], profile: ['--home', '--dry-run'],
   new: ['--dir', '--title', '--description', '--kinds'],
   validate: ['--strict', '--json', '--org'],
   card: ['--home', '--check', '--json', '--org'],
@@ -197,6 +217,7 @@ export async function runPack(args) {
       const counts = measured.counts;
       console.log(`  Holds ${counts.agents} agent(s), ${counts.skills} skill(s), ${counts.modes} mode(s), ${counts.mcp} MCP server(s) (${counts.managedMcp} written into your tools)${counts.recipes ? `, ${counts.recipes} recipe(s) Cairn runs itself` : ''}.`);
       console.log(`  Loaded every turn once enabled: about ${measured.loadedWords.total} words (${measured.loadedWords.rosterWords} roster, ${measured.loadedWords.modeWords} modes${measured.loadedWords.recipeWords ? `, ${measured.loadedWords.recipeWords} recipes` : ''}).`);
+      if (measured.modules) console.log(`  Optional modules: ${measured.modules.map((module) => `${module.title} (${module.id}${module.default ? '' : ', off at first'}, ${module.loadedWords} words)`).join('; ')}.`);
       console.log(`  Contacts: ${measured.hosts.length ? measured.hosts.join(', ') : 'no host in its MCP declarations'}.`);
       for (const line of formatNeeds(needs, { id: pack.id })) console.log(line);
       for (const finding of findings) console.log(`${finding.severity === 'info' ? 'info ' : 'warn '} ${finding.rule}: ${finding.message}`);
@@ -285,6 +306,30 @@ export async function runPack(args) {
       print({ ...result, ...(dryRun ? { dryRun: true } : {}) });
       if (result.unchanged) console.error(`${agent} of ${name} is already ${state}: nothing to do.`);
       else if (!dryRun && result.enabledPack) console.error(`Run \`cairn install --apply\` to ${enabled ? 'add' : 'remove'} ${agent} in your tools.`);
+      return 0;
+    }
+    if (command === 'modules') {
+      if (!name || extra.length > 0) throw new Error('pack modules requires one pack name');
+      if (!modulesOn(home)) throw new Error(featureOffMessage('pack-modules'));
+      if (!listPackDefinitions({ home }).some((entry) => entry.name === name)) throw new Error(`Unknown pack: ${name}`);
+      const state = packModuleStates({ home }).get(name) ?? { modules: [], profiles: [], profile: null };
+      if (values['--json']) { print({ pack: name, ...state }); return 0; }
+      if (!state.modules.length) { console.log(`${name} has no optional modules: it is one piece.`); return 0; }
+      for (const line of formatModules(state)) console.log(line);
+      return 0;
+    }
+    if (command === 'module' || command === 'profile') {
+      // Optional modules (config packChoices.<pack>.modules): one at a time, or all of them with a profile.
+      const [target, state] = extra;
+      if (command === 'module' && (!name || !target || !['on', 'off'].includes(state) || extra.length > 2)) throw new Error('pack module requires <pack> <module> on|off');
+      if (command === 'profile' && (!name || !target || extra.length > 1)) throw new Error('pack profile requires <pack> <profile | default>');
+      const choice = command === 'module' ? { pack: name, module: target, enabled: state === 'on' } : { pack: name, profile: target };
+      const plan = dryRun ? packModuleChange({ home, ...choice }) : setPackModules({ home, ...choice });
+      const { config: _config, ...result } = plan;
+      print({ ...result, ...(dryRun ? { dryRun: true } : {}) });
+      if (result.unchanged) console.error(`${name} is already that way: nothing to do.`);
+      else if (!result.enabledPack) console.error(`Kept for when ${name} is on: \`cairn pack enable ${name}\`.`);
+      else if (!dryRun && result.changed.length) console.error('Run `cairn install --apply` to follow in your tools.');
       return 0;
     }
     if (command === 'remove') {

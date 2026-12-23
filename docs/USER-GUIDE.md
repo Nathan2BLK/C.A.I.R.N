@@ -163,6 +163,7 @@ cairn config get preferences.earlyFeatures
 |---|---|---|
 | `brain-map` | The Map tab of each brain | 1.2 |
 | `brain-adaptation` | [How Cairn reads a brain in another format](#how-cairn-reads-it-the-adaptation-card): `cairn brain adaptation` | 1.2 |
+| `pack-modules` | [Optional modules in packs](#take-only-the-parts-of-a-pack-you-need): turn the parts of a pack on or off, or pick a profile | 1.3 |
 | `pack-recipes` | [Recipes in packs](#recipes-exact-answers-without-a-model): fixed steps Cairn carries out itself, without a model | 1.2 |
 | `forecast-calendar` | The usage forecast without weekends and holidays | 1.2 |
 
@@ -747,6 +748,23 @@ A pack is the smallest thing you turn on, but you do not have to take every agen
 This works in Cairn's own packs too: `brain-keeper` and `researcher` in Cairn core, `committer` and `docs-keeper` in the development pack, `presenter` and `designer` in the creative pack. When a mode or a skill mentions an agent you turned off, it keeps working: the coordinator does the step itself if it is small, or tells you the agent is off. The preview names the modes concerned.
 
 Some agents stay with their pack, and the screen says why: the coordinator and the coach (Cairn itself works through them), an agent that is a step of a mode's sequence (`planner`, `developer` and `qa`: the mode cannot run without them), and the agents of a pack your organisation's policy requires. In the last two cases, turn the whole pack off instead if you can do without it.
+
+### Take only the parts of a pack you need
+
+> **Early feature.** This arrives in Cairn 1.3. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures pack-modules` (see [Early features](#early-features)).
+
+The author of a pack can group its agents, skills, modes, MCP servers and recipes into optional modules. Such a pack has a **Take only what you need** section on its page: one switch for each module, with what it brings and the words it adds to every message, and buttons that choose the modules for a role in one go. A part that is off leaves your tools completely. What no module names is always there.
+
+```powershell
+cairn pack modules <pack>                  # what is on, what each brings, the profiles
+cairn pack module <pack> <module> off      # one module
+cairn pack profile <pack> <profile>        # all of them for a role; "default" follows the author again
+cairn install --apply
+```
+
+Your choice stays when the pack is updated. A pack without modules works as before, and so does a pack with modules on an older Cairn: everything in it is on.
+
+**You write a pack for several specialties?** Keep one pack, with one brain, and add modules rather than splitting it. Put what everyone needs in no module at all. Make one module for each specialty, not one for each agent: three to six are easy to choose from. In a pack people already use, leave `default` out, so nothing disappears for them. [The format](SPEC.md#modules) has an example; `cairn pack validate` says what is wrong.
 
 ### See what is inside a pack
 
