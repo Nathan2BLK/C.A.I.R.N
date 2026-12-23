@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { parseJson } from '../core/fs/json.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli', 'bin', 'cairn.mjs');
 const MODEL = 'sonnet';
@@ -17,7 +18,7 @@ function home(name, { cairn = false, everyPack = false } = {}) {
   const dir = join(base, name);
   mkdirSync(join(dir, 'project'), { recursive: true });
   const run = (...args) => execFileSync(process.execPath, [CLI, ...args, '--home', dir], { env: envFor(dir), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
-  if (everyPack) for (const pack of JSON.parse(run('pack', 'list'))) if (!pack.enabled) run('pack', 'enable', pack.name);
+  if (everyPack) for (const pack of parseJson(run('pack', 'list'))) if (!pack.enabled) run('pack', 'enable', pack.name);
   if (cairn) run('install', '--apply');
   return dir;
 }
@@ -32,7 +33,7 @@ function measure(dir, extra = []) {
     child.on('error', (error) => end(fail, error));
     child.on('exit', (code) => end(fail, new Error(`Claude Code stopped (${code})`)));
     createInterface({ input: child.stdout }).on('line', (text) => {
-      let message; try { message = JSON.parse(text); } catch { return; }
+      let message; try { message = parseJson(text); } catch { return; }
       const answer = message.type === 'control_response' ? message.response : null;
       if (answer?.subtype === 'error') end(fail, new Error(String(answer.error).slice(0, 200)));
       else if (answer?.request_id === 'start') ask('context', { subtype: 'get_context_usage', detail: 'summary' });
