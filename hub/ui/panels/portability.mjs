@@ -71,6 +71,7 @@ function Page() {
         <p>After a tool updates, type this in a terminal. It starts each program once, in a temporary folder, on a stand-in model: no account, no credits, a few seconds. Cairn never starts it by itself.</p>
         <${CommandHint} cmd=${CHECK_COMMAND} />
       </section>` : null}
+    ${model.leftAlone.length ? html`<p class="cp-portability-line">Left alone, as you asked in Setup: ${model.leftAlone.join(', ')}.</p>` : null}
     ${model.absent.length ? html`<p class="cp-portability-line">Not on this computer: ${model.absent.join(', ')}.</p>` : null}
   </div>`;
 }

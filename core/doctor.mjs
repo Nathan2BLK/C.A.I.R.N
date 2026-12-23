@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { loadNodeSqlite } from './node-sqlite.mjs';
 import { dirname, join, resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { detectTools, leadTool } from './tools/presence.mjs';
 import { readIgnoredTools } from './tools/ignored.mjs';
 import { findVault, loadVaultConfig } from './brain/config.mjs';
@@ -15,8 +14,8 @@ import { markedBlocksIntact } from './install/blocks.mjs';
 import { foreignManifest } from './install/install.mjs';
 import { lockStatus } from './install/lock.mjs';
 import { manifestVersionWarning } from './install/install.mjs';
-import { userHome, vscodeConfigDirectory } from './install/paths.mjs';
-import { cairnHome, envCairnHome, readJson, sha256 } from './install/state.mjs';
+import { isRealProfile, userHome, vscodeConfigDirectory } from './install/paths.mjs';
+import { cairnHome, readJson, sha256 } from './install/state.mjs';
 import { mcpStatus } from './mcp/status.mjs';
 import { installPackNames, packFindings, readPackRecords, userLayerEnabled, withPackReads, withPacksHome } from './packs.mjs';
 import { PERSONAL_PACK, personalKinds, personalProblems } from './personal/pack.mjs';
@@ -24,12 +23,6 @@ import { policyReport } from './policy/org.mjs';
 import { assessNodeVersion } from './security/node-policy.mjs';
 import { configPath, configWarnings, readConfigFile, validateConfig } from './config.mjs';
 import { git as safeGit } from './security/git.mjs';
-
-// Is `root` the real Cairn home of this profile (not a test or sandbox home)? Same rule as
-// core/install/paths.mjs vscodeAppData: only then are PATH, %LOCALAPPDATA% and the registry read.
-function isRealProfile(root, env) {
-  return resolve(root) === resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
-}
 
 const COPILOT_NAME = { app: 'GitHub Copilot app', cli: 'Copilot CLI', 'app,cli': 'GitHub Copilot app and CLI' };
 
