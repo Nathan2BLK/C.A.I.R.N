@@ -70,7 +70,6 @@ test('context: Claude Code gives the total, the point where it summarises and th
   assert.deepEqual(view.parts.find((part) => part.id === 'agents').items, [{ name: 'cairn', tokens: 2000 }]);
   assert.equal(state.context.cacheTtl, 3600);
   assert.ok(state.context.calledAt);
-  assert.equal(state.updatedAt, state.agents[0].end ?? state.updatedAt, 'reading the context is not activity');
 
   const row = JSON.stringify(sessionSummary(state).context);
   assert.doesNotMatch(row, /CLAUDE\.md|big/, 'the list keeps numbers, not names');
@@ -132,6 +131,14 @@ test('context: a large fall is a summary the tool made; growth starts again from
 test('context: what each turn cost comes from the running total, also after a session is reopened', () => {
   const state = session({ turns: [{ used: 20_000, cost: 0.1 }, { used: 30_000, cost: 0.25 }, { used: 40_000, cost: 0.05 }] });
   assert.deepEqual(contextView(state).cost.turns.map((turn) => Number(turn.costUsd.toFixed(2))), [0.1, 0.15, 0.05]);
+});
+
+test('context: reading it is not activity: it never keeps a session from going to sleep', () => {
+  const state = session({ turns: [{ used: 20_000 }] });
+  const before = state.updatedAt;
+  applyEvent(state, { seq: 99, at: at(500), type: 'context', used: 21_000, parts: [] });
+  assert.equal(state.context.used, 21_000);
+  assert.equal(state.updatedAt, before);
 });
 
 test('advice: nothing is said about a small conversation', () => {

@@ -183,7 +183,7 @@ team*.
 Every message sends the whole conversation again, with everything the tool loads. A long conversation costs more and
 the model finds things in it less well. Cairn shows it while you work, and says something before the waste, not after.
 
-- **The gauge** under the message box says how full the conversation is. 100 % is the point where the tool summarises
+- **The gauge** under the message box says how full the conversation is. 100% is the point where the tool summarises
   it by itself. Click it for the **Usage** tab: what fills it (the tool itself, instruction files, the team, skills,
   connected services, the conversation), the largest entries of each part, about how many messages still fit, and what
   each message cost.
