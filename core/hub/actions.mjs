@@ -873,13 +873,15 @@ export async function runAction(name, body, hub) {
   if (name === 'brain-sync') {
     // Save a brain to its git remote (push), bring the remote's commits (pull), or only check it (fetch).
     // `reason` is the commit message (the confirm dialog's optional text field).
-    checkKeys(name, body, ['id', 'op', 'reason', 'keepPrivateLocal']);
+    checkKeys(name, body, ['id', 'op', 'reason', 'keepPrivateLocal', 'trustEncryption']);
     const id = requireString(body, 'id', BRAIN_ID_PATTERN);
     const op = body.op ?? 'push';
     if (!['push', 'pull', 'fetch'].includes(op)) bad('op must be push, pull or fetch');
     if (body.reason !== undefined && body.reason !== null && (typeof body.reason !== 'string' || body.reason.length > 500)) bad('reason must be a short text');
     if (body.keepPrivateLocal !== undefined && typeof body.keepPrivateLocal !== 'boolean') bad('keepPrivateLocal must be true or false');
     const keepPrivateLocal = body.keepPrivateLocal === true;
+    if (body.trustEncryption !== undefined && typeof body.trustEncryption !== 'boolean') bad('trustEncryption must be true or false');
+    const trustEncryption = body.trustEncryption === true;
     data.requireVault();
     const found = knownBrains(data.vault).find((brain) => brain.id === id);
     if (!found) throw new HubError(404, 'not_found', `No brain named ${id}.`);
@@ -901,12 +903,12 @@ export async function runAction(name, body, hub) {
     }
     const planOf = op === 'push' ? pushPlan : pullPlan;
     if (preview) {
-      const plan = planOf(brain, { message: body.reason, keepPrivateLocal });
+      const plan = planOf(brain, { message: body.reason, keepPrivateLocal, trustEncryption });
       return { status: 200, notes: plan.notes, data: { action: name, preview: true, plan, command: plan.command ?? null, writes: plan.blocked ? [] : [op === 'push' ? `${plan.target} (the remote)` : brain.path] } };
     }
     let result;
     const started = performance.now();
-    try { result = await data.gitWork(op, brain, body.reason, { keepPrivateLocal }); } catch (error) {
+    try { result = await data.gitWork(op, brain, body.reason, { keepPrivateLocal, trustEncryption }); } catch (error) {
       logEvent('brain.sync', { op, brain: brainAlias(home, id), ok: false, ms: performance.now() - started, ...errorInfo(error) }, { home, level: 'error' });
       fail(error);
     }

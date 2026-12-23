@@ -507,8 +507,10 @@ export function previewModel(name, data = {}, context = {}) {
       blocked: p.blocked ? (problems.length ? `${problems.length === 1 ? '1 file' : `${problems.length} files`} must not leave this computer as they are` : p.blocked) : null,
       blockedList: problems,
       blockedFix: pushFix(p.problems || []),
-      retryWith: p.privateNotes && p.privateNotes.canKeepLocal
-        ? { label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } } : null,
+      retryWith: [
+        ...(p.privateNotes && p.privateNotes.canKeepLocal ? [{ label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } }] : []),
+        ...(p.privateNotes && p.privateNotes.canTrustEncryption ? [{ label: `It is encrypted with ${p.privateNotes.encryption.label === 'other' ? 'another tool' : p.privateNotes.encryption.label}, I am sure: send ${p.privateNotes.count === 1 ? 'it' : 'them'}`, params: { trustEncryption: true } }] : []),
+      ],
       job: false,
     };
   }

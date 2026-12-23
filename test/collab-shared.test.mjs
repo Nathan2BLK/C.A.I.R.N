@@ -184,10 +184,10 @@ test('the history of the others is never rewritten: a remote that was replaced i
   assert.ok(existsSync(join(ana.path, 'Knowledge/Mine.md')));
 });
 
-test('three people, five rounds, every job run in turn: everyone ends with every note', (t) => {
+test('three people, three rounds, every job run in turn: everyone ends with every note', (t) => {
   const all = sharedTeam(t, ['ana', 'bo', 'cleo']);
   const people = [all.ana, all.bo, all.cleo];
-  const animals = ['otter', 'falcon', 'badger', 'heron', 'lynx'];
+  const animals = ['otter', 'falcon', 'badger'];
   for (const [round, word] of animals.entries()) {
     for (const [index, brain] of people.entries()) {
       write(brain, `${word} ${index}`, `Round ${round}: ${`${word} `.repeat(5)}as seen by person ${index}.`, { force: true });

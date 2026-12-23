@@ -129,6 +129,8 @@ test("rule 'block' refuses private notes in clear even to a private repository; 
   assert.match(pushPlan(strict, { visibility: PRIVATE }).blocked, /privacy-red/);
   writeFileSync(join(brain, '.gitattributes'), 'j.md filter=git-crypt diff=git-crypt\n');
   assert.equal(detectEncryption(brain), 'git-crypt');
+  assert.match(pushPlan(strict, { visibility: PRIVATE }).blocked, /privacy-red/, 'the line alone encrypts nothing');
+  git(brain, 'config', 'filter.git-crypt.clean', '"git-crypt" clean');
   const plan = pushPlan(strict, { visibility: PRIVATE });
   assert.equal(plan.blocked, null);
   assert.equal(plan.privateNotes.encrypted, 1);
