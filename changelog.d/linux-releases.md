@@ -7,4 +7,5 @@
 - **Linux downloads on every release**: `Cairn-linux-x64.deb` and `Cairn-linux-x64.AppImage`, with their checksums. The AppImage updates its own file. For the `.deb`, your system asks for your password; close that prompt and nothing changes.
 
 ### Fixed
-- On Linux, `Cairn --uninstall-cleanup` stops Cairn and turns off its start at sign-in, and a removed app no longer leaves a sign-in entry that fails.
+- On Linux, `Cairn --uninstall-cleanup` stops Cairn and turns off its start at sign-in, and removing the `.deb` stops the Cairn that runs from it. A removed app no longer leaves a sign-in entry that fails.
+- On Linux, the `.deb` installs what checking for new versions needs on a minimal system, and Cairn sits in a category of your applications menu.

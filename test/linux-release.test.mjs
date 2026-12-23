@@ -80,3 +80,18 @@ test('desktop workflow: without CAIRN_LINUX_RELEASES a release has no Linux step
   assert.match(publish, /needs\.windows\.result == 'success' && needs\.sign\.result == 'success'/);
   assert.match(publish, /if \(\$env:LINUX -eq 'success'\) \{\n\s+foreach \(\$package in/);
 });
+
+test('the Linux workflow opens, installs, removes and updates what a release ships, as the Windows one does', () => {
+  const linux = readFileSync(fileURLToPath(new URL('../.github/workflows/desktop-linux.yml', import.meta.url)), 'utf8');
+  for (const script of ['desktop-ui-smoke-webdriver.mjs', 'desktop-install-smoke.mjs', 'desktop-distro-smoke.sh', 'desktop-update-smoke.mjs', 'desktop-password-smoke.sh']) {
+    assert.ok(linux.includes(`scripts/${script}`), `${script} runs`);
+  }
+  assert.doesNotMatch(linux, /continue-on-error/, 'a failed check fails the build');
+});
+
+test('removing the .deb stops Cairn, updating it does not, and it brings the certificates its updates need', () => {
+  const file = (path) => readFileSync(fileURLToPath(new URL(`../desktop/src-tauri/${path}`, import.meta.url)), 'utf8');
+  const { deb } = JSON.parse(file('tauri.linux.conf.json')).bundle.linux;
+  assert.ok(deb.depends.includes('ca-certificates'));
+  assert.match(file(deb.preRemoveScript), /^#!\/bin\/sh\n[\s\S]*\n\[ "\$1" = remove \] \|\| exit 0\n/);
+});

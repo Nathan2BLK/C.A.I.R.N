@@ -1,7 +1,8 @@
 # The Cairn desktop app on Linux: builds the .deb and the AppImage, installs the .deb on a clean Ubuntu,
-# starts the app like a person does (real WebKitGTK window under a virtual screen), keeps a screenshot of
-# the Home screen, and updates an older version of each package. Nothing here publishes or signs anything.
-# Read-only token, no secret: pull requests reach this workflow. Runs on drafts too.
+# starts the app like a person does (real WebKitGTK windows under a virtual screen), goes through every screen,
+# installs and removes it, opens it on other distributions, and updates an older version of each package, the
+# .deb behind the password prompt of a real desktop. Nothing here publishes or signs anything.
+# Read-only token, no secret: pull requests reach this workflow. Like the Windows installer, not on drafts.
 #
 # `release: true` builds what a release ships: the version as it is, signed updates on, no cache. The
 # Desktop app workflow calls it that way on a version tag, once the repository variable
@@ -13,12 +14,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'desktop/**'
+      - 'hub/**'
+      - 'core/hub/**'
+      - 'core/service/**'
       - '.github/workflows/desktop-linux.yml'
-      - 'scripts/desktop-stage.mjs'
-      - 'scripts/desktop-ui-smoke-webdriver.mjs'
-      - 'scripts/desktop-update-smoke.mjs'
-      - 'core/hub/launch.mjs'
-      - 'core/service/autostart.mjs'
+      - 'scripts/desktop-*'
       - 'scripts/rust-notices.mjs'
   workflow_dispatch:
     inputs:
@@ -45,6 +45,7 @@ env:
 jobs:
   linux:
     name: desktop / linux packages and window
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     permissions:
@@ -70,7 +71,7 @@ jobs:
       - name: System libraries and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver xdotool desktop-file-utils libglib2.0-bin
       - name: Stage Cairn and Node.js (pinned, hash-checked)
         id: stage
         env:
@@ -164,7 +165,16 @@ jobs:
           head -3 "$shim"
           HOME="$RUNNER_TEMP/profile-window" "$shim" --version
           HOME="$RUNNER_TEMP/profile-window" "$RUNNER_TEMP/profile-window/.local/bin/brain" --help
-      - name: Keep the screenshot
+      # Last: it removes the package (scripts/desktop-install-smoke.mjs).
+      - name: Install, open from the menu, sign in, install again, remove
+        timeout-minutes: 6
+        env:
+          DEB: ${{ steps.built.outputs.deb }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile-install"
+          export HOME="$RUNNER_TEMP/profile-install" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- node scripts/desktop-install-smoke.mjs --deb "$DEB"
+      - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -180,6 +190,16 @@ jobs:
           path: packages/*
           if-no-files-found: error
           retention-days: 14
+
+      # For the jobs that open the app elsewhere.
+      - name: Hand over tauri-driver
+        run: cp "$(command -v tauri-driver)" "$RUNNER_TEMP/tauri-driver"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cairn-desktop-linux-driver
+          path: ${{ runner.temp }}/tauri-driver
+          if-no-files-found: error
+          retention-days: 1
 
   # The packages are built on Ubuntu 22.04 (an old glibc runs everywhere), but the .deb uses the WebKitGTK
   # of the computer it is on: a newer one behaves differently (2.52 refused the hub's launch cookie).
@@ -205,7 +225,7 @@ jobs:
       - name: Install the .deb and the test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 webkit2gtk-driver weston ./packages/*.deb
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 webkit2gtk-driver weston xdotool desktop-file-utils libglib2.0-bin ./packages/*.deb
           dpkg-query -W libwebkit2gtk-4.1-0
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked --version "$TAURI_DRIVER_VERSION"
@@ -257,6 +277,12 @@ jobs:
           grep -q '^Running' "$HOME/after.txt" || { echo 'The hub stopped with the app'; exit 1; }
           INNER
           xvfb-run -a dbus-run-session -- bash "$RUNNER_TEMP/terminal.sh"
+      - name: Install, open from the menu, sign in, install again, remove
+        timeout-minutes: 6
+        run: |
+          mkdir -p "$RUNNER_TEMP/profile-install"
+          export HOME="$RUNNER_TEMP/profile-install" WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- node scripts/desktop-install-smoke.mjs --deb "$(ls packages/*.deb)"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -265,10 +291,51 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # Other distributions, each in a container of its own (scripts/desktop-distro-smoke.sh): the .deb with what
+  # Debian and the newest Ubuntu give it, the AppImage where there is no .deb.
+  distributions:
+    name: desktop / linux on ${{ matrix.image }}
+    needs: linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'debian:13', 'ubuntu:26.04', 'fedora:45']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-linux-unsigned
+          path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-linux-driver
+          path: driver
+      - name: Open the app and go through its windows
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          chmod 755 driver/tauri-driver
+          docker run --rm -v "$PWD:/cairn" -v "$PWD/driver/tauri-driver:/usr/local/bin/tauri-driver:ro" "$IMAGE" \
+            sh /cairn/scripts/desktop-distro-smoke.sh /cairn/packages "/cairn/smoke/${IMAGE%%:*}.png"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cairn-desktop-linux-distribution-${{ strategy.job-index }}
+          path: smoke/*
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The app updates itself: two versions of this code, signed with a key made here and thrown away, the
   # older one opened, updated from its own window, then checked (scripts/desktop-update-smoke.mjs).
   update:
     name: desktop / linux updates
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     permissions:
@@ -298,7 +365,7 @@ jobs:
       - name: System libraries and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver pkexec polkitd imagemagick
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file xvfb dbus-x11 webkit2gtk-driver pkexec polkitd imagemagick xdotool openbox mate-polkit
       - name: Install the Tauri CLI and tauri-driver (exact versions)
         run: |
           npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/tauri-cli" "@tauri-apps/cli@$TAURI_CLI_VERSION"
@@ -336,6 +403,17 @@ jobs:
               kill $driver; exit $code' || { tail -40 "$HOME/.cairn/hub/service.log"; exit 1; }
             sleep 5
           done
+      # The same .deb update, with the prompt people get: closed once, then answered. In a login session of its
+      # own user, who cannot read this runner's home: everything it needs is copied out.
+      - name: Update the .deb behind the desktop's password prompt
+        timeout-minutes: 6
+        run: |
+          sudo mkdir -p /opt/cairn-smoke
+          sudo cp -r core hub scripts package.json "$RUNNER_TEMP/update" /opt/cairn-smoke/
+          sudo cp "$(command -v tauri-driver)" "$(command -v node)" /opt/cairn-smoke/
+          sudo ln -s /opt/cairn-smoke/tauri-driver /usr/local/bin/tauri-driver
+          sudo chmod -R a+rX /opt/cairn-smoke
+          sudo sh /opt/cairn-smoke/scripts/desktop-password-smoke.sh /opt/cairn-smoke/update /opt/cairn-smoke/node "$PWD/smoke/update.png"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
