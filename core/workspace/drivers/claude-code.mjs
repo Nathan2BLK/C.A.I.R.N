@@ -12,6 +12,7 @@ import { parseJson } from '../../fs/json.mjs';
 import { hasStrictRule } from '../../../hub/ui/lib/autonomy-rules.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
 import { isPageInput } from '../pages.mjs';
+import { contextFromClaude } from '../../../hub/ui/lib/context-model.mjs';
 
 // auto and full keep Claude Code asking: Cairn answers, so its rules see every request (autonomy.mjs).
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan', auto: 'default', full: 'default' };
@@ -142,6 +143,8 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
   const stepUsage = (id, agent, usage, model) => {
     if (!id || !usage) return;
     const numbers = { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, cacheReadTokens: usage.cache_read_input_tokens, cacheWriteTokens: usage.cache_creation_input_tokens };
+    const kept = usage.cache_creation;
+    if (kept?.ephemeral_1h_input_tokens > 0) numbers.cacheTtl = 3600; else if (kept?.ephemeral_5m_input_tokens > 0) numbers.cacheTtl = 300;
     const key = JSON.stringify(numbers);
     if (seenSteps.get(id) === key) return;
     if (seenSteps.size > 2000) seenSteps.clear();
@@ -157,6 +160,16 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
     if (!child || child.stdin.destroyed) return false;
     child.stdin.write(`${JSON.stringify(value)}\n`);
     return true;
+  };
+
+  // What fills the context, asked after each turn. `summary`: Claude Code answers from its last reply and its own
+  // estimates, so no call is made and nothing is spent. A version that does not know the question is not asked again.
+  let contextAsks = 0;
+  let tellsContext = true;
+  const askContext = () => {
+    if (!tellsContext) return;
+    contextAsks += 1;
+    write({ type: 'control_request', request_id: `cairn-context-${contextAsks}`, request: { subtype: 'get_context_usage', detail: 'summary' } });
   };
 
   // `brief`: what an earlier conversation said, sent with the message and kept apart from the person's words.
@@ -179,6 +192,9 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
             mcpServers: Array.isArray(msg.mcp_servers) ? msg.mcp_servers.map((s) => ({ name: s.name, status: s.status })) : [], capabilities: msg.capabilities ?? [] });
           for (const failed of (msg.mcp_servers || []).filter((s) => s.status === 'failed')) emit({ type: 'notice', level: 'warn', text: `MCP server ${failed.name} did not connect.` });
           for (const error of msg.plugin_errors || []) emit({ type: 'notice', level: 'warn', text: `Plugin ${error.plugin}: ${error.message}` });
+        } else if (msg.subtype === 'compact_boundary') {
+          const { pre_tokens: before, post_tokens: after, trigger } = msg.compact_metadata ?? {};
+          emit({ type: 'context.summary', before: before ?? null, after: after ?? null, trigger: trigger === 'manual' ? 'manual' : 'auto' });
         } else if (msg.subtype === 'api_retry') {
           emit({ type: 'notice', level: 'warn', text: `Claude's API answered ${msg.error_status ?? 'nothing'} (${msg.error ?? 'error'}); retry ${msg.attempt} of ${msg.max_retries} in ${Math.round((msg.retry_delay_ms ?? 0) / 1000)} s.` });
         } else if (msg.subtype === 'permission_denied') {
@@ -242,6 +258,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         emit({ type: 'turn.ended', turn, stop, durationMs: msg.duration_ms, error, ...(error && isSignedOutError(error) ? { signedOut: true } : {}) });
         busy = false;
         interrupted = false;
+        askContext();
         if (queue.length) send(queue.shift());
         break;
       }
@@ -271,6 +288,12 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
         break;
       }
       case 'control_response':
+        if (/^cairn-context-/.test(msg.response?.request_id ?? '')) {
+          if (msg.response.subtype === 'error') { tellsContext = false; break; }
+          const context = contextFromClaude(msg.response.response);
+          if (context) emit(context);
+          break;
+        }
         // An older Claude Code may not take new rules while it runs: say it, rather than let the person rely on them.
         if (msg.response?.subtype === 'error' && /^cairn-rules-/.test(msg.response.request_id ?? '')) emit({ type: 'notice', level: 'warn', text: 'This version of Claude Code did not take your new rules while it runs. Cairn applies them to every request it gets; what Claude Code allows by its own settings follows them from the next session.' });
         break;

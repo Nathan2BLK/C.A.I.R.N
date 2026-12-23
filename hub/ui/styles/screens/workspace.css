@@ -355,7 +355,6 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-usage div { display: flex; justify-content: space-between; gap: 8px; font-size: var(--p-text-sm); }
 .ws-usage dt { color: var(--text-2); }
 .ws-usage dd { margin: 0; font-weight: 550; }
-.ws-context { display: grid; gap: 4px; }
 .ws-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: var(--p-text-xs); }
 .ws-files li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .ws-side .ws-plan-list { padding: 0; max-height: none; }
@@ -632,3 +631,52 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-copy-care { margin-left: 6px; color: var(--warn, var(--text-2)); font-family: var(--font-body); }
 .ws-copybar-confirm .ws-files { flex: 1 1 100%; max-height: 160px; overflow: auto; }
 .ws-place-q { margin: 0 0 6px; font-weight: 560; color: var(--text); }
+
+/* What fills the context: the gauge by the message box, the advice above it, the Usage tab (ws-context.mjs). */
+.ws-gauge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 0; border-radius: var(--p-radius-md); background: none; color: var(--text-2); font: inherit; font-size: var(--p-text-xs); cursor: pointer; white-space: nowrap; }
+.ws-gauge:hover { background: var(--surface-2); color: var(--text); }
+.ws-gauge circle { fill: none; stroke-width: 2.5; }
+.ws-gauge-track { stroke: var(--line-strong); }
+.ws-gauge-fill { stroke: var(--accent); transition: stroke-dasharray 0.4s ease; }
+.ws-gauge.tone-warn .ws-gauge-fill { stroke: var(--warn-fill); }
+.ws-gauge.tone-error .ws-gauge-fill { stroke: var(--error); }
+.ws-advice { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--line); border-left: 3px solid var(--attention); border-radius: var(--p-radius-md); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-advice.tone-warn { border-left-color: var(--error); }
+.ws-advice > svg { flex: none; margin-top: 1px; color: var(--text); }
+.ws-advice-text { display: grid; gap: 4px; min-width: 0; }
+.ws-advice-text p, .ws-ctx p { margin: 0; }
+.ws-advice-title { font-size: var(--p-text-sm); font-weight: 600; color: var(--text); }
+.ws-advice-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ws-ctx, .ws-ctx > section { display: grid; gap: var(--p-space-3); align-content: start; }
+.ws-ctx > section + section { padding-top: var(--p-space-3); border-top: 1px solid var(--line); }
+.ws-ctx-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: var(--p-text-sm); color: var(--text-2); }
+.ws-ctx-big strong { font-size: var(--p-text-xl); font-weight: 550; color: var(--text); }
+.ws-ctx-big span { margin-left: auto; font-size: var(--p-text-xs); }
+.ws-ctx-advice > div { display: grid; gap: 4px; padding-left: 10px; border-left: 3px solid var(--line-strong); color: var(--text-2); }
+.ws-ctx-advice > .tone-attention { border-left-color: var(--attention); }
+.ws-ctx-advice > .tone-warn { border-left-color: var(--error); }
+.ws-parts-bar { display: block; width: 100%; height: 12px; border-radius: 3px; overflow: hidden; }
+.ws-parts, .ws-parts ul { list-style: none; margin: 0; padding: 0; }
+.ws-parts { display: grid; gap: 2px; font-size: var(--p-text-sm); }
+.ws-part-row, .ws-parts summary { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.ws-parts summary { cursor: pointer; list-style: none; }
+.ws-parts summary::-webkit-details-marker { display: none; }
+.ws-parts summary .ws-part-name::after { content: ' ›'; color: var(--text-3); }
+.ws-parts details[open] summary .ws-part-name::after { content: ' ⌄'; }
+.ws-part-dot { flex: none; width: 9px; height: 9px; border-radius: 2px; }
+.ws-part-name { color: var(--text-2); }
+.ws-part-n { margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
+.ws-parts ul { padding: 2px 0 6px 17px; }
+.ws-parts ul li { display: flex; gap: 8px; font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-parts ul li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-part-messages, .ws-part-outputs { fill: var(--series-1); background: var(--series-1); }
+.ws-part-tool, .ws-part-startup { fill: var(--text-3); background: var(--text-3); }
+.ws-part-memory, .ws-part-yours { fill: var(--series-4); background: var(--series-4); }
+.ws-part-agents { fill: var(--series-3); background: var(--series-3); }
+.ws-part-skills, .ws-part-answers { fill: var(--series-2); background: var(--series-2); }
+.ws-part-mcp { fill: var(--series-7); background: var(--series-7); }
+.ws-part-other { fill: var(--series-muted); background: var(--series-muted); }
+.ws-turns { display: grid; gap: 4px; }
+.ws-turns svg { display: block; width: 100%; height: 40px; }
+.ws-turns rect { fill: var(--accent); }
+.ws-turns rect:hover { fill: var(--text); }

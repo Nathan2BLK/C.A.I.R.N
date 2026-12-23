@@ -171,12 +171,41 @@ team*.
 - The list on the left has a search, pins, and groups: by project (**Needs you** stays first),
   by state or by tool. Each session shows the name its tool gave it.
 - The side panel (button at the right of the title, or `Ctrl .`) has tabs: **Agents** (each agent as a lane,
-  with its tool calls, tokens counted live and its model), **Plan**, **Creations** (and every file changed), **Usage** in the tool's own
-  unit, and **Details** (the command, how to open the same session in the tool).
+  with its tool calls, tokens counted live and its model), **Plan**, **Creations** (and every file changed), **Usage** (what fills
+  the conversation and what it costs, see [below](#see-what-fills-a-conversation-and-what-the-next-message-costs)), and **Details** (the command, how to open the same session in the tool).
 - **Trace** (when several agents worked) draws who handed what to whom, live.
 - In the Workspace window, `Ctrl N` starts a new chat. `Alt ↑` / `Alt ↓` move to the previous or next session.
 - Write a follow-up at any time: it is sent when the agent finishes the turn. **Stop** ends the current turn.
-  **More** has: new chat here, continue in another tool, stop the session, delete its history.
+  **More** has: new chat here, start fresh, continue in another tool, stop the session, delete its history.
+
+## See what fills a conversation, and what the next message costs
+
+Every message sends the whole conversation again, with everything the tool loads. A long conversation costs more and
+the model finds things in it less well. Cairn shows it while you work, and says something before the waste, not after.
+
+- **The gauge** under the message box says how full the conversation is. 100 % is the point where the tool summarises
+  it by itself. Click it for the **Usage** tab: what fills it (the tool itself, instruction files, the team, skills,
+  connected services, the conversation), the largest entries of each part, about how many messages still fit, and what
+  each message cost.
+- **Advice appears above the message box only when there is something to do**, one at a time, with *Not now*:
+  the conversation is nearly full; the low-price copy the provider keeps has expired, so your next message pays for
+  everything again; the last steps kept failing and a stronger model is offered. The Usage tab also says when a lighter
+  model is enough for what you ask, and when skills, agents and services take a lot of room before you write a word.
+- **Start fresh with a summary** (in the advice, or **More**) opens a new session in the same tool, folder and
+  agent, with the same approvals and model, or the model you pick. Full trust does not carry over. The summary is made by
+  rules, costs nothing, and you read it before you send. The earlier session stays in the list and stops once the new one answers.
+- **Let the tool summarise now** (Claude Code, Copilot CLI) sends its own `/compact`: the same conversation goes on,
+  after one large request.
+
+Nothing changes by itself, and no model is asked for the advice. What Cairn can show depends on the tool:
+
+| | Total | What fills it | Low-price copy |
+|---|---|---|---|
+| Claude Code | counted | Claude Code's own estimate per part | yes |
+| Copilot CLI, Codex | counted | worked out by Cairn from the text it saw, marked as such | not told |
+| Kiro CLI | a percentage only | not told | not told |
+
+A version of a tool that says nothing gets no gauge, and the Usage tab says what is missing.
 
 ## Keep the computer light
 

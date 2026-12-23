@@ -26,7 +26,7 @@
     "outputTokens": 310,
     "cacheReadTokens": 0,
     "cacheWriteTokens": 4100,
-    "contextUsed": 9600,
+    "contextUsed": 34100,
     "contextSize": 200000
    },
    "live": false,
@@ -37,7 +37,64 @@
    "queued": 0,
    "canContinue": true,
    "scratch": true,
-   "toolTitle": "A skill that reviews SQL"
+   "toolTitle": "A skill that reviews SQL",
+   "context": {
+    "used": 34100,
+    "size": 200000,
+    "limit": 167000,
+    "percent": null,
+    "exact": true,
+    "model": "claude-sonnet-5-6",
+    "turns": [
+     {
+      "turn": 1,
+      "used": 31200,
+      "percent": null,
+      "costUsd": 0.013,
+      "summaries": 0
+     },
+     {
+      "turn": 2,
+      "used": 34100,
+      "percent": null,
+      "costUsd": 0.008,
+      "summaries": 0
+     }
+    ],
+    "calledAt": "@now(-2m)",
+    "cacheTtl": 3600,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": 0.021,
+    "parts": [
+     {
+      "id": "tool",
+      "tokens": 15700
+     },
+     {
+      "id": "memory",
+      "tokens": 1400
+     },
+     {
+      "id": "agents",
+      "tokens": 2600
+     },
+     {
+      "id": "skills",
+      "tokens": 7900
+     },
+     {
+      "id": "mcp",
+      "tokens": 600
+     },
+     {
+      "id": "messages",
+      "tokens": 5900
+     }
+    ],
+    "partsFrom": "tool"
+   }
   },
   "state": {
    "id": "ws-mock-coach",
@@ -198,7 +255,7 @@
     "outputTokens": 310,
     "cacheReadTokens": 0,
     "cacheWriteTokens": 4100,
-    "contextUsed": 9600,
+    "contextUsed": 34100,
     "contextSize": 200000
    },
    "live": {
@@ -317,7 +374,127 @@
      ]
     }
    ],
-   "scratch": true
+   "scratch": true,
+   "context": {
+    "used": 34100,
+    "size": 200000,
+    "limit": 167000,
+    "percent": null,
+    "exact": true,
+    "model": "claude-sonnet-5-6",
+    "parts": [
+     {
+      "id": "tool",
+      "tokens": 15700,
+      "items": []
+     },
+     {
+      "id": "memory",
+      "tokens": 1400,
+      "items": [
+       {
+        "name": "C:\\Users\\you\\code\\trail-notes\\CLAUDE.md",
+        "tokens": 900
+       },
+       {
+        "name": "C:\\Users\\you\\.claude\\CLAUDE.md",
+        "tokens": 500
+       }
+      ]
+     },
+     {
+      "id": "agents",
+      "tokens": 2600,
+      "items": [
+       {
+        "name": "cairn",
+        "tokens": 2300
+       },
+       {
+        "name": "claude",
+        "tokens": 300
+       }
+      ]
+     },
+     {
+      "id": "skills",
+      "tokens": 7900,
+      "items": [
+       {
+        "name": "cairn",
+        "tokens": 4100
+       },
+       {
+        "name": "design",
+        "tokens": 2900
+       },
+       {
+        "name": "init",
+        "tokens": 900
+       }
+      ]
+     },
+     {
+      "id": "mcp",
+      "tokens": 600,
+      "items": [
+       {
+        "name": "cairn",
+        "tokens": 600
+       }
+      ]
+     },
+     {
+      "id": "messages",
+      "tokens": 5900,
+      "items": [
+       {
+        "name": "Read (tool)",
+        "tokens": 3068
+       },
+       {
+        "name": "Bash (tool)",
+        "tokens": 1180
+       },
+       {
+        "name": "Answers",
+        "tokens": 826
+       },
+       {
+        "name": "Agent (tool)",
+        "tokens": 531
+       },
+       {
+        "name": "Your messages",
+        "tokens": 295
+       }
+      ]
+     }
+    ],
+    "partsAt": null,
+    "turns": [
+     {
+      "turn": 1,
+      "used": 31200,
+      "percent": null,
+      "costUsd": 0.013,
+      "summaries": 0
+     },
+     {
+      "turn": 2,
+      "used": 34100,
+      "percent": null,
+      "costUsd": 0.008,
+      "summaries": 0
+     }
+    ],
+    "calledAt": "@now(-2m)",
+    "cacheTtl": 3600,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": 0.021
+   }
   }
  }
 }

@@ -28,6 +28,7 @@ import { Conversation, MessageBox, PlanLine } from '../components/ws-conversatio
 import { SignInNotice } from '../components/ws-signin.mjs';
 import { TrustBanner } from '../components/ws-autonomy.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
+import { ContextGauge, ContextNotice } from '../components/ws-context.mjs';
 import { ThisComputer } from '../components/ws-machine.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
@@ -386,27 +387,29 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // The actions of a session that show nothing by themselves while they run: said next to its state.
 const DOING = { stop: 'Ending…', forget: 'Deleting…', settings: 'Changing…', continue: 'Reopening…' };
 
+const switchBody = (next) => (next.fresh ? { fresh: true, ...(next.option ? { option: next.option } : {}) } : { tool: next.id, agent: next.agent });
+
 /** Before the switch: what the new tool will be told, what it will not, and the exact text. */
 function HandoverPreview({ id, state, next, onCancel }) {
   const [res, setRes] = useState(null);
   useEffect(() => {
     let alive = true;
     setRes(null);
-    workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/switch`, { preview: true, tool: next.id, agent: next.agent })
+    workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/switch`, { preview: true, ...switchBody(next) })
       .then((env) => alive && setRes({ data: env.data }), (error) => alive && setRes({ error }));
     return () => { alive = false; };
-  }, [id, next.id, next.agent, state.lastSeq]);
+  }, [id, next.id, next.agent, next.fresh, state.lastSeq]);
   const passed = res?.data?.passed;
   const kept = state.mode === 'full' ? 'the same folder (Full trust ends: the new session asks you)' : 'the same folder and approvals';
   const gets = passed ? [`${plural(passed.messages, 'message')} of this conversation`, passed.files ? `the list of ${plural(passed.files, 'changed file')}` : null, passed.plan ? 'the plan' : null, kept].filter(Boolean).join(', ') : `Nothing was said yet; ${kept}`;
   return html`<div class="ws-handover" role="status">
-    <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.name} takes over from your next message.</strong>
-      <${Button} size="sm" variant="ghost" onClick=${onCancel}>Stay in ${toolName(state.tool)}</${Button}></p>
+    <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.fresh ? `Your next message starts fresh in ${next.label}.` : `${next.name} takes over from your next message.`}</strong>
+      <${Button} size="sm" variant="ghost" onClick=${onCancel}>${next.fresh ? 'Keep this conversation' : `Stay in ${toolName(state.tool)}`}</${Button}></p>
     ${res?.error ? html`<p>This will not work now: ${res.error.message}</p>` : null}
     <${SignInNotice} key=${next.id} ids=${[next.id]} />
     ${res?.data ? html`<dl>
       <div><dt>It gets</dt><dd>${gets}.${passed?.left ? ` ${plural(passed.left, 'message')} in the middle left out, for length.` : ''}${passed?.cut ? ` ${plural(passed.cut, 'long message')} shortened.` : ''}</dd></div>
-      <div><dt>It does not get</dt><dd>What the commands printed, the private reasoning and the model of ${toolName(state.tool)}. Secrets Cairn recognises are hidden.</dd></div>
+      <div><dt>It does not get</dt><dd>What the commands printed and the private reasoning${next.fresh ? '; it can read the files again' : ` and the model of ${toolName(state.tool)}`}. Secrets Cairn recognises are hidden.</dd></div>
       <div><dt>If it fails</dt><dd>This conversation stays open here, as it is.</dd></div>
     </dl>
     ${res.data.brief ? html`<details><summary>Read the exact text</summary><pre class="ws-output">${res.data.brief}</pre></details>` : null}` : null}
@@ -427,7 +430,7 @@ function Linked({ state }) {
   if (!state.from && !state.to) return null;
   if (handoverFailed(state)) return html`<${HandoverFailed} state=${state} />`;
   return html`<div class="ws-linked">
-    ${state.from ? html`<p><${Icon} name="route" size=${14} /><span>Carried on from ${toolName(state.from.tool)}. ${link(state.from)}</span></p>` : null}
+    ${state.from ? html`<p><${Icon} name="route" size=${14} /><span>${state.from.fresh ? 'Started fresh from a longer conversation.' : `Carried on from ${toolName(state.from.tool)}.`} ${link(state.from)}</span></p>` : null}
     ${state.from && state.brief ? html`<details><summary>What ${toolName(state.tool)} was told</summary><pre class="ws-output">${state.brief}</pre></details>` : null}
     ${state.to ? html`<p><${Icon} name="route" size=${14} /><span>This conversation went on in ${toolName(state.to.tool)}. ${link(state.to)}</span></p>` : null}
   </div>`;
@@ -455,12 +458,22 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const working = state.status === 'working' || state.status === 'needs-you';
   const can = live || summary?.canContinue || Boolean(next);
   const targets = switchTargets(state, tools);
+  const startFresh = (action = {}) => {
+    const name = tool?.name || toolName(state.tool);
+    const choice = action.option ? (state.options || []).find((o) => o.id === action.option)?.choices.find((c) => c.value === action.value) : null;
+    pickNext({ id: state.tool, name, fresh: true, label: choice ? `${name} with ${choice.name}` : name, option: choice ? { id: action.option, value: action.value } : null });
+  };
+  const onAdvice = (action) => {
+    if (action.id === 'fresh') startFresh(action);
+    else if (action.id === 'compact') act(live ? 'prompt' : 'continue', { text: '/compact' }, 'Summarising');
+    else if (action.id === 'model') act('settings', { option: { id: action.option, value: action.value } }, 'Changing the model');
+  };
   const team = teamState(state, tool);
   const send = async () => {
     const value = text.trim();
     if (!value || !can) return;
     setText('');
-    if (next) { if (!(await act('switch', { tool: next.id, agent: next.agent, text: value }, `Continuing in ${next.name}`))) setText(value); return; }
+    if (next) { if (!(await act('switch', { ...switchBody(next), text: value }, next.fresh ? 'Starting fresh' : `Continuing in ${next.name}`))) setText(value); return; }
     if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
   };
   // The tool refused for want of a sign-in: once it is back, the same message goes again, here or in a new chat.
@@ -469,7 +482,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     if (live && last) act('prompt', { text: last }, 'Send');
     else onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model, text: last, retry: true });
   };
-  const placeholder = next ? `Write the next message; ${next.label} takes over with this conversation.`
+  const placeholder = next?.fresh ? 'Write the next message; it starts a new conversation that knows this one.'
+    : next ? `Write the next message; ${next.label} takes over with this conversation.`
     : !can ? (targets.length ? 'This session has ended and its tool cannot reopen it. Pick another tool below to go on.' : 'This session has ended and its tool cannot reopen it. Start a new chat.')
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
       : state.status === 'asleep' ? 'Asleep, using no memory. Your next message wakes it…'
@@ -496,6 +510,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
           ${(close) => html`<ul class="ws-menu">
             ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
             <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.source || state.cwd, place: state.place, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
+            ${!working && state.turn ? html`<li><button type="button" onClick=${() => { close(); startFresh(); }}><${Icon} name="refresh" size=${14} />Start fresh with a summary of this chat</button></li>` : null}
             ${!working ? targets.map((t) => html`<li key=${`${t.id}-${t.same}`}><button type="button" onClick=${() => { close(); pickNext(t); }}><${Icon} name="route" size=${14} />Continue in ${t.label}</button></li>`) : null}
             ${live ? html`<li><button type="button" onClick=${() => { close(); act('stop', {}, 'Stop'); }}><${Icon} name="close" size=${14} />End this session</button></li>` : null}
             ${!live ? html`<li><button type="button" class="is-danger" onClick=${() => { close(); act('forget', {}, 'Delete'); }}><${Icon} name="minus" size=${14} />Delete its history from this computer</button></li>` : null}
@@ -516,16 +531,18 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
         <div class="ws-foot" data-width=${prefs.width}>
           ${state.signedOut && !working ? html`<${SignInNotice} key=${`${id}-${state.turn}`} refused ids=${[state.tool]} readyLabel="Send my message again" onReady=${sendAgain} />` : null}
           <${PlanLine} plan=${state.plan} />
+          ${next ? null : html`<${ContextNotice} key=${`ctx-${id}`} state=${state} tool=${tool} onAction=${onAdvice} busy=${busy} />`}
           ${next ? html`<${HandoverPreview} id=${id} state=${state} next=${next} onCancel=${() => pickNext(null)} />` : null}
           <${MessageBox} inputRef=${input} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
             placeholder=${placeholder} disabled=${!can} working=${working} queued=${summary?.queued ?? 0}
-            primary=${{ busy: busy === 'prompt' || busy === 'continue' || busy === 'switch', stopping: busy === 'interrupt', label: next ? `Send to ${next.name}` : live ? null : 'Continue' }}
-            chips=${html`<${SessionChips} state=${state} tool=${tool} tools=${tools} next=${next} onNext=${pickNext} live=${live} prefs=${prefs} onChange=${(change, label) => act('settings', change, label)} />`} />
+            primary=${{ busy: busy === 'prompt' || busy === 'continue' || busy === 'switch', stopping: busy === 'interrupt', label: next?.fresh ? 'Send and start fresh' : next ? `Send to ${next.name}` : live ? null : 'Continue' }}
+            chips=${html`<${SessionChips} state=${state} tool=${tool} tools=${tools} next=${next} onNext=${pickNext} live=${live} prefs=${prefs} onChange=${(change, label) => act('settings', change, label)} />
+              ${next ? null : html`<${ContextGauge} state=${state} onOpen=${() => onPrefs({ side: true, sideTab: 'usage' })} />`}`} />
         </div>
       </div>
       ${showSide ? html`<${Resizer} panel="side" value=${prefs.sideWidth} limits=${SIDE_WIDTH} label="Width of the side panel"
           onLive=${(px) => applyWidth('--ws-side-w', px)} onDone=${(px) => onPrefs({ sideWidth: px })} />
-        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} />` : null}
+        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} onAdvice=${onAdvice} busy=${busy} />` : null}
     </div>
   </section>`;
 }
