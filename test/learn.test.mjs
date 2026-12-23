@@ -2,7 +2,7 @@
 // (core/brain/lessons.mjs), the queue and the person's yes (core/learn/learn.mjs), what comes back at the start of
 // a session (cairn hook session-start) and the hub's route and actions.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
@@ -116,6 +116,20 @@ test('learn: off by default, and nothing is read while it is off', (t) => {
   const result = look(box, { on: false });
   assert.deepEqual([result.on, result.messages, result.found], [false, 0, 0]);
   assert.ok(!existsSync(learnPath(box.home)), 'nothing is written either');
+});
+
+test('learn: only regular session files are read; a pipe in their place does not hold the look', { skip: process.platform === 'win32', timeout: 10_000 }, (t) => {
+  const box = sandbox(t);
+  claude(box, 'one', [line(LESSON, 100)]);
+  for (const name of [join(box.roots.copilot, 'cp', 'events.jsonl'), join(box.roots.kiro, 'ws', 'k1', 'session.json'), join(box.roots.kiro, 'ws', 'k1', 'messages.jsonl')]) {
+    mkdirSync(join(name, '..'), { recursive: true });
+    execFileSync('mkfifo', [name]);
+  }
+  // In a process of its own: a read that waits would hold this one too, and no timeout could end it.
+  const script = `import { typedMessages } from ${JSON.stringify(new URL('../core/transcripts/typed.mjs', import.meta.url).href)};
+    const { messages } = typedMessages(${JSON.stringify({ roots: box.roots, home: box.home })});
+    console.log(messages.length);`;
+  assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 8_000 }).trim(), '1');
 });
 
 test('learn: the same lesson said in two sessions is one proposal, seen twice, and a second look counts nothing again', (t) => {
