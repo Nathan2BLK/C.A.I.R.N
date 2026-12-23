@@ -12,6 +12,8 @@ import { ui, openDrawer, runAction } from '../lib/ui.mjs';
 import { navigate, href } from '../lib/router.mjs';
 import { whatsNewOffer } from '../lib/model-whats-new.mjs';
 import { overviewModel, proposalTitle, healthChips } from '../lib/model.mjs';
+import { signalAlerts } from '../lib/model-control.mjs';
+import { useControlSignals, useSessionsGlance } from '../components/control-live.mjs';
 import { trailDays, trailGround, trailSummary, toolMeters, waylog, dayLine, sinceLastVisit, brainStrata } from '../lib/model-home.mjs';
 import { listPhrase, USAGE_SOURCE } from '../lib/model-tools.mjs';
 import { briefModel, savingsModel, savedReadout } from '../lib/model-brief.mjs';
@@ -43,6 +45,7 @@ const LEVEL = {
 
 export function doAction(a) {
   if (!a) return undefined;
+  if (a.href) { location.hash = a.href.replace(/^#/, ''); return undefined; }
   if (a.route) { navigate(a.route, a.id); return undefined; }
   return a.action ? runAction(a.action, { label: a.label, invalidates: ['/api/'] }) : undefined;
 }
@@ -81,7 +84,8 @@ function Hero({ m, now, days, ground, summary, loadingTrail, digest, onSeen, onA
         <button type="button" class="hm-digest-seen" onClick=${onSeen}>Mark as seen</button>
       </p>` : null}
       <div class="hm-actions">
-        ${top ? html`<${Button} variant="primary" onClick=${() => doAction(top.action)}>${top.id === 'proposals-waiting' ? `Review ${plural(m.pending, 'improvement')}` : top.action.label}</${Button}>` : null}
+        ${top ? html`<${Button} variant="primary" onClick=${() => doAction(top.action)}>${top.id === 'proposals-waiting' ? `Review ${plural(m.pending, 'improvement')}` : top.action.hero || top.action.label}</${Button}>` : null}
+        <a class="btn btn-ghost btn-sm" href=${href('control')}><${Icon} name="control" size=${16} /><span>Control</span></a>
         <${Button} variant="ghost" size="sm" icon=${editing ? 'check' : 'layout'} onClick=${onArrange}>${editing ? 'Done arranging' : 'Arrange home'}</${Button}>
         <${DataRefresh} lastUpdated=${refresh.lastUpdated} onRefresh=${refresh.reload} refreshing=${refresh.refreshing} />
       </div>
@@ -561,6 +565,8 @@ export function HomeScreen() {
   const briefShown = s.home.some((c) => c.id === 'brief' && !c.hidden);
   const brief = useResource('/api/brief', { skip: !briefShown });
   const savings = useResource('/api/usage/savings?days=30');
+  // What Control knows and the overview does not: a session waiting for an answer, a session acting alone, what the panels raise.
+  const { signals } = useControlSignals(useSessionsGlance());
 
   useEffect(() => { document.title = 'Home · Cairn'; }, []);
 
@@ -569,6 +575,7 @@ export function HomeScreen() {
 
   const m = overviewModel(res.data, { now, ticks, displayNameOverride: s.displayName, install: install.data || null });
   m.toolNames = { copilot: 'Copilot', kiro: 'Kiro', 'claude-code': 'Claude Code', ...Object.fromEntries(m.credits.map((c) => [c.source, c.name])) };
+  m.alerts = [...signalAlerts(signals), ...m.alerts];
   if (m.firstRun && !ticks.homeSkip) return html`<div class="page page-home"><${FirstRun} m=${m} now=${now} install=${install} /></div>`;
 
   const sessions = usage.data ? usage.data.sessions || [] : [];

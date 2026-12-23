@@ -2,13 +2,14 @@
 // costs, and to go and set each of them. The tiles of other parts of Cairn come from panels/index.mjs; a panel
 // with a page of its own opens at #/control/<id>.
 import { html, useEffect } from '../vendor/preact-htm.mjs';
-import { useResource } from '../lib/hooks.mjs';
+import { useResource, useStore } from '../lib/hooks.mjs';
 import { href } from '../lib/router.mjs';
-import { overviewModel } from '../lib/model.mjs';
-import { toolMeters } from '../lib/model-home.mjs';
-import { nowModel, rightsModel, modelsModel, ownSignals } from '../lib/model-control.mjs';
+import { nowModel, rightsModel, modelsModel, haltTargets } from '../lib/model-control.mjs';
 import { useFeatures } from '../lib/features.mjs';
-import { PANELS, cleanSignal } from '../panels/index.mjs';
+import { settings, workspacePrefs } from '../lib/settings.mjs';
+import { confirmAction } from '../lib/ui.mjs';
+import { plural } from '../lib/format.mjs';
+import { PANELS } from '../panels/index.mjs';
 import { PageHeader } from '../components/page.mjs';
 import { ControlTile, Readout, ReadoutRow, SignalList } from '../components/control-panel.mjs';
 import { AgentFace } from '../components/agent-face.mjs';
@@ -17,30 +18,18 @@ import { Icon } from '../components/icons.mjs';
 import { Skeleton, EmptyState } from '../components/states.mjs';
 import { Boundary } from '../components/boundary.mjs';
 import { useWorkspace } from '../components/ws-live.mjs';
-
-// Every panel's signal hook runs at each draw, in the same order (the list never changes while the page is open).
-function usePanelSignals() {
-  return PANELS.map((panel) => (panel.useSignal ? cleanSignal(panel.useSignal(), panel.id) : null));
-}
-
-/** What needs the person, from Cairn's own facts and from every shown panel. Also read by Home. */
-export function useControlSignals() {
-  const ws = useWorkspace();
-  const overview = useResource('/api/overview');
-  const usage = useResource('/api/usage?days=14');
-  const shown = useFeatures();
-  const fromPanels = usePanelSignals();
-  const m = overview.data ? overviewModel(overview.data) : null;
-  const meters = m ? toolMeters(m.credits, usage.data) : [];
-  const own = ownSignals({ workspace: ws.data, pending: m ? m.pending : 0, meters });
-  const panels = fromPanels.filter((signal, i) => signal && shown(PANELS[i].feature));
-  return { signals: [...own, ...panels], ws, overview, usage, meters, loading: ws.status === 'loading' || overview.status === 'loading' };
-}
+import { Questions } from '../components/ws-overview.mjs';
+import { HoldButton } from '../components/controls.mjs';
+import { useControlSignals, haltAll } from '../components/control-live.mjs';
 
 function NowTile({ ws }) {
   const n = nowModel(ws.data);
+  const inTurn = haltTargets(ws.data).length;
   return html`<${ControlTile} id="now" title="Now" icon="pulse" href=${href('workspace')} open="Open the Workspace"
-    lede="The sessions that run on this computer, and what each one does.">
+    lede="The sessions that run on this computer, and what each one does."
+    foot=${inTurn ? html`<span class="ctl-halt-text">${plural(inTurn, 'session')} ${inTurn === 1 ? 'is' : 'are'} in a turn. Stopping keeps the session and its work; it waits for your next message.</span>
+      <${HoldButton} label=${inTurn === 1 ? 'Stop it' : `Stop all ${inTurn}`} icon="close" hint="Press and hold to stop the turn of every running session"
+        onConfirm=${() => haltAll(ws.data, { onDone: ws.reload })} />` : null}>
     ${ws.status === 'loading' && !ws.data ? html`<${Skeleton} lines=${3} />` : html`
       <${ReadoutRow} label="Sessions now">
         <${Readout} label="Running" value=${String(n.active)} hint=${n.limit ? `of ${n.limit} at once` : null} />
@@ -60,7 +49,7 @@ function NowTile({ ws }) {
 
 function RightsTile({ ws }) {
   const r = rightsModel(ws.data);
-  return html`<${ControlTile} id="rights" title="Rights" icon="shield" href=${href('workspace')} open="Set them in a session"
+  return html`<${ControlTile} id="rights" order=${1} title="Rights" icon="shield" href=${href('workspace')} open="Set them in a session"
     lede="How much each running session may do without asking you.">
     ${ws.status === 'loading' && !ws.data ? html`<${Skeleton} lines=${3} />` : html`<ul class="ctl-levels">
       ${r.levels.map((l) => html`<li key=${l.value} class=${`ctl-level ${l.count ? 'is-used' : ''}`}>
@@ -75,7 +64,7 @@ function RightsTile({ ws }) {
 function ModelsTile() {
   const res = useResource('/api/agents');
   const m = modelsModel(res.data);
-  return html`<${ControlTile} id="models" title="Models" icon="spark" href=${`${href('team')}?view=models`} open="Change them in Team"
+  return html`<${ControlTile} id="models" order=${2} title="Models" icon="spark" href=${`${href('team')}?view=models`} open="Change them in Team"
     lede="Each agent asks for a level of reasoning; each tool answers with one of its models.">
     ${res.status === 'loading' && !res.data ? html`<${Skeleton} lines=${3} />` : html`
       <table class="ctl-table">
@@ -85,12 +74,18 @@ function ModelsTile() {
           ${t.models.map((x) => html`<td key=${x.tool}>${x.model ? html`<code>${x.model}</code>` : html`<span class="faint">Its own default</span>`}</td>`)}
         </tr>`)}</tbody>
       </table>
+      ${m.presets.length ? html`<div class="ctl-lever" role="group" aria-label="Ready-made choices of levels">
+        <span class="ctl-lever-label">Give every agent its level in one go</span>
+        <div class="ctl-lever-choices">${m.presets.map((p) => html`<button type="button" key=${p.id} class=${`btn btn-sm btn-secondary ${m.preset === p.id ? 'is-on' : ''}`} aria-pressed=${String(m.preset === p.id)} title=${p.hint}
+          onClick=${() => confirmAction({ action: 'team-model', params: { preset: p.id }, title: `Use ${p.label} for every agent`, verb: 'Apply', tone: 'primary', invalidates: ['/api/agents', '/api/install'] })}>${p.label}</button>`)}</div>
+        <span class="ctl-lever-hint">You see what changes before anything does.</span>
+      </div>` : null}
       <p class="ctl-note">${m.set ? `Model list in use: ${m.set}. ` : ''}${m.own ? `${m.own} ${m.own === 1 ? 'agent has' : 'agents have'} a model of their own.` : ''}</p>`}
   </${ControlTile}>`;
 }
 
 function SpendTile({ meters, loading }) {
-  return html`<${ControlTile} id="spend" title="Spend" icon="usage" href=${href('usage')} open="Open Usage"
+  return html`<${ControlTile} id="spend" order=${3} title="Spend" icon="usage" href=${href('usage')} open="Open Usage"
     lede="What each tool used of its plan, in its own unit.">
     ${loading && !meters.length ? html`<${Skeleton} lines=${3} />` : meters.length ? html`<ul class="ctl-meters">
       ${meters.map((t) => html`<li key=${t.source} class="ctl-meter">
@@ -107,9 +102,9 @@ function SpendTile({ meters, loading }) {
   </${ControlTile}>`;
 }
 
-function PanelTile({ panel }) {
+function PanelTile({ panel, order }) {
   const Tile = panel.Tile;
-  return html`<${ControlTile} id=${panel.id} title=${panel.title} icon=${panel.icon} lede=${panel.lede}
+  return html`<${ControlTile} id=${panel.id} order=${order} title=${panel.title} icon=${panel.icon} lede=${panel.lede}
     href=${panel.Page ? `${href('control')}/${panel.id}` : null} open=${`Open ${panel.title}`}><${Tile} /></${ControlTile}>`;
 }
 
@@ -127,7 +122,9 @@ function PanelPage({ panel, route }) {
 
 export function ControlScreen({ route }) {
   const shown = useFeatures();
-  const { signals, ws, usage, meters, loading } = useControlSignals();
+  const ws = useWorkspace();
+  const prefs = useStore(settings, workspacePrefs);
+  const { signals, meters, loading, usageLoading } = useControlSignals(ws);
   const panels = PANELS.filter((panel) => shown(panel.feature));
   const id = route && route.params && route.params.id;
   const page = id ? panels.find((panel) => panel.id === id && panel.Page) : null;
@@ -137,18 +134,22 @@ export function ControlScreen({ route }) {
     return html`<div class="page ctl-page"><${PageHeader} title="Control" sample=${false} />
       <${EmptyState} icon="route" title="This panel is not here" body="It may wait for a later version of Cairn, or its switch is off in Settings." action=${{ label: 'Back to Control', href: href('control') }} /></div>`;
   }
+  const sessions = (ws.data && ws.data.sessions) || [];
   return html`<div class="page ctl-page">
-    <${PageHeader} title="Control" lede="What your agents do, what they may do, which models they use and what it costs. See it here, then set it where it lives." />
+    <${PageHeader} title="Control" lede="What your agents do, what they may do, which models they use and what it costs. See it, answer it and set it from one place." />
     <section class="ctl-needs" aria-labelledby="ctl-needs-title">
       <h2 id="ctl-needs-title" class="ctl-needs-title">${signals.length ? 'Needs you' : 'All clear'}${signals.length ? html`<span class="card-count num">${signals.length}</span>` : null}</h2>
       ${loading && !signals.length ? html`<${Skeleton} lines=${1} />` : html`<${SignalList} signals=${signals} />`}
+      <${Boundary} what="the questions of your sessions" compact resetKey=${sessions.length}>
+        <${Questions} sessions=${sessions} projects=${(ws.data && ws.data.projects) || []} faces=${prefs.faces} onChanged=${ws.reload} />
+      </${Boundary}>
     </section>
     <div class="ctl-grid">
       <${NowTile} ws=${ws} />
       <${RightsTile} ws=${ws} />
       <${ModelsTile} />
-      <${SpendTile} meters=${meters} loading=${usage.status === 'loading'} />
-      ${panels.map((panel) => html`<${PanelTile} key=${panel.id} panel=${panel} />`)}
+      <${SpendTile} meters=${meters} loading=${usageLoading} />
+      ${panels.map((panel, i) => html`<${PanelTile} key=${panel.id} panel=${panel} order=${4 + i} />`)}
     </div>
   </div>`;
 }

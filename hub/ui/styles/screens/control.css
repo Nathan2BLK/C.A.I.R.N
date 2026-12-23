@@ -74,3 +74,15 @@
 .ctl-meter-name { font-weight: 600; }
 .ctl-meter-figure { margin-left: auto; font-size: var(--p-text-sm); }
 .ctl-meter-foot { font-size: var(--p-text-xs); color: var(--text-2); }
+
+/* What can be done from a tile: one line that says what it does, then the control. */
+.ctl-tile-foot { flex-wrap: nowrap; align-items: center; }
+.ctl-halt-text { font-size: var(--p-text-xs); color: var(--text-2); }
+/* Wide enough for "Keep holding…": the button must not move under the finger that holds it. */
+.ctl-tile-foot .hold-btn { flex: none; min-width: 136px; justify-content: center; }
+.ctl-lever { display: grid; gap: 6px; padding: var(--p-space-3); border-radius: var(--p-radius-md); background: var(--surface-2); }
+.ctl-lever-label { font-size: var(--p-text-sm); font-weight: 600; }
+.ctl-lever-choices { display: flex; flex-wrap: wrap; gap: var(--p-space-2); }
+.ctl-lever-hint { font-size: var(--p-text-xs); color: var(--text-2); }
+.ctl-needs .wo-questions { margin-top: var(--p-space-4); padding-top: var(--p-space-4); border-top: 1px solid var(--line); }
+.ctl-lever-choices .btn.is-on { border-color: var(--accent); color: var(--accent-ink); }

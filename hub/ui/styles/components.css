@@ -941,3 +941,19 @@ button.kpi + .kpi, .kpi + button.kpi { border-left: 1px solid var(--line); }
 .sgn-code code { font-size: var(--p-text-md); letter-spacing: 0.06em; }
 .sgn-acts { display: flex; flex-wrap: wrap; gap: var(--p-space-2); justify-content: flex-end; }
 @media (max-width: 640px) { .sgn-row { grid-template-columns: 20px minmax(0, 1fr); } .sgn-acts { grid-column: 2; justify-content: flex-start; } }
+
+/* =========================================================
+   Go-to keys: after "g", the destinations and their keys, above the bottom edge (components/go-hint.mjs)
+   ========================================================= */
+.go-hint {
+  position: fixed; left: 0; right: 0; bottom: var(--p-space-6); z-index: 55; margin-inline: auto;
+  width: fit-content; max-width: min(960px, calc(100vw - 48px));
+  display: flex; align-items: center; gap: var(--p-space-4); padding: var(--p-space-3) var(--p-space-4);
+  background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--p-radius-lg); box-shadow: var(--shadow-3);
+  font-size: var(--p-text-xs); color: var(--text-2); pointer-events: none;
+}
+.go-hint-lead, .go-hint-end { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.go-hint-keys { display: flex; flex-wrap: wrap; gap: 6px var(--p-space-4); margin: 0; padding: 0 var(--p-space-4); list-style: none; border-inline: 1px solid var(--line); }
+.go-hint-keys li { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+.go-hint-keys li.is-current { color: var(--text-3); }
+.go-hint-keys .kbd { color: var(--text); }
