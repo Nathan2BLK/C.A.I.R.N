@@ -121,7 +121,7 @@ test('learn: off by default, and nothing is read while it is off', (t) => {
 test('learn: the same lesson said in two sessions is one proposal, seen twice, and a second look counts nothing again', (t) => {
   const box = sandbox(t);
   claude(box, 'one', [line(LESSON, 100), line('Fix the tests.', 99)]);
-  claude(box, 'two', [line('never use npm here: we use pnpm for every package', 50), line(`Never paste the password: hunter2hunter2 ghp_${'b'.repeat(36)}`, 49)]);
+  claude(box, 'two', [line('never use npm here: we use pnpm for every package', 50), line(`Never paste this key: ghp_${'b'.repeat(36)}`, 49)]);
   const result = look(box);
   assert.deepEqual([result.messages, result.found, result.waiting, result.skipped.secret], [4, 1, 1, 1]);
   look(box);
