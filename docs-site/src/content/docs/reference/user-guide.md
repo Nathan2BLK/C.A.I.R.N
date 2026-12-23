@@ -13,7 +13,7 @@ Cairn is a local, dependency-free CLI and MCP server for a Markdown knowledge br
 - Get going: [Start and install](#start-and-install), [The app, screen by screen](#the-app-screen-by-screen)
 - Your brain: [Daily brain use](#daily-brain-use), [Today brief](#today-brief), [Brain templates](#brain-templates), [Multiple brains](#multiple-brains)
 - Your team: [Start from a profile](#start-from-a-profile), [Packs and usage](#packs-and-usage), [Create your own](#create-your-own-agents-skills-modes-rules-and-brain-templates)
-- Work and follow up: [Workspace](#workspace), [Scheduled tasks](#scheduled-tasks), [Improve and Quality](#improve-and-quality)
+- Work and follow up: [Control](#control), [Workspace](#workspace), [Scheduled tasks](#scheduled-tasks), [Improve and Quality](#improve-and-quality)
 - Show and share: [Brands](#brands-and-creative-tools), [Diagrams](#diagrams-of-your-team-and-your-brain), [Share](#share), [Brains from a repository](#brains-from-a-repository-and-brains-in-another-format), [Ingest](#ingest)
 - Look after it: [Update and recover](#update-and-recover), [Send feedback](#send-feedback-without-leaking-anything), [Uninstall](#uninstall), [Agent and MCP tools](#agent-and-mcp-tools)
 
@@ -112,6 +112,7 @@ The desktop app and `cairn hub` show the same screens. They are listed here in t
 | Screen | Keys | What you do there |
 |---|---|---|
 | **Home** | `g h` | The week at a glance and what needs you |
+| **Control** | `g k` | What your agents do now, what they may do, which models they use and what it costs: see [Control](#control) |
 | **Improvements** (*Improve*) | `g i` | Fix what the checks find: see [Improve and Quality](#improve-and-quality) |
 | **Brain** | `g b` | Your brains, their notes and backup: see [The Brains screen](#the-brains-screen) |
 | **Packs** | `g p` | Turn packs and their agents on or off: see [Packs and usage](#packs-and-usage) |
@@ -952,6 +953,19 @@ cairn workspace list                   # past sessions
 ```
 
 Details: [How to run agent sessions](/docs/use/tools/workspace/).
+
+## Control
+
+**Control** gathers on one screen what you otherwise look for on four. At the top, **Needs you** lists what waits for you, one line each: a session that asks a question, a session that acts without asking, improvements to review, a tool on the way to its limit. Each line takes you where you answer it. When nothing waits, it says **All clear**.
+
+Under it, one tile per subject, each with a way further:
+
+- **Now**: the sessions that run on this computer, what each one does, with its tool and its level of autonomy. A click opens the session.
+- **Rights**: how many running sessions are on each level of autonomy, and which ones act alone for a while. You change a level in the session itself.
+- **Models**: which model each tool uses for light, standard and deep work, and how many agents ask for each. You change them in **Team › Models**.
+- **Spend**: what each tool used of its plan, in its own unit, with the forecast at reset. The detail is in **Usage**.
+
+Other parts of Cairn add their own tile here as they arrive; a tile that has more to show opens on a page of its own, with a way back to Control.
 
 ## Scheduled tasks
 
