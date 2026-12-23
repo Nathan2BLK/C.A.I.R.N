@@ -14,7 +14,7 @@ import { relTime } from '../lib/format.mjs';
 import { IS_MAC } from '../lib/shortcuts.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
 import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-mode.mjs';
-import { keepUnsent, readUnsent } from '../lib/unsent.mjs';
+import { keepUnsent, putBack, readUnsent } from '../lib/unsent.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
 import { Button, IconButton } from '../components/controls.mjs';
@@ -25,9 +25,12 @@ import { WorkLog, WorkTrace } from '../components/work-trace.mjs';
 import { useSession, useSessionActions, useWorkspace } from '../components/ws-live.mjs';
 import { Chip, Choices, ModelChip, OtherOptionChips } from '../components/ws-controls.mjs';
 import { Conversation, MessageBox, PlanLine } from '../components/ws-conversation.mjs';
+import { ProofMark } from '../components/ws-proof.mjs';
 import { SignInNotice } from '../components/ws-signin.mjs';
 import { TrustBanner } from '../components/ws-autonomy.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
+import { ContextGauge, ContextNotice } from '../components/ws-context.mjs';
+import { ThisComputer } from '../components/ws-machine.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
 import { CopyBar } from '../components/ws-copy.mjs';
@@ -36,6 +39,7 @@ import { dialStops } from '../lib/agent-face.mjs';
 import { workspaceView } from '../lib/model-ws-projects.mjs';
 import { Overview, ProjectMark } from '../components/ws-overview.mjs';
 import { AddProject, CreationsView, ProjectView } from '../components/ws-project.mjs';
+import { CompareNotes, ComparisonsView, CompareView } from '../components/ws-compare.mjs';
 
 function goSession(id) {
   const next = `#/workspace${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -110,7 +114,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
   // A session, or one of the wide views: all sessions, all creations, one project.
   const at = workspaceView(param);
   const current = at.session ?? null;
-  const wide = ['all', 'creations', 'project'].includes(at.view);
+  const wide = ['all', 'creations', 'project', 'comparisons', 'comparison'].includes(at.view);
   const [adding, setAdding] = useState(false);
   useEffect(() => { document.title = standalone ? 'Cairn Workspace' : 'Workspace · Cairn Hub'; }, [standalone]);
   const tools = ws.data?.tools ?? [];
@@ -182,7 +186,7 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
     ${ws.status === 'loading' ? html`<div class="ws-shell has-list"><div class="ws-list"><${Skeleton} lines=${5} /></div><div class="ws-main"><${Skeleton} lines=${8} block /></div></div>` : null}
     ${ws.status === 'ready' && !found.length ? html`<${NoTools} tools=${tools} />` : null}
     ${ws.status === 'ready' && found.length ? html`<div ref=${grid} class=${`ws-shell ${showList ? 'has-list' : ''} ${showSide ? 'has-side' : ''} ${current || wide ? 'has-current' : ''}`}>
-      ${showList ? html`<${SessionList} sessions=${sessions} projects=${projects} at=${at} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} />
+      ${showList ? html`<${SessionList} sessions=${sessions} projects=${projects} at=${at} current=${current} prefs=${prefs} onNew=${openNew} onPrefs=${setPrefs} onChanged=${ws.reload} />
         <${Resizer} panel="list" value=${prefs.listWidth} limits=${LIST_WIDTH} label="Width of the sessions list"
           onLive=${(px) => applyWidth('--ws-list-w', px)} onDone=${(px) => setPrefs({ listWidth: px })} />` : null}
       ${current
@@ -200,6 +204,8 @@ function WorkspaceSurface({ route, standalone, theme, onTheme }) {
 function WideView({ at, tab, sessions, projects, prefs, onPrefs, onNew, onAddProject, onChanged }) {
   const listButton = html`<${PanelButton} panel="list" shown=${prefs.list} onPrefs=${onPrefs} />`;
   if (at.view === 'creations') return html`<${CreationsView} sessions=${sessions} listButton=${listButton} />`;
+  if (at.view === 'comparisons') return html`<${ComparisonsView} listButton=${listButton} onNew=${onNew} />`;
+  if (at.view === 'comparison') return html`<${CompareView} key=${at.comparison} id=${at.comparison} sessions=${sessions} projects=${projects} faces=${prefs.faces} listButton=${listButton} onChanged=${onChanged} />`;
   const project = at.view === 'project' ? projects.find((p) => p.id === at.project) : null;
   if (at.view === 'project' && !project) return html`<section class="ws-main"><div class="ws-pad"><${EmptyState} icon="route" title="This project is not on the list" body="Its sessions were deleted, or it was taken off the list. The folder is untouched." action=${html`<a class="btn btn-secondary btn-md" href="#/workspace/all">All sessions</a>`} /></div></section>`;
   if (project) return html`<${ProjectView} key=${project.id} project=${project} tab=${tab === 'creations' ? 'creations' : 'sessions'} sessions=${sessions} projects=${projects} prefs=${prefs} onNew=${onNew} onChanged=${onChanged} listButton=${listButton} />`;
@@ -226,7 +232,7 @@ function PanelButton({ panel, shown, onPrefs }) {
     label=${`${shown ? 'Hide' : 'Show'} ${what} (Ctrl ${panel === 'list' ? 'B' : '.'})`} onClick=${() => onPrefs((p) => withPanel(p, panel, !shown))} />`;
 }
 
-function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, onPrefs }) {
+function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, onPrefs, onChanged }) {
   const [query, setQuery] = useState('');
   const shown = filterSessions(sessions, query);
   const groups = groupSessionsBy(shown, prefs.groupBy, prefs.pinned, projects);
@@ -241,6 +247,7 @@ function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, 
       ${sessions.length || projects.length ? html`<div class="ws-wide-nav">
         <a href="#/workspace/all" aria-current=${at.view === 'all' ? 'page' : undefined}><${Icon} name="layout" size=${14} /><span>All sessions</span>${needs ? html`<span class="ws-wide-needs">${needs === 1 ? '1 needs you' : `${needs} need you`}</span>` : null}</a>
         <a href="#/workspace/creations" aria-current=${at.view === 'creations' ? 'page' : undefined}><${Icon} name="note" size=${14} /><span>Creations</span></a>
+        <a href="#/workspace/comparisons" aria-current=${at.view === 'comparisons' || at.view === 'comparison' ? 'page' : undefined}><${Icon} name="route" size=${14} /><span>Comparisons</span></a>
       </div>` : null}
       ${sessions.length > 4 ? html`<label class="ws-search"><${Icon} name="search" size=${14} /><span class="sr-only">Search your sessions</span>
         <input class="input" type="search" value=${query} placeholder="Search" onInput=${(e) => setQuery(e.currentTarget.value)} /></label>` : null}
@@ -261,6 +268,7 @@ function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, 
                   <span class="ws-row-title" title=${s.toolTitle && s.title && s.toolTitle !== s.title ? `Started with: ${s.title}` : null}>${sessionName(s)}</span>
                   <span class="ws-row-meta">${toolName(s.tool)}, ${folderLabel(s)}, ${relTime(s.updatedAt || s.startedAt, now)}${s.group ? html` <span class="ws-tag" title="The same task runs on several tools">compared</span>` : null}${s.to ? html` <span class="ws-tag" title="You carried this conversation on in another tool">went on in ${toolName(s.to.tool)}</span>` : null}</span>
                   ${s.status === 'needs-you' && s.question ? html`<span class="ws-row-ask">${s.question}</span>` : null}
+                  ${['working', 'needs-you', 'starting'].includes(s.status) ? null : html`<${ProofMark} proof=${s.proof} />`}
                 </span>
               </a>
               <button type="button" class=${`ws-pin ${pinned ? 'is-on' : ''}`} aria-pressed=${String(pinned)} title=${pinned ? 'Unpin' : 'Pin to the top'} aria-label=${`${pinned ? 'Unpin' : 'Pin'} ${sessionName(s)}`} onClick=${() => pin(s.id)}>
@@ -271,6 +279,7 @@ function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, 
         </ul>
       </section>`)}
     </div>
+    <${ThisComputer} open=${sessions.filter((s) => s.live).length} prefs=${prefs} onPrefs=${onPrefs} onChanged=${onChanged} />
   </nav>`;
 }
 
@@ -291,7 +300,7 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
   useEffect(() => { input.current?.focus(); }, []);
   const { tool, compare, chosen, check, warnings } = draft;
   // The Create starter waits for its release with the rest of Create (lib/features.mjs).
-  const starters = STARTERS.filter((s) => (!s.needsCairn || tools.some((t) => t.defaultAgent)) && (!s.needsTools || tools.length >= s.needsTools));
+  const starters = STARTERS.filter((s) => (!s.needsCairn || tools.some((t) => t.defaultAgent)) && (!s.compare || draft.canCompare));
   const pick = (s) => {
     if (s.compare) draft.setCompare(true);
     else if (s.folder) { if (!prefs.chips.includes('folder')) onPrefs((p) => ({ ...p, chips: [...p.chips, 'folder'] })); setTimeout(() => document.querySelector('.ws-home .ws-chip[data-chip="folder"] > summary')?.click(), 60); }
@@ -311,8 +320,9 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
         <p class="ws-home-sentence" aria-live="polite">${draft.sentence}</p>
         <${MessageBox} large inputRef=${input} value=${draft.text} onInput=${draft.setText} onSend=${draft.start} sendKey=${prefs.sendKey}
           label="First message" placeholder=${compare ? 'Describe the task to compare, as you would in each tool.' : `Ask ${tool?.name || 'the agent'} anything, or say what to do`}
-          primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start ${chosen.length} sessions` : 'Send' }}
+          primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start all ${draft.comparing.runs.length}` : 'Send' }}
           chips=${html`<${DraftChips} draft=${draft} prefs=${prefs} />`} />
+        <${CompareNotes} draft=${draft} />
         <${SignInNotice} key=${chosen.map((t) => t.id).join(' ')} ids=${chosen.map((t) => t.id)} />
         ${draft.missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${draft.missing}</${Notice}>` : null}
         ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}
@@ -330,7 +340,7 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
           <div class="ws-preview">
             <p class="small">${check.data.chat ? 'In an empty folder Cairn makes for this chat' : html`In <span class="code">${check.data.cwd}</span>`}:</p>
             ${check.data.compare
-              ? check.data.runs.map((r) => html`<div key=${r.tool}><p class="small"><strong>${r.name}</strong>${r.agent ? `, as ${r.agent}` : ''}</p><pre class="ws-output">${r.command}</pre></div>`)
+              ? check.data.runs.map((r, n) => html`<div key=${n}><p class="small"><strong>${r.name}</strong>${r.agent ? `, as ${r.agent}` : ''}</p><pre class="ws-output">${r.command}</pre></div>`)
               : html`<pre class="ws-output">${check.data.command}</pre>`}
           </div>
         </details>` : null}
@@ -344,7 +354,7 @@ function CompareStrip({ current, rows }) {
   const cards = compareModel(rows);
   if (cards.length < 2) return null;
   return html`<nav class="ws-compare" aria-label="The same task on other tools">
-    <span class="ws-compare-label small">Same task on</span>
+    <a class="ws-compare-label small" href=${`#/workspace/${rows[0].group}`}>Side by side</a>
     <ol>${cards.map((c) => html`<li key=${c.id}>
       <a href=${`#/workspace/${encodeURIComponent(c.id)}`} class=${`ws-compare-card is-${c.status} ${c.id === current ? 'is-current' : ''}`} aria-current=${c.id === current ? 'page' : undefined}>
         <span class="ws-compare-tool">${c.tool}</span>
@@ -384,27 +394,29 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // The actions of a session that show nothing by themselves while they run: said next to its state.
 const DOING = { stop: 'Ending…', forget: 'Deleting…', settings: 'Changing…', continue: 'Reopening…' };
 
+const switchBody = (next) => (next.fresh ? { fresh: true, ...(next.option ? { option: next.option } : {}) } : { tool: next.id, agent: next.agent });
+
 /** Before the switch: what the new tool will be told, what it will not, and the exact text. */
 function HandoverPreview({ id, state, next, onCancel }) {
   const [res, setRes] = useState(null);
   useEffect(() => {
     let alive = true;
     setRes(null);
-    workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/switch`, { preview: true, tool: next.id, agent: next.agent })
+    workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/switch`, { preview: true, ...switchBody(next) })
       .then((env) => alive && setRes({ data: env.data }), (error) => alive && setRes({ error }));
     return () => { alive = false; };
-  }, [id, next.id, next.agent, state.lastSeq]);
+  }, [id, next.id, next.agent, next.fresh, state.lastSeq]);
   const passed = res?.data?.passed;
   const kept = state.mode === 'full' ? 'the same folder (Full trust ends: the new session asks you)' : 'the same folder and approvals';
   const gets = passed ? [`${plural(passed.messages, 'message')} of this conversation`, passed.files ? `the list of ${plural(passed.files, 'changed file')}` : null, passed.plan ? 'the plan' : null, kept].filter(Boolean).join(', ') : `Nothing was said yet; ${kept}`;
   return html`<div class="ws-handover" role="status">
-    <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.name} takes over from your next message.</strong>
-      <${Button} size="sm" variant="ghost" onClick=${onCancel}>Stay in ${toolName(state.tool)}</${Button}></p>
+    <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.fresh ? `Your next message starts fresh in ${next.label}.` : `${next.name} takes over from your next message.`}</strong>
+      <${Button} size="sm" variant="ghost" onClick=${onCancel}>${next.fresh ? 'Keep this conversation' : `Stay in ${toolName(state.tool)}`}</${Button}></p>
     ${res?.error ? html`<p>This will not work now: ${res.error.message}</p>` : null}
     <${SignInNotice} key=${next.id} ids=${[next.id]} />
     ${res?.data ? html`<dl>
       <div><dt>It gets</dt><dd>${gets}.${passed?.left ? ` ${plural(passed.left, 'message')} in the middle left out, for length.` : ''}${passed?.cut ? ` ${plural(passed.cut, 'long message')} shortened.` : ''}</dd></div>
-      <div><dt>It does not get</dt><dd>What the commands printed, the private reasoning and the model of ${toolName(state.tool)}. Secrets Cairn recognises are hidden.</dd></div>
+      <div><dt>It does not get</dt><dd>What the commands printed and the private reasoning${next.fresh ? '; it can read the files again' : ` and the model of ${toolName(state.tool)}`}. Secrets Cairn recognises are hidden.</dd></div>
       <div><dt>If it fails</dt><dd>This conversation stays open here, as it is.</dd></div>
     </dl>
     ${res.data.brief ? html`<details><summary>Read the exact text</summary><pre class="ws-output">${res.data.brief}</pre></details>` : null}` : null}
@@ -425,7 +437,7 @@ function Linked({ state }) {
   if (!state.from && !state.to) return null;
   if (handoverFailed(state)) return html`<${HandoverFailed} state=${state} />`;
   return html`<div class="ws-linked">
-    ${state.from ? html`<p><${Icon} name="route" size=${14} /><span>Carried on from ${toolName(state.from.tool)}. ${link(state.from)}</span></p>` : null}
+    ${state.from ? html`<p><${Icon} name="route" size=${14} /><span>${state.from.fresh ? 'Started fresh from a longer conversation.' : `Carried on from ${toolName(state.from.tool)}.`} ${link(state.from)}</span></p>` : null}
     ${state.from && state.brief ? html`<details><summary>What ${toolName(state.tool)} was told</summary><pre class="ws-output">${state.brief}</pre></details>` : null}
     ${state.to ? html`<p><${Icon} name="route" size=${14} /><span>This conversation went on in ${toolName(state.to.tool)}. ${link(state.to)}</span></p>` : null}
   </div>`;
@@ -453,13 +465,23 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const working = state.status === 'working' || state.status === 'needs-you';
   const can = live || summary?.canContinue || Boolean(next);
   const targets = switchTargets(state, tools);
+  const startFresh = (action = {}) => {
+    const name = tool?.name || toolName(state.tool);
+    const choice = action.option ? (state.options || []).find((o) => o.id === action.option)?.choices.find((c) => c.value === action.value) : null;
+    pickNext({ id: state.tool, name, fresh: true, label: choice ? `${name} with ${choice.name}` : name, option: choice ? { id: action.option, value: action.value } : null });
+  };
+  const onAdvice = (action) => {
+    if (action.id === 'fresh') startFresh(action);
+    else if (action.id === 'compact') act(live ? 'prompt' : 'continue', { text: '/compact' }, 'Summarising');
+    else if (action.id === 'model') act('settings', { option: { id: action.option, value: action.value } }, 'Changing the model');
+  };
   const team = teamState(state, tool);
   const send = async () => {
     const value = text.trim();
     if (!value || !can) return;
     setText('');
-    if (next) { if (!(await act('switch', { tool: next.id, agent: next.agent, text: value }, `Continuing in ${next.name}`))) setText(value); return; }
-    if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText(value);
+    if (next) { if (!(await act('switch', { ...switchBody(next), text: value }, next.fresh ? 'Starting fresh' : `Continuing in ${next.name}`))) setText((now) => putBack(value, now)); return; }
+    if (!(await act(live ? 'prompt' : 'continue', { text: value }, 'Send'))) setText((now) => putBack(value, now));
   };
   // The tool refused for want of a sign-in: once it is back, the same message goes again, here or in a new chat.
   const sendAgain = () => {
@@ -467,10 +489,12 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     if (live && last) act('prompt', { text: last }, 'Send');
     else onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model, text: last, retry: true });
   };
-  const placeholder = next ? `Write the next message; ${next.label} takes over with this conversation.`
+  const placeholder = next?.fresh ? 'Write the next message; it starts a new conversation that knows this one.'
+    : next ? `Write the next message; ${next.label} takes over with this conversation.`
     : !can ? (targets.length ? 'This session has ended and its tool cannot reopen it. Pick another tool below to go on.' : 'This session has ended and its tool cannot reopen it. Start a new chat.')
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
-      : 'Write a message to continue this session…';
+      : state.status === 'asleep' ? 'Asleep, using no memory. Your next message wakes it…'
+        : 'Write a message to continue this session…';
   const many = state.agents.length > 1;
   // One dial: the three levels of detail, then the trace when several agents worked. Ctrl O walks the levels.
   const stops = dialStops(DETAILS, { trace: many });
@@ -493,6 +517,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
           ${(close) => html`<ul class="ws-menu">
             ${!live && summary?.canContinue ? html`<li><button type="button" onClick=${() => { close(); act('continue', {}, 'Continue'); }}><${Icon} name="play" size=${14} />Reopen this session</button></li>` : null}
             <li><button type="button" onClick=${() => { close(); onNew({ tool: state.tool, cwd: state.scratch ? '' : state.source || state.cwd, place: state.place, agent: state.agentName, level: state.mode, model: state.model }); }}><${Icon} name="plus" size=${14} />New chat with the same settings</button></li>
+            ${!working && state.turn ? html`<li><button type="button" onClick=${() => { close(); startFresh(); }}><${Icon} name="refresh" size=${14} />Start fresh with a summary of this chat</button></li>` : null}
             ${!working ? targets.map((t) => html`<li key=${`${t.id}-${t.same}`}><button type="button" onClick=${() => { close(); pickNext(t); }}><${Icon} name="route" size=${14} />Continue in ${t.label}</button></li>`) : null}
             ${live ? html`<li><button type="button" onClick=${() => { close(); act('stop', {}, 'Stop'); }}><${Icon} name="close" size=${14} />End this session</button></li>` : null}
             ${!live ? html`<li><button type="button" class="is-danger" onClick=${() => { close(); act('forget', {}, 'Delete'); }}><${Icon} name="minus" size=${14} />Delete its history from this computer</button></li>` : null}
@@ -513,16 +538,18 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
         <div class="ws-foot" data-width=${prefs.width}>
           ${state.signedOut && !working ? html`<${SignInNotice} key=${`${id}-${state.turn}`} refused ids=${[state.tool]} readyLabel="Send my message again" onReady=${sendAgain} />` : null}
           <${PlanLine} plan=${state.plan} />
+          ${next ? null : html`<${ContextNotice} key=${`ctx-${id}`} state=${state} tool=${tool} onAction=${onAdvice} busy=${busy} />`}
           ${next ? html`<${HandoverPreview} id=${id} state=${state} next=${next} onCancel=${() => pickNext(null)} />` : null}
           <${MessageBox} inputRef=${input} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
             placeholder=${placeholder} disabled=${!can} working=${working} queued=${summary?.queued ?? 0}
-            primary=${{ busy: busy === 'prompt' || busy === 'continue' || busy === 'switch', stopping: busy === 'interrupt', label: next ? `Send to ${next.name}` : live ? null : 'Continue' }}
-            chips=${html`<${SessionChips} state=${state} tool=${tool} tools=${tools} next=${next} onNext=${pickNext} live=${live} prefs=${prefs} onChange=${(change, label) => act('settings', change, label)} />`} />
+            primary=${{ busy: busy === 'prompt' || busy === 'continue' || busy === 'switch', stopping: busy === 'interrupt', label: next?.fresh ? 'Send and start fresh' : next ? `Send to ${next.name}` : live ? null : 'Continue' }}
+            chips=${html`<${SessionChips} state=${state} tool=${tool} tools=${tools} next=${next} onNext=${pickNext} live=${live} prefs=${prefs} onChange=${(change, label) => act('settings', change, label)} />
+              ${next ? null : html`<${ContextGauge} state=${state} onOpen=${() => onPrefs({ side: true, sideTab: 'usage' })} />`}`} />
         </div>
       </div>
       ${showSide ? html`<${Resizer} panel="side" value=${prefs.sideWidth} limits=${SIDE_WIDTH} label="Width of the side panel"
           onLive=${(px) => applyWidth('--ws-side-w', px)} onDone=${(px) => onPrefs({ sideWidth: px })} />
-        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} />` : null}
+        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} onAdvice=${onAdvice} busy=${busy} />` : null}
     </div>
   </section>`;
 }

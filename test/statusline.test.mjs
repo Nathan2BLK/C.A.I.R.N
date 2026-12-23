@@ -16,7 +16,7 @@ const ENTRY = fileURLToPath(new URL('../cli/bin/statusline.mjs', import.meta.url
 const CLI = fileURLToPath(new URL('../cli/bin/cairn.mjs', import.meta.url));
 const NOW = new Date(2026, 11, 14, 15, 0, 0); // local time
 const at = (hours, day = 14) => new Date(2026, 11, day, hours, 0, 0).toISOString();
-const SESSION = { model: { id: 'claude-opus-5-5', display_name: 'Opus' }, agent: { name: 'cairn:coordinator' }, workspace: { current_dir: '/w' }, session_id: 's1', cost: { total_cost_usd: 0.1 } };
+const SESSION = { model: { id: 'claude-opus-5-5', display_name: 'Opus' }, agent: { name: 'cairn:coordinator' }, workspace: { current_dir: '/w' }, session_id: 's1', cost: { total_cost_usd: 0.1 }, context_window: { used_percentage: 62, total_input_tokens: 123_000, total_output_tokens: 1000, context_window_size: 200_000 } };
 
 function home(t, { brain = 'work', ledger = true, proposals = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'cairn-statusline-'));
@@ -47,7 +47,7 @@ const env = (root) => ({ CAIRN_HOME: root });
 test('statusline: brain, Cairn agent, model, today\'s Claude Code tokens and pending proposals in one line', (t) => {
   const root = home(t);
   const status = statusOf({ input: SESSION, env: env(root), now: NOW });
-  assert.equal(status.line, 'cairn | brain work | coordinator | Opus | 12.3k tok today | 2 proposals');
+  assert.equal(status.line, 'cairn | brain work | coordinator | Opus | context 62% | $0.10 | 12.3k tok today | 2 proposals');
   assert.equal(status.segments.tokens.today, 12_345, 'only Claude Code rows of the local day count');
   assert.equal(status.segments.tokens.rows, 2);
   assert.deepEqual(status.segments.proposals, { pending: 2, unreadable: 1 });
@@ -61,15 +61,31 @@ test('statusline: what it cannot show is omitted from the line and listed with w
   const root = home(t, { brain: null, ledger: false, proposals: false });
   const status = statusOf({ input: { model: { id: 'x-model' }, agent: { name: 'reviewer' } }, env: env(root), now: NOW });
   assert.equal(status.line, 'cairn | brain own | x-model');
-  assert.deepEqual(status.omitted.map(({ segment }) => segment), ['agent', 'tokens']);
-  assert.match(status.omitted[1].reason, /no usage ledger .*cairn usage collect/);
+  assert.deepEqual(status.omitted.map(({ segment }) => segment), ['agent', 'context', 'tokens']);
+  assert.match(status.omitted[2].reason, /no usage ledger .*cairn usage collect/);
   // Nothing at all: still a line.
   writeFileSync(join(root, 'config.json'), '{ not json');
   const bare = statusOf({ input: 'nonsense', env: env(root), now: NOW });
   assert.equal(bare.line, 'cairn');
-  assert.deepEqual(bare.omitted.map(({ segment }) => segment), ['brain', 'agent', 'model', 'tokens']);
+  assert.deepEqual(bare.omitted.map(({ segment }) => segment), ['brain', 'agent', 'model', 'context', 'tokens']);
   // No control characters from the session reach the terminal.
   assert.equal(formatLine({ model: 'Op\u001b[31mus\nx' }), 'cairn | Op [31mus x');
+});
+
+test('statusline: an expired cache, a nearly full context and a close plan limit are said only when they matter', (t) => {
+  const root = home(t, { ledger: false, proposals: false });
+  const line = (extra) => statusOf({ input: { model: { id: 'm' }, ...extra }, env: env(root), now: NOW }).line;
+  const seconds = NOW.getTime() / 1000;
+  const context_window = SESSION.context_window;
+  const cache = (over) => ({ warm: true, caching_observed: true, ttl: '1h', expires_at: seconds + 600, ...over });
+  assert.equal(line({ context_window, prompt_cache: cache() }), 'cairn | brain work | m | context 62%');
+  assert.match(line({ context_window, prompt_cache: cache({ warm: false, expires_at: null }) }), /cache expired, next message rereads 124k$/);
+  assert.match(line({ context_window, prompt_cache: cache({ expires_at: seconds - 1 }) }), /cache expired/, 'a line drawn late goes by the time');
+  assert.doesNotMatch(line({ context_window, prompt_cache: cache({ warm: false, caching_observed: false }) }), /cache/, 'without a cache, none expires');
+  assert.doesNotMatch(line({ context_window: { ...context_window, total_input_tokens: 9000 }, prompt_cache: cache({ warm: false }) }), /cache/);
+  assert.match(line({ context_window: { ...context_window, used_percentage: 86.4 } }), /context 86%, start fresh soon$/);
+  assert.equal(line({ rate_limits: { five_hour: { used_percentage: 23 }, seven_day: { used_percentage: 91.2 } } }), 'cairn | brain work | m | week limit 91%');
+  assert.equal(line({ context_window: { used_percentage: null }, cost: { total_cost_usd: 'x' }, rate_limits: 4, prompt_cache: [] }), 'cairn | brain work | m');
 });
 
 test('statusline: a large ledger is read from its end only, and says the count is partial', (t) => {
@@ -88,7 +104,7 @@ test('statusline: reads the session from stdin, never fails, and --print-config 
   const out = [];
   const run = (args, text) => runStatusline(args, { stdin: Readable.from([text]), env: env(root), now: NOW, write: (value) => out.push(value) });
   assert.equal(await run([], JSON.stringify(SESSION)), 0);
-  assert.equal(out.pop(), 'cairn | brain work | coordinator | Opus | 12.3k tok today | 2 proposals\n');
+  assert.equal(out.pop(), 'cairn | brain work | coordinator | Opus | context 62% | $0.10 | 12.3k tok today | 2 proposals\n');
   assert.equal(await run(['--json'], '{ not json'), 0);
   assert.equal(JSON.parse(out.pop()).omitted[0].segment, 'input');
   assert.equal(await run(['--bogus'], ''), 0, 'even a usage error prints the fallback line');

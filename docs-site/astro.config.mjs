@@ -53,6 +53,7 @@ export default defineConfig({
                 { label: 'VS Code', slug: 'use/tools/vscode' },
                 { label: 'Kiro', slug: 'use/tools/kiro' },
                 { label: 'Claude Code', slug: 'use/tools/claude-code' },
+                { label: 'Codex', slug: 'use/tools/codex' },
                 { label: 'Cairn in a browser (hub)', slug: 'use/tools/hub' },
                 { label: 'Desktop app (Windows)', slug: 'use/tools/desktop' },
                 { label: 'Workspace', slug: 'use/tools/workspace' },
@@ -120,6 +121,7 @@ export default defineConfig({
               label: 'Project',
               items: [
                 { label: 'Architecture notes', slug: 'reference/architecture' },
+                { label: 'What Cairn guarantees', slug: 'reference/guarantees' },
                 { label: 'Threat model', slug: 'reference/threat-model' },
                 { label: 'Security policy', slug: 'reference/security' },
                 { label: 'Security standards', slug: 'reference/security-standards' },

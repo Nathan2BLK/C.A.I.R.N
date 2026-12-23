@@ -38,6 +38,7 @@ export function guideResume(s, route) {
 export function guideModel(facts = {}, ticks = {}, guide = null, asked = null) {
   const o = onboarding(facts, ticks);
   const of = (id) => o.steps.find((s) => s.id === id).status;
+  const { seen } = o.steps.find((s) => s.id === 'open');
   const g = normalizeGuide(guide);
   const at = GUIDE_IDS.includes(asked) ? asked : g ? g.step : GUIDE_IDS[0];
   const index = GUIDE_IDS.indexOf(at);
@@ -51,7 +52,7 @@ export function guideModel(facts = {}, ticks = {}, guide = null, asked = null) {
     measure: both ? 'done' : ticks.measureSkip ? 'skipped' : 'todo',
     done: g && g.state === 'done' ? 'done' : 'todo',
   };
-  const steps = GUIDE_STEPS.map((s, i) => ({ ...s, index: i, status: status[s.id], current: i === index }));
+  const steps = GUIDE_STEPS.map((s, i) => ({ ...s, index: i, status: status[s.id], current: i === index, ...(s.id === 'session' ? { seen } : {}) }));
   const work = steps.filter((s) => !s.info);
   return {
     steps, index, step: steps[index], first: index === 0, last: index === steps.length - 1,

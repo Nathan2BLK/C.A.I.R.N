@@ -5,6 +5,7 @@
 
 import { describeCron, nextRun } from './cron.mjs';
 import { watchSoon } from './hub-watch.mjs';
+import { mockCompareLanding, mockComparisons } from './mock-compare.mjs';
 import { mockScheduleAction, mockSchedulesView } from './mock-schedules.mjs';
 
 export const SCHEMA = 'cairn.hub/1';
@@ -169,13 +170,13 @@ function mockBrainRepoCreate(body) {
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(repoName)) throw new ApiError(`“${repoName}” cannot be a repository name: use letters, digits, dashes, dots and underscores.`, { status: 400, resource: 'actions/brain-remote' });
   const url = `https://github.com/you/${repoName}.git`;
   const path = mockVault || 'C:\\Users\\you\\Cairn\\brains\\my-brain';
-  const plan = { id: 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
+  const plan = { id: body.id || 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
     create: { owner: 'you', name: repoName, private: true, description: 'Private backup of a Cairn brain' },
     notes: ['Sample data: nothing is made on GitHub; on your own data the GitHub CLI makes a private, empty repository.', 'Cairn never sees or keeps your GitHub token: the GitHub CLI holds the sign-in and Cairn only receives its answer.'] };
   const command = `gh api --hostname github.com -X POST user/repos -f name=${repoName} -F private=true && git -C "${path}" remote add origin ${url}`;
   if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command, writes: [`https://github.com/you/${repoName} (a new private repository)`, `${path}/.git/config`] }, plan.notes);
   mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
-  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
+  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: body.id || 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
 }
 function mockVaultAction(body) {
   if (body.template) {
@@ -312,6 +313,17 @@ async function mockAction(name, body) {
     const remove = body.ignore ? [`~/.${body.tool === 'claude-code' ? 'claude/skills/cairn' : body.tool}/agents/coordinator.md`, `~/.${body.tool === 'claude-code' ? 'claude/skills/cairn' : body.tool}/mcp.json`] : [];
     return envelope('actions/tool-ignore', body.preview ? { action: name, preview: true, command, writes: ['~/.cairn/config.json', ...remove], ignored, remove }
       : { action: name, preview: false, command, ignored }, ['Sample data.']);
+  }
+  if (name === 'pack-modules') {
+    const install = await loadMockFile('install');
+    const { modules = [], profiles = [] } = (install.data.packs.available.find((p) => p.name === body.pack) || {}).choice || {};
+    const profile = profiles.find((x) => x.id === body.profile);
+    const after = Object.fromEntries(modules.map((m) => [m.id, profile ? profile.modules.includes(m.id) : body.profile ? m.default : m.id === body.module ? !!body.enabled : m.on]));
+    const plan = { pack: body.pack, ...(body.profile ? { profile: body.profile } : { module: body.module, enabled: !!body.enabled }), modules: after,
+      changed: modules.filter((m) => m.on !== after[m.id]).map((m) => m.id), unchanged: false, enabledPack: false };
+    if (plan.changed.includes('maps') && after.maps) plan.brings = { mcp: [{ name: 'map-server', managed: false, runs: 'map-server' }], recipes: [] };
+    const command = body.profile ? `cairn pack profile ${body.pack} ${body.profile}` : `cairn pack module ${body.pack} ${body.module} ${body.enabled ? 'on' : 'off'}`;
+    return envelope('actions/pack-modules', body.preview ? { action: name, preview: true, command, plan } : { action: name, preview: false, result: plan }, ['Sample data.']);
   }
   if (name === 'pack-agent') {
     // The sample answers for the agent asked about; a refusal is the real one's shape (lock from mock/install.json).
@@ -507,6 +519,19 @@ export async function workspaceRequest(path, body) {
     : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() }, body: JSON.stringify(body) });
 }
 
+/** The GitHub CLI's sign-in: read it, or 'start' / 'cancel' it. The hub runs one fixed command; nothing is passed. */
+export async function githubSignIn(verb) {
+  if (state.mode === 'mock') return mockGithubSignIn(verb);
+  if (!verb) return liveFetch('/api/github/signin');
+  return liveFetch(`/api/github/signin${verb === 'cancel' ? '/cancel' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+}
+let mockGithub = null;
+function mockGithubSignIn(verb) {
+  if (verb === 'start') mockGithub = { state: 'waiting', url: 'https://github.com/login/device', code: 'ABCD-1234', message: null };
+  if (verb === 'cancel') mockGithub = null;
+  return envelope('github/signin', { signin: mockGithub }, ['Sample data: no sign-in is started.']);
+}
+
 /** A small made-up folder tree, so the folder picker can be tried on sample data. */
 const MOCK_TREE = {
   'C:\\Users\\you': ['code', 'Documents', 'Desktop', 'Downloads'],
@@ -563,26 +588,41 @@ function mockSignIn(path, body) {
   return envelope('workspace/signin', { tool: structuredClone(row) }, ['Sample data: no tool is started.']);
 }
 
+// Sample weights; putting a session to sleep takes it off the list, nothing is stopped.
+const mockAsleep = new Set();
+const MB = 1024 ** 2;
+const MOCK_WEIGHT = { 'ws-mock-claude': [742 * MB, 6], 'ws-mock-kiro': [518 * MB, 4], 'ws-mock-chat': [386 * MB, 2] };
+async function mockMachine() {
+  const { sessions } = (await mockGet('/api/workspace')).data;
+  const open = sessions.filter((s) => MOCK_WEIGHT[s.id] && !mockAsleep.has(s.id));
+  return { memory: { total: 16384 * MB, free: (6100 + 386 * mockAsleep.size) * MB, cairn: 118 * MB }, limit: 8, sleepAfter: 0,
+    sessions: open.map((s) => ({ ...s, bytes: MOCK_WEIGHT[s.id][0], programs: MOCK_WEIGHT[s.id][1], canSleep: s.status === 'ready' })) };
+}
+
 let mockRules = { all: { send: 'ask', delete: 'ask' }, agents: { researcher: { online: 'alone' } } };
 
 async function mockWorkspace(path, body) {
   const clean = path.split('?')[0];
   if (clean.startsWith('/api/workspace/signin')) return mockSignIn(clean, body);
+  if (clean.startsWith('/api/workspace/comparisons')) {
+    await new Promise((r) => setTimeout(r, 200));
+    const refuse = (status, code, message) => Object.assign(new ApiError(message, { status, resource: clean }), { code });
+    return envelope('workspace/comparisons', structuredClone(mockComparisons(path, body, refuse)), ['Sample data: nothing runs and no file changes.']);
+  }
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
+    if (clean === '/api/workspace/machine') return envelope('workspace/machine', await mockMachine());
     if (/\/copy$/.test(clean)) return envelope('workspace/copy', structuredClone(MOCK_COPY));
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
     return mockGet(clean);
   }
   await new Promise((r) => setTimeout(r, 300));
-  if (clean.startsWith('/api/workspace/landings/')) return mockLanding(clean.split('/').pop());
-  if (clean === '/api/workspace/sessions' && body.preview && Array.isArray(body.tools)) {
-    const names = { 'claude-code': 'Claude Code', copilot: 'GitHub Copilot CLI', kiro: 'Kiro CLI', codex: 'Codex' };
-    const runs = body.tools.map((tool) => ({ tool, name: names[tool] || tool, agent: body.agents?.[tool] || null, warnings: ['Sample data: nothing starts on this laptop.'],
-      command: tool === 'claude-code' ? 'claude -p --input-format stream-json --output-format stream-json --verbose --permission-mode plan' : tool === 'kiro' ? 'kiro-cli acp' : tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp' }));
-    return envelope('workspace/sessions', { preview: true, compare: true, cwd: body.cwd, level: 'plan', runs });
+  if (clean.startsWith('/api/workspace/landings/')) {
+    const [id, step] = clean.split('/').slice(-2);
+    const compared = mockCompareLanding(id, step);
+    return compared ? envelope(`workspace/landing-${step}`, { landing: structuredClone(compared) }, ['Sample data: no file changes.']) : mockLanding(step);
   }
   if (clean === '/api/workspace/sessions' && body.preview) {
     const level = { ask: 'default', edits: 'acceptEdits', plan: 'plan' }[body.level] || 'default';
@@ -591,6 +631,7 @@ async function mockWorkspace(path, body) {
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
   }
+  if (/\/sleep$/.test(clean)) { mockAsleep.add(clean.split('/')[4]); return envelope('workspace/session', { status: 'asleep' }, ['Sample data: nothing is stopped.']); }
   if (clean === '/api/workspace/rules') { mockRules = body.rules; return envelope('workspace/rules', { rules: mockRules, minutes: 60 }); }
   if (/\/switch$/.test(clean) && body.preview) {
     const { state } = (await mockGet(clean.replace(/\/switch$/, ''))).data;

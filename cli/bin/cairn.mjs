@@ -20,6 +20,7 @@ import { runNew } from '../commands/new.mjs';
 import { runPreset } from '../commands/preset.mjs';
 import { runPolicy } from '../commands/policy.mjs';
 import { runCompat } from '../commands/compat.mjs';
+import { runGuarantees } from '../commands/guarantees.mjs';
 import { runRecipeCommand } from '../commands/recipe.mjs';
 import { runTeam } from '../commands/team.mjs';
 import { runSecurity } from '../commands/security.mjs';
@@ -32,6 +33,7 @@ import { runHub } from '../commands/hub.mjs';
 import { runService } from '../commands/service.mjs';
 import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
+import { runPortability } from '../commands/portability.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
 import { runChangelog } from '../commands/changelog.mjs';
@@ -48,8 +50,8 @@ import { errorInfo, logEvent } from '../../core/log/events.mjs';
 // scripts/docs-check.mjs (every command is in docs/USER-GUIDE.md) read this list.
 export const COMMANDS = Object.freeze([
   'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
-  'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
-  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'recipe', 'preset', 'policy', 'compat', 'team', 'hook', 'logs',
+  'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'portability', 'update', 'backup', 'rollback',
+  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'recipe', 'preset', 'policy', 'compat', 'guarantees', 'team', 'hook', 'logs',
 ]);
 
 function helpText() {
@@ -84,11 +86,14 @@ Usage:
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
   cairn workspace <tools|list|run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] "<message>"> [--json] [--home <dir>]
+  cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
   cairn demo [--dir <folder>] [--open] [--json]
   cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
   cairn install [--dry-run|--apply] [--force] [--json] [--home <dir>]
-  cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
+  cairn verify [copilot|vscode|kiro|claude-code|codex] [--json] [--home <dir>]
   cairn verify --live claude-code [--yes] [--timeout <seconds>] [--json] [--home <dir>]
+  cairn portability [copilot|vscode|kiro|claude-code|codex] [--all] [--json] [--home <dir>]
+  cairn portability check [copilot|claude-code|codex] [--timeout <seconds>] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup init --remote <url> [--json] [--home <dir>]
   cairn backup run [--vault <dir>] [--json] [--home <dir>]
@@ -121,6 +126,8 @@ Usage:
   cairn preset revert [--dry-run] [--json] [--home <dir>]
   cairn compat [--for <version>] [--json] [--home <dir>]
   cairn policy [--json] [--home <dir>]
+  cairn guarantees [<id>] [--json] [--home <dir>] [--vault <dir>]
+  cairn guarantees journal [on|off|clear] [--days N] [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team graph [--format mermaid|dot|json] [--home <dir>]
   cairn rollback [--to <timestamp>] [--json] [--home <dir>]
@@ -132,7 +139,7 @@ Usage:
   cairn usage whatif [--days N] [--tier light|standard|deep | --model <id>] [--json] [--home <dir>]
   cairn usage agents [--since 30d] [--explain] [--json]
   cairn usage probe <snapshot|diff [<before>] [<after>|now]> [--surface <name>|all] [--days N] [--json]
-  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|adaptation|connect|sync|guard|timeline|handoff|import-memory> [options]
+  cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|tend|adaptation|connect|sync|guard|timeline|handoff|import-memory> [options]
   cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
   cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
   cairn brain import-memory (--user | --project <dir> | --all-projects | --from <file>) [--brain <id>] [--max N] [--apply] [--json]
@@ -168,6 +175,7 @@ Commands:
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install into every supported tool (setup writes only into the detected ones)
   verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes
+  portability  What each AI tool applies by itself, what is only asked of the model and what is missing. check starts the installed tool for real on a stand-in model, in a temporary home: no account, no credits; run it again after a tool update (exit 1 when something no longer holds)
   update   Check or apply updates from the git clone
   backup   Configure, run, check (status) or restore (into an empty folder) a private brain backup
   rollback Restore an install backup
@@ -181,6 +189,7 @@ Commands:
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   compat   Say what becomes of your packs and brains with this Cairn, or with another version before you take it (read-only)
   policy   Show the organisation policy of the installed org packs and every violation of the current config
+  guarantees  What Cairn promises, each one checked on this computer (read-only, offline, no model; exit 1 when a promise is broken). <id> shows why, the limits and the tests behind one; journal lists every time Cairn itself went online
   team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
   hook     Process agent session lifecycle hooks (run by the agent tools; never fails)
   help     Show this help, or one command's usage`;
@@ -408,6 +417,7 @@ async function run(args) {
   if (command === 'preset') return await runPreset(rest);
   if (command === 'policy') return runPolicy(rest);
   if (command === 'compat') return runCompat(rest);
+  if (command === 'guarantees') return runGuarantees(rest);
   if (command === 'recipe') return runRecipeCommand(rest);
   if (command === 'team') return await runTeam(rest);
   if (command === 'hook') return await runHook(rest);
@@ -421,6 +431,7 @@ async function run(args) {
   if (command === 'service') return await runService(rest);
   if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'verify') return await runVerify(rest);
+  if (command === 'portability') return await runPortability(rest);
   if (command === 'statusline') return await runStatusline(rest);
   if (command === 'workspace') return await runWorkspace(rest);
   if (command === 'demo') return await runDemo(rest);

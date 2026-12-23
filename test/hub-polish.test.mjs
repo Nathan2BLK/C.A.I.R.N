@@ -137,7 +137,9 @@ test('screens where <main> scrolls: their pinned panels sit under the top bar wi
 test('a low or narrow window keeps the last rail entry, the Workspace header and a requested draft in view', () => {
   const css = (p) => readFileSync(join(ui, p), 'utf8');
   const shell = css('styles/components.css');
-  assert.match(shell, /@media \(max-height: 860px\) \{\s*\.rail \{/, 'the rail tightens before its last entries leave the window');
+  assert.match(shell, /@media \(max-height: 960px\) \{\s*\.rail \{/, 'the rail tightens before its last entries leave the window');
+  assert.match(shell, /@media \(max-width: 720px\) \{[^}]*\}\s*\.topbar-end \{ gap: 2px; min-width: 0; \}\s*\.topbar-end \.icon-btn, \.topbar-end \.live-buttons \{ flex: none; \}\s*\.topbar-chips, \.topbar \.clock, \.palette-trigger-keys \{ display: none; \}/,
+    'in a narrow or zoomed window the top bar drops the clock and the key caps, never a button');
   assert.match(shell, /@media \(max-height: 740px\) \{ \.rail-label \{ display: none; \} \}/);
   assert.match(css('styles/screens/workspace.css'), /\.ws-pagehead \{[^}]*flex-direction: row;/, 'one header line: the height of the shell counts on it');
   // Improve: "Review" opens a draft under the findings, so it is brought up, also when it was already the open one.

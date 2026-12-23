@@ -1,0 +1,36 @@
+/* Styles of the Control panel "learning" (panels/learning.mjs). Prefix every class with cp-learning-. */
+.cp-learning { display: grid; gap: var(--grid-gap); }
+.cp-learning-switch { display: flex; align-items: flex-start; gap: var(--p-space-6); padding: var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
+.cp-learning-switch h2 { margin: 0 0 var(--p-space-1); font-size: var(--p-text-lg); }
+.cp-learning-switch p { margin: 0; max-width: 72ch; color: var(--text-2); }
+.cp-learning-main { flex: 1; min-width: 0; }
+.cp-learning-side { display: flex; flex: none; align-items: center; gap: var(--p-space-2); }
+
+.cp-learning-list { margin: 0; padding: 0; list-style: none; }
+.cp-learning-list > li { padding: var(--p-space-4) 0; }
+.cp-learning-list > li:first-child { padding-top: 0; }
+.cp-learning-list > li:last-child { padding-bottom: 0; }
+.cp-learning-list > li + li { border-top: 1px solid var(--line); }
+.cp-learning-row { display: flex; align-items: center; gap: var(--p-space-5); }
+.cp-learning-kind { display: flex; flex-wrap: wrap; gap: var(--p-space-2); margin: 0 0 var(--p-space-2); }
+.cp-learning-title { margin: 0 0 var(--p-space-1); font-weight: 600; }
+.cp-learning-quote { margin: 0; font-size: var(--p-text-md); line-height: 1.5; overflow-wrap: anywhere; }
+blockquote.cp-learning-quote { padding-left: var(--p-space-3); border-left: 2px solid var(--line-route); }
+.cp-learning .cp-learning-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--p-space-2); margin: var(--p-space-2) 0 0; font-size: var(--p-text-sm); color: var(--text-2); }
+.cp-learning-foot { margin: var(--p-space-3) 0 0; font-size: var(--p-text-sm); color: var(--text-2); }
+
+/* Keeping one: what is typed on the left, the note as it will be written on the right. */
+.cp-learning-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--p-space-4) var(--p-space-6); margin-top: var(--p-space-4); }
+.cp-learning-fields { display: grid; align-content: start; gap: var(--p-space-4); }
+.cp-learning-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-space-3); }
+.cp-learning-preview { display: flex; flex-direction: column; min-width: 0; }
+.cp-learning-label { margin: 0 0 6px; font-size: var(--p-text-sm); font-weight: 550; }
+.cp-learning-path { margin: 0 0 6px; font-size: var(--p-text-xs); color: var(--text-2); overflow-wrap: anywhere; }
+.cp-learning-note { flex: 1; margin: 0; max-height: 420px; padding: var(--p-space-3); overflow: auto; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-sunk); font-family: var(--p-font-mono); font-size: var(--p-text-xs); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; transition: opacity var(--dur-tap) var(--ease-shift); }
+.cp-learning-note.is-old { opacity: 0.55; }
+.cp-learning-actions { display: flex; grid-column: 1 / -1; gap: var(--p-space-2); }
+
+@media (max-width: 900px) {
+  .cp-learning-form { grid-template-columns: minmax(0, 1fr); }
+  .cp-learning-row, .cp-learning-switch { flex-direction: column; align-items: stretch; gap: var(--p-space-3); }
+}

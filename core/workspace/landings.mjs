@@ -17,9 +17,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { git } from '../security/git.mjs';
 import { parseJson } from '../fs/json.mjs';
-import { changedFiles, CopyError, copyStatus, firstLine, getCopy, IDENTITY, line, MAX_COPY_FILES, refOf, treeOf, writeMeta } from './copies.mjs';
+import { changedFiles, CopyError, copyStatus, firstLine, getCopy, git, IDENTITY, line, MAX_COPY_FILES, refOf, treeOf, writeMeta } from './copies.mjs';
 
 export const LANDING_ID = /^ld-[a-z0-9-]{4,40}$/;
 export const KEEP_LANDINGS = 40;

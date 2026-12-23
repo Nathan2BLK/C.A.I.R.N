@@ -2,6 +2,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { pluginDirectory } from '../../adapters/claude-code/index.mjs';
 import { CLAUDE_CODE, claudeCodeModel, scopedAgent } from '../../adapters/claude-code/tools.mjs';
+import { COPILOT_HOOKS } from '../../adapters/copilot/index.mjs';
+import { CODEX_HOOKS, CODEX_PROFILE, codexAgentName, codexHome } from '../../adapters/codex/index.mjs';
+import { readOwnToml } from '../../adapters/codex/toml.mjs';
 import { KIRO_HOOK_LINES, kiroAgentName } from '../../adapters/kiro/index.mjs';
 import { isBareCairn } from '../../adapters/cairn-launcher.mjs';
 import { managedMcpEntries } from '../../adapters/pack-data.mjs';
@@ -13,15 +16,15 @@ import { checkDrift } from '../install/drift.mjs';
 import { userHome } from '../install/paths.mjs';
 import { cairnHome, readJson } from '../install/state.mjs';
 import { parseJson, readJsonFile } from '../fs/json.mjs';
-import { installPackNames, selectedMcpServers, selectedPackAgents, selectedPackModels, withPacksHome } from '../packs.mjs';
+import { installPackNames, selectedMcpServers, selectedPackAgents, selectedPackModels, withPackReads, withPacksHome } from '../packs.mjs';
 
 // `cairn verify`: a static, free proof that each tool really sees what Cairn installed. Nothing is
 // started and no model is called: the files each tool reads are parsed and compared with what the
 // enabled packs, the coordinator roster, the model tiers and the install manifest say they must be.
 // Every check is a row (ok, warn or fail) with a fix; a check that cannot run says so (no silent skip).
 
-export const VERIFY_TOOLS = Object.freeze(['copilot', 'vscode', 'kiro', 'claude-code']);
-const NAMES = { copilot: 'Copilot CLI', vscode: 'VS Code', kiro: 'Kiro', 'claude-code': 'Claude Code' };
+export const VERIFY_TOOLS = Object.freeze(['copilot', 'vscode', 'kiro', 'claude-code', 'codex']);
+const NAMES = { copilot: 'Copilot CLI', vscode: 'VS Code', kiro: 'Kiro', 'claude-code': 'Claude Code', codex: 'Codex' };
 const REINSTALL = 'cairn install --apply';
 const RANK = { ok: 0, warn: 1, fail: 2 };
 
@@ -44,6 +47,8 @@ export function frontmatter(text) {
   return fields;
 }
 
+const codexProfile = (user) => join(codexHome(user), `${CODEX_PROFILE}.config.toml`);
+
 // Where each tool reads one Cairn agent, and how to read its name and model there.
 function agentLayout(tool, user, plugin) {
   if (tool === 'kiro') {
@@ -57,6 +62,20 @@ function agentLayout(tool, user, plugin) {
         return { name: value.name, model: value.model ?? null, tools: Array.isArray(value.tools) ? value.tools : [] };
       },
       expectedName: kiroAgentName,
+    };
+  }
+  if (tool === 'codex') {
+    // The coordinator is the profile file, not an agent file: Codex cannot start it as a sub-agent.
+    const lead = codexProfile(user);
+    return {
+      path: (name) => (name === COORDINATOR ? lead : join(codexHome(user), 'agents', `${codexAgentName(name)}.toml`)),
+      folder: join(codexHome(user), 'agents'),
+      owned: (file, text) => file.endsWith('.toml') && /cairn:managed-file/.test(text),
+      parse: (text, path) => {
+        const { name, model } = readOwnToml(text)[''];
+        return { name: path === lead ? codexAgentName(COORDINATOR) : name, model: model ?? null, tools: null, body: text };
+      },
+      expectedName: codexAgentName,
     };
   }
   const claude = tool === 'claude-code';
@@ -82,7 +101,7 @@ function readAgents(tool, layout, agents) {
     const path = layout.path(agent.name);
     if (!existsSync(path)) { missing.push({ agent: agent.name, path }); continue; }
     try {
-      const parsed = layout.parse(readFileSync(path, 'utf8'));
+      const parsed = layout.parse(readFileSync(path, 'utf8'), path);
       if (parsed.name !== layout.expectedName(agent.name)) throw new Error(`name is "${parsed.name}", expected "${layout.expectedName(agent.name)}"`);
       found.set(agent.name, { ...parsed, path });
     } catch (error) {
@@ -214,15 +233,20 @@ function mcpRow(tool, packs, user, plugin, env, platform) {
     file = join(plugin, '.claude-plugin', 'plugin.json');
   } else {
     // VS Code reads the MCP servers the Copilot adapter writes in ~/.copilot.
-    const harness = tool === 'kiro' ? 'kiro' : 'copilot';
-    file = tool === 'kiro' ? join(user, '.kiro', 'settings', 'mcp.json') : join(user, '.copilot', 'mcp-config.json');
+    const harness = tool === 'vscode' ? 'copilot' : tool;
+    file = tool === 'kiro' ? join(user, '.kiro', 'settings', 'mcp.json') : tool === 'codex' ? codexProfile(user) : join(user, '.copilot', 'mcp-config.json');
     expected = managedMcpEntries({ packs, harness, relative: 'mcp.json', target: file }).map(({ name }) => name);
   }
   if (expected.length === 0) return { check: 'mcp', status: 'ok', message: 'No enabled pack asks for a Cairn MCP server here.' };
   if (!existsSync(file)) return { check: 'mcp', status: 'fail', message: `${file} is missing: the ${expected.join(', ')} server(s) are not configured.`, fix: REINSTALL };
   try {
-    const config = parseJson(readFileSync(file, 'utf8').replace(/^﻿/, ''));
-    servers = config?.mcpServers ?? config?.servers ?? {};
+    const text = readFileSync(file, 'utf8').replace(/^﻿/, '');
+    if (tool === 'codex') {
+      servers = Object.fromEntries(Object.entries(readOwnToml(text)).flatMap(([table, entry]) => (/^mcp_servers\.[^.]+$/.test(table) ? [[table.slice('mcp_servers.'.length), entry]] : [])));
+    } else {
+      const config = parseJson(text);
+      servers = config?.mcpServers ?? config?.servers ?? {};
+    }
   } catch (error) {
     return { check: 'mcp', status: 'fail', message: `${file} is not valid JSON (${error.message}): ${NAMES[tool]} reads no server from it.`, fix: `fix the JSON by hand, then ${REINSTALL}` };
   }
@@ -277,6 +301,16 @@ function hooksRow(tool, user, plugin) {
       hooks = Object.entries(value?.hooks ?? {}).flatMap(([event, groups]) => (Array.isArray(groups) ? groups : [])
         .flatMap((group) => (Array.isArray(group?.hooks) ? group.hooks : []).map((hook) => ({ label: event, command: hook?.command }))));
       expected = Object.keys(CLAUDE_CODE.hooks.events).length;
+    } else if (tool === 'codex') {
+      file = codexProfile(user);
+      if (!existsSync(file)) return { check: 'hooks', status: 'fail', message: `${file} is missing: no Cairn hook runs in Codex.`, fix: REINSTALL };
+      hooks = Object.entries(readOwnToml(readFileSync(file, 'utf8'))).flatMap(([table, { command }]) => (/^hooks\.[A-Za-z]+\.hooks$/.test(table) ? [{ label: table.split('.')[1], command }] : []));
+      expected = CODEX_HOOKS.length;
+    } else if (tool === 'copilot') {
+      file = join(user, '.copilot', 'hooks', 'cairn.json');
+      if (!existsSync(file)) return { check: 'hooks', status: 'warn', message: `${file} is missing: a Copilot session starts without the summary of the brain, and an edited note is not checked.`, fix: REINSTALL };
+      hooks = Object.entries(readJsonFile(file)?.hooks ?? {}).flatMap(([event, list]) => (Array.isArray(list) ? list : []).map((hook) => ({ label: event, command: hook?.bash ?? String(hook?.powershell ?? '').replace(/^& /, '').replaceAll("'", '"') })));
+      expected = COPILOT_HOOKS.length;
     } else {
       return null;
     }
@@ -330,7 +364,7 @@ function driftRow(tool, drift) {
  * `env` and `platform` are test seams (PATH lookup).
  */
 export function verifyInstall(options = {}) {
-  return withPacksHome(cairnHome(options.home), () => verifyIn(options));
+  return withPacksHome(cairnHome(options.home), () => withPackReads(() => verifyIn(options)));
 }
 
 function verifyIn({ home, tool, env = process.env, platform = process.platform } = {}) {

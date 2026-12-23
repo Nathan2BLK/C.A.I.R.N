@@ -2,10 +2,11 @@
 // conversationBlocks): your messages, the agent's answers as formatted text, the work in between as one line you
 // can open (or every step, or every step with what it returned), a question for you as the one blaze card.
 // And the message box under it. Shared by the Workspace screen and Team › Create.
-import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
+import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { conversationBlocks, KIND_ICON, KIND_WORD, outcomeWords, relPath, toolName, workTime } from '../lib/model-workspace.mjs';
 import { fmtDurationMs, fmtTime, plural } from '../lib/format.mjs';
 import { useNow } from '../lib/hooks.mjs';
+import { messageStart, sendGate, tooLongNote } from '../lib/unsent.mjs';
 import { Button } from './controls.mjs';
 import { Notice } from './page.mjs';
 import { Icon, Waymark } from './icons.mjs';
@@ -13,6 +14,7 @@ import { Markdown } from './brain-markdown.mjs';
 import { AgentFace } from './agent-face.mjs';
 import { RiskLine } from './ws-autonomy.mjs';
 import { friendlyAgentName } from '../lib/agent-face.mjs';
+import { ProofCard, useProofs, withProofs } from './ws-proof.mjs';
 
 const STATUS_WAYMARK = { completed: 'ok', failed: 'problem', in_progress: 'info', pending: 'pending', cancelled: 'pending' };
 
@@ -119,7 +121,8 @@ export function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
  * closes one by hand; changing the level resets that.
  */
 export function Conversation({ state, live, prefs, onAnswer, busy, empty = null, userText = (text) => text }) {
-  const blocks = conversationBlocks(state, { detail: prefs.detail, thinking: prefs.thinking });
+  // After the last block of a finished turn: what the agent said, set against what the session shows.
+  const blocks = withProofs(conversationBlocks(state, { detail: prefs.detail, thinking: prefs.thinking }), useProofs(state));
   const [byHand, setByHand] = useState(() => new Map());
   useEffect(() => { setByHand(new Map()); }, [prefs.detail]);
   const now = useNow(state.status === 'working' ? 1000 : 60000);
@@ -128,16 +131,23 @@ export function Conversation({ state, live, prefs, onAnswer, busy, empty = null,
   const [away, setAway] = useState(false);
   const count = state.items.length;
   const lastText = state.items[count - 1]?.text?.length ?? 0;
-  useEffect(() => {
-    const el = box.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [count, lastText, state.status, prefs.detail]);
+  // Following the newest line jumps, never glides, and before the page is painted: the scroll events of a glide
+  // (or of a longer list) read as the person having scrolled away, and the conversation stopped following.
+  const follow = () => { const el = box.current; if (el && stick.current) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }); };
+  useLayoutEffect(follow, [count, lastText, state.status, prefs.detail]);
+  // The box gets shorter when the message grows or the window does: the last line stays in view.
+  useLayoutEffect(() => {
+    if (!box.current || typeof ResizeObserver !== 'function') return undefined;
+    const watch = new ResizeObserver(follow);
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, []);
   const onScroll = (e) => {
     const el = e.currentTarget;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     if (away === stick.current) setAway(!stick.current);
   };
-  const toLatest = () => { const el = box.current; if (el) { el.scrollTop = el.scrollHeight; stick.current = true; setAway(false); } };
+  const toLatest = () => { stick.current = true; follow(); setAway(false); };
   const isOpen = (block) => (byHand.has(block.id) ? byHand.get(block.id) : prefs.detail !== 'essentials');
   const toggle = (block) => setByHand((map) => new Map(map).set(block.id, !isOpen(block)));
   const last = blocks[blocks.length - 1];
@@ -149,9 +159,10 @@ export function Conversation({ state, live, prefs, onAnswer, busy, empty = null,
       <ol class="wsc-list" aria-live="polite" aria-relevant="additions">
         ${!blocks.length && empty ? html`<li class="wsc-empty">${empty}</li>` : null}
         ${blocks.map((block) => {
-          if (block.type === 'user') return html`<li key=${block.id} class="wsc-user"><div class="wsc-bubble"><span class="sr-only">You: </span>${userText(block.item.text)}</div></li>`;
+          if (block.type === 'user') return html`<li key=${block.id} class="wsc-user"><${YourMessage} text=${userText(block.item.text)} /></li>`;
           if (block.type === 'answer') return html`<li key=${block.id} class=${`wsc-answer ${block.item.streaming ? 'is-streaming' : ''}`}><${Markdown} text=${block.item.text} topLevel=${3} className="wsc-md" /></li>`;
           if (block.type === 'work') return html`<${WorkBlock} faces=${prefs.faces} key=${block.id} block=${block} state=${state} detail=${prefs.detail} open=${isOpen(block)} onToggle=${() => toggle(block)} now=${now} />`;
+          if (block.type === 'proof') return html`<${ProofCard} key=${block.id} proof=${block.proof} openAll=${prefs.detail === 'everything'} />`;
           if (block.type === 'ask') return html`<${AskCard} faces=${prefs.faces} key=${block.id} item=${block.item} state=${state} onAnswer=${onAnswer} busy=${busy} />`;
           const tone = block.item.level === 'error' ? 'error' : 'warn';
           return html`<li key=${block.id} class="wsc-notice"><${Notice} tone=${tone}>${block.item.text}</${Notice}></li>`;
@@ -186,6 +197,14 @@ export function PlanList({ plan = [] }) {
   </ol>`;
 }
 
+/** What you wrote. A pasted log shows its beginning, and all of it when asked. */
+function YourMessage({ text }) {
+  const [all, setAll] = useState(false);
+  const start = messageStart(text);
+  return html`<div class="wsc-bubble"><span class="sr-only">You: </span>${all || start === null ? text : start}
+    ${start === null ? null : html`<button type="button" class="link-btn wsc-bubble-more" aria-expanded=${all} onClick=${() => setAll(!all)}>${all ? 'Show less' : `Show all (${plural(String(text).split('\n').length, 'line')})`}</button>`}</div>`;
+}
+
 /**
  * The message box. Enter sends (or Ctrl Enter, the person's choice); Shift Enter is always a new line.
  * While the agent works the button stops it; text typed meanwhile is sent when the turn ends.
@@ -193,23 +212,27 @@ export function PlanList({ plan = [] }) {
  */
 export function MessageBox({ value, onInput, onSend, onStop = null, sendKey = 'enter', placeholder, disabled = false, working = false, queued = 0, chips = null, primary = {}, inputRef = null, large = false, note = null, id = 'ws-input', label = 'Message' }) {
   const hasText = Boolean(String(value).trim());
+  const gate = useRef(null);
+  if (!gate.current) gate.current = sendGate();
+  const tooLong = tooLongNote(value);
+  const send = () => (tooLong ? false : gate.current(value, onSend));
   const onKey = (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     const mod = e.ctrlKey || e.metaKey;
-    if (sendKey === 'enter' ? (!e.shiftKey && !e.altKey) : mod) { e.preventDefault(); onSend(); }
+    if (sendKey === 'enter' ? (!e.shiftKey && !e.altKey) : mod) { e.preventDefault(); if (!e.repeat) send(); }
   };
   const rows = Math.min(12, Math.max(large ? 3 : 1, String(value).split('\n').length));
   const stopNow = working && !hasText && onStop;
-  return html`<form class=${`ws-box ${large ? 'is-large' : ''} ${disabled ? 'is-disabled' : ''}`} onSubmit=${(e) => { e.preventDefault(); if (stopNow) onStop(); else onSend(); }}>
+  return html`<form class=${`ws-box ${large ? 'is-large' : ''} ${disabled ? 'is-disabled' : ''}`} onSubmit=${(e) => { e.preventDefault(); if (stopNow) onStop(); else send(); }}>
     <label class="sr-only" for=${id}>${label}</label>
     <textarea id=${id} ref=${inputRef} class="ws-box-input" rows=${rows} value=${value} placeholder=${placeholder} disabled=${disabled}
       onInput=${(e) => onInput(e.currentTarget.value)} onKeyDown=${onKey}></textarea>
     <div class="ws-box-bar">
       <div class="ws-chips" aria-label="Settings">${chips}</div>
-      <span class="ws-box-note">${note ?? html`${queued ? `${plural(queued, 'message')} waiting for this turn to end. ` : ''}${sendKey === 'enter' ? '' : 'Ctrl Enter sends'}`}</span>
+      <span class=${`ws-box-note ${tooLong ? 'is-long' : ''}`} role=${tooLong ? 'alert' : undefined}>${tooLong ?? note ?? html`${queued ? `${plural(queued, 'message')} waiting for this turn to end. ` : ''}${sendKey === 'enter' ? '' : 'Ctrl Enter sends'}`}</span>
       ${stopNow
         ? html`<${Button} type="submit" variant="secondary" icon="close" busy=${primary.stopping}>Stop</${Button}>`
-        : html`<${Button} type="submit" variant="primary" icon=${primary.icon || 'arrowUp'} busy=${primary.busy} disabled=${disabled || primary.disabled || !hasText}>${primary.label || (working ? 'Queue' : 'Send')}</${Button}>`}
+        : html`<${Button} type="submit" variant="primary" icon=${primary.icon || 'arrowUp'} busy=${primary.busy} disabled=${disabled || primary.disabled || !hasText || Boolean(tooLong)}>${primary.label || (working ? 'Queue' : 'Send')}</${Button}>`}
     </div>
   </form>`;
 }

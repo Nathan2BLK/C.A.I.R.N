@@ -8,6 +8,7 @@ export const SHORTCUTS = [
     { keys: 'Ctrl K', what: 'Open the command palette' },
     { keys: '/', what: 'Search everything (on Brain: the brain search)' },
     { keys: '?', what: 'Show all shortcuts' },
+    { keys: 'g', what: 'Show where each key goes, for 3 seconds' },
     ...ROUTES.map((r) => ({ keys: `g ${r.key}`, what: `Go to ${r.label}` })),
     { keys: 'Esc', what: 'Close a panel or dialog' },
   ] },

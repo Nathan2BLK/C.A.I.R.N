@@ -33,6 +33,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`config`](#cairn-config) | Read or update user Cairn configuration |
 | [`install`](#cairn-install) | Preview or apply the user-level install into every supported tool (setup writes only into the detected ones) |
 | [`verify`](#cairn-verify) | Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes |
+| [`portability`](#cairn-portability) | What each AI tool applies by itself, what is only asked of the model and what is missing. check starts the installed tool for real on a stand-in model, in a temporary home: no account, no credits; run it again after a tool update (exit 1 when something no longer holds) |
 | [`update`](#cairn-update) | Check or apply updates from the git clone |
 | [`backup`](#cairn-backup) | Configure, run, check (status) or restore (into an empty folder) a private brain backup |
 | [`rollback`](#cairn-rollback) | Restore an install backup |
@@ -46,6 +47,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
 | [`compat`](#cairn-compat) | Say what becomes of your packs and brains with this Cairn, or with another version before you take it (read-only) |
 | [`policy`](#cairn-policy) | Show the organisation policy of the installed org packs and every violation of the current config |
+| [`guarantees`](#cairn-guarantees) | What Cairn promises, each one checked on this computer (read-only, offline, no model; exit 1 when a promise is broken). &lt;id> shows why, the limits and the tests behind one; journal lists every time Cairn itself went online |
 | [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram |
 | [`hook`](#cairn-hook) | Process agent session lifecycle hooks (run by the agent tools; never fails) |
 | [`help`](#cairn-help) | Show this help, or one command's usage |
@@ -205,6 +207,7 @@ Drive Claude Code, Copilot CLI, Kiro CLI or Codex sessions from Cairn (the hub's
 
 ```text
 cairn workspace <tools|list|run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] "<message>"> [--json] [--home <dir>]
+cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
 ```
 
 Read more: [workspace](/docs/use/tools/workspace/) · [hub api](/docs/reference/hub-api/)
@@ -260,8 +263,17 @@ Read more: [getting started](/docs/reference/getting-started/) · [architecture]
 Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes.
 
 ```text
-cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
+cairn verify [copilot|vscode|kiro|claude-code|codex] [--json] [--home <dir>]
 cairn verify --live claude-code [--yes] [--timeout <seconds>] [--json] [--home <dir>]
+```
+
+## cairn portability
+
+What each AI tool applies by itself, what is only asked of the model and what is missing. check starts the installed tool for real on a stand-in model, in a temporary home: no account, no credits; run it again after a tool update (exit 1 when something no longer holds).
+
+```text
+cairn portability [copilot|vscode|kiro|claude-code|codex] [--all] [--json] [--home <dir>]
+cairn portability check [copilot|claude-code|codex] [--timeout <seconds>] [--json] [--home <dir>]
 ```
 
 ## cairn update
@@ -310,7 +322,7 @@ cairn uninstall [--dry-run|--apply] [--tool <id>] [--force] [--json] [--home <di
 Inspect, migrate, lint, retrieve from and exchange a brain vault; map it as a diagram; list, show, validate or scaffold brain templates.
 
 ```text
-cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|adaptation|connect|sync|guard|timeline|handoff|import-memory> [options]
+cairn brain <info|lint|doctor|migrate|index|search|ask|query|usage|map|digest|capture|route|require|card|get|context|eval|new|set|append|link|log|curated|export|import|catalog|share|brains|use|add|list|garden|tend|adaptation|connect|sync|guard|timeline|handoff|import-memory> [options]
 cairn brain digest [--since YYYY-MM-DD|--days N] [--brain <id>|--all] [--budget TOKENS] [--json]
 cairn brain capture [text] [--type <t>] [--title <t>] [--summary <s>] [--source <s>] [--brain <id>] [--from-stdin] [--dry-run] [--json]
 cairn brain import-memory (--user | --project <dir> | --all-projects | --from <file>) [--brain <id>] [--max N] [--apply] [--json]
@@ -414,6 +426,15 @@ Show the organisation policy of the installed org packs and every violation of t
 
 ```text
 cairn policy [--json] [--home <dir>]
+```
+
+## cairn guarantees
+
+What Cairn promises, each one checked on this computer (read-only, offline, no model; exit 1 when a promise is broken). &lt;id> shows why, the limits and the tests behind one; journal lists every time Cairn itself went online.
+
+```text
+cairn guarantees [<id>] [--json] [--home <dir>] [--vault <dir>]
+cairn guarantees journal [on|off|clear] [--days N] [--json] [--home <dir>]
 ```
 
 ## cairn team

@@ -13,6 +13,7 @@
 //   POST /api/workspace/copies                           { tidy: true }: remove the copies that hold nothing to lose and have no session left
 //   GET  /api/workspace/sessions/<id>                    one session, folded (summary + state)
 //   GET  /api/workspace/sessions/<id>/events?after=&wait= events after a sequence number (long poll, wait <= 25000 ms)
+//   GET  /api/workspace/sessions/<id>/proof?turn=        what a finished turn claims, set against what the session shows
 //   GET  /api/workspace/signin                           is each tool signed in (asked only when a screen needs it)
 //   GET  /api/workspace/signin/<tool>                    one tool, and how its sign-in goes
 //   POST /api/workspace/signin/<tool>/<verb>             check | start { useCode, again } | cancel: the tool's own sign-in
@@ -30,6 +31,7 @@
 //                                                        | settings { level, option: { id, value } }: change approvals or one of the
 //                                                          tool's own options (model, effort, speed, mode) mid-session
 //                                                        | switch { tool, text, agent }: carry the conversation on in another tool
+//                                                        | switch { fresh: true, text, option }: again in the same tool, with an empty context
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { FULL_TRUST_MINUTES } from '../workspace/autonomy.mjs';
 import { normalizeRules, rulesProblem } from '../../hub/ui/lib/autonomy-rules.mjs';
@@ -37,13 +39,14 @@ import { writeSettings } from './settings.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { workPlaces } from '../workspace/copies.mjs';
 import { openPath, OPEN_WAYS } from '../support/open.mjs';
+import { compareRoutes } from './compare-routes.mjs';
 import { LANDING_ID } from '../workspace/landings.mjs';
 import { CREATION_ID, CREATION_KINDS } from '../workspace/creations.mjs';
 import { PROJECT_ID } from '../workspace/projects.mjs';
 import { SignInError, SignInService } from '../workspace/signin.mjs';
 import { HubError } from './util.mjs';
 
-const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'settings', 'switch']);
+const VERBS = new Set(['prompt', 'answer', 'interrupt', 'stop', 'continue', 'forget', 'sleep', 'settings', 'switch']);
 const ID = /^ws-[a-z0-9-]{4,40}$/;
 
 const asHub = (error) => (error instanceof WorkspaceError || error instanceof SignInError ? new HubError(error.status, error.code, error.message) : error);
@@ -135,6 +138,11 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace/folders', { data: ensure().folders(params.get('path')) });
         return true;
       }
+      if (path === '/api/workspace/machine') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        envelope(res, 'workspace/machine', { data: await ensure().machine() });
+        return true;
+      }
       if (path === '/api/workspace/rules') {
         if (method === 'POST') {
           const body = await readBody(req);
@@ -162,6 +170,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, `workspace/landing-${landing[2]}`, { data: { landing: landing[2] === 'undo' ? ensure().undoLanding(landing[1]) : ensure().putBackLanding(landing[1]) } });
         return true;
       }
+      if (path.startsWith('/api/workspace/comparisons') && await compareRoutes({ path, method, params, req, readBody, envelope, res, manager: ensure() })) return true;
       if (path === '/api/workspace/sessions') {
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const body = await readBody(req);
@@ -200,6 +209,13 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace/events', { data: await ensure().waitEvents(id, after, wait) });
         return true;
       }
+      if (verb === 'proof') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        const turn = params.get('turn');
+        if (turn !== null && !/^\d{1,6}$/.test(turn)) throw new HubError(400, 'invalid_query', 'turn must be a whole number');
+        envelope(res, 'workspace/proof', { data: ensure().proof(id, { turn: turn === null ? null : Number(turn) }) });
+        return true;
+      }
       if (verb === 'copy') {
         if (method === 'GET') { envelope(res, 'workspace/copy', { data: ensure().copy(id) }); return true; }
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
@@ -213,14 +229,15 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
       if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
       const body = await readBody(req);
       const m = ensure();
-      const data = verb === 'prompt' ? m.prompt(id, body.text)
+      const data = verb === 'prompt' ? await m.prompt(id, body.text)
         : verb === 'answer' ? m.answer(id, body.request, body.option)
           : verb === 'interrupt' ? m.interrupt(id)
+            : verb === 'sleep' ? m.sleep(id)
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
                 : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null, confirm: body.confirm === true })
-                  : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
-                  : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
+                  : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, fresh: body.fresh === true, option: body.option ?? null, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
+                  : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, fresh: body.fresh === true, option: body.option ?? null, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
                     : m.forget(id, { discard: body.discard === true });
       envelope(res, `workspace/${verb}`, { data });
       return true;

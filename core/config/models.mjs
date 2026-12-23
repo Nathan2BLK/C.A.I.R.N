@@ -24,7 +24,7 @@ import { assertSafeKeys, ownValue, unsafeKey } from '../security/safe-keys.mjs';
 export const TIERS = Object.freeze(['light', 'standard', 'deep']);
 
 // Tools whose rendered agent files carry a `model` key (adapters/<tool>/index.mjs).
-export const MODEL_TOOLS = Object.freeze(['copilot', 'kiro', 'claude-code']);
+export const MODEL_TOOLS = Object.freeze(['copilot', 'kiro', 'claude-code', 'codex']);
 
 const NAME = /^[a-z][a-z0-9-]{0,63}$/;
 const MAX_MODEL_LEN = 200;

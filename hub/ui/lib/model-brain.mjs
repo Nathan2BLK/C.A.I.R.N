@@ -1059,7 +1059,7 @@ export function brainAddProblem(error, asked = '') {
   }
   if (code === 'repo_auth' || /could not read username|authentication failed|terminal prompts disabled|permission denied|sign in|sign-in/.test(text)) {
     return { kind: 'auth', title: `Cairn cannot open ${repo}`, body: 'It does not exist, or this computer is not signed in to GitHub with an account that can read it.',
-      help: { label: 'How to sign in', cmd: 'gh auth login', text: 'Sign git in once (GitHub CLI, or Git Credential Manager on Windows), then check again. Cairn never asks for a password or keeps one.' }, raw };
+      help: { label: 'How to sign in', cmd: 'gh auth login', text: 'Sign git in once (GitHub CLI, or Git Credential Manager on Windows), then check again. Already signed in to the GitHub CLI? Run gh auth setup-git once, so that git uses that sign-in. Cairn never asks for a password or keeps one.' }, raw };
   }
   if (/not found|does not exist|repository .* not/.test(text)) return { kind: 'missing', title: `Cairn cannot find ${repo}`, body: 'Check the owner and the name (owner/name, as in the address on GitHub).', raw };
   if (/not a repository|give owner\/name/.test(text)) return { kind: 'input', title: 'That is not a repository address', body: raw, raw: null };

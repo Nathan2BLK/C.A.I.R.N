@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createRedactor, privateNames, SUPPORT_SCHEMA, writeSupportReport } from '../core/support/report.mjs';
+import { createRedactor, privateNames, SUPPORT_SCHEMA, supportBundle, writeSupportReport } from '../core/support/report.mjs';
+import { reportSummary, shortLines } from '../core/support/summary.mjs';
 import { brainAlias } from '../core/log/events.mjs';
 import { scanText } from '../core/security/scan.mjs';
 
@@ -138,4 +139,51 @@ test('doctor --report: the CLI writes the file, says where and reminds to read i
   const bad = spawnSync(process.execPath, [cli, 'doctor', '--out', out], { env, encoding: 'utf8' });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /--out goes with --report/);
+});
+
+test('doctor --report: the file opens with a few plain lines a helper reads first', () => {
+  const { userHome, home, vault } = profile();
+  const now = new Date();
+  const { bundle } = supportBundle({ home, vault, now, userHome, username: 'nathalie', machine: 'nate-laptop', ...seams });
+  assert.deepEqual(Object.keys(bundle).slice(0, 3), ['schema', 'generated', 'summary']);
+  assert.ok(bundle.summary.every((line) => typeof line === 'string' && line.length <= 300));
+  assert.match(bundle.summary[0], /^Cairn \S+ on \S+ .*Node v\d+/);
+  const text = bundle.summary.join('\n');
+  assert.match(text, /health check \(cairn doctor\)/i);
+  assert.doesNotMatch(text, /nathalie|nate-laptop/);
+});
+
+test('doctor --report: a long summary line is cut after redaction, so half a secret never stays', () => {
+  const { userHome } = profile();
+  const { redact } = createRedactor({ userHome, username: 'nathalie' });
+  const line = `${'x '.repeat(140)}${TOKEN}`;
+  assert.equal(shortLines(redact([line])).join('').includes(TOKEN.slice(0, 12)), false);
+  assert.ok(shortLines(redact([line]))[0].length <= 300);
+});
+
+test('report summary: the worst problems first, never all of them, and what is missing is said', () => {
+  const finding = (id, over = {}) => ({ id, level: 'error', title: 'The hub answered with an error', subject: { route: '/api/x' }, error: 'EPERM', count: 3, last: '2026-12-22T10:00:00.000Z', ...over });
+  const versions = { cairn: '1.2.0', node: 'v24.1.0', os: { platform: 'win32', release: '10.0.1', arch: 'x64' } };
+  const lines = reportSummary({
+    versions, findings: ['1', '2', '3', '4', '5', '6', '7'].map((n) => finding(`LOG-0${n}`)),
+    doctor: { findings: [{ severity: 'warn', rule: 'b', message: 'Something is old.' }, { severity: 'error', rule: 'a', message: 'A file is gone.' }, { severity: 'info', rule: 'c', message: 'Nothing.' }] },
+    journal: {}, omitted: [{ part: 'logs.service', reason: 'no log file' }],
+  });
+  const text = lines.join('\n');
+  assert.equal(lines[0], 'Cairn 1.2.0 on win32 10.0.1 (x64), Node v24.1.0.');
+  assert.match(text, /LOG-01, 3 times, last 2026-12-22: The hub answered with an error \(\/api\/x\): EPERM/);
+  assert.doesNotMatch(text, /LOG-06/);
+  assert.match(text, /2 more/);
+  assert.ok(text.indexOf('A file is gone.') < text.indexOf('Something is old.'), 'errors before warnings');
+  assert.doesNotMatch(text, /Nothing\./);
+  assert.match(text, /Not in this report: logs\.service/);
+  const quiet = reportSummary({ versions, findings: [], doctor: { findings: [] }, journal: {}, omitted: [] }).join('\n');
+  assert.match(quiet, /No problem recorded in the last 7 days/);
+  assert.match(quiet, /found nothing to fix/);
+  const blind = reportSummary({ versions, findings: [], doctor: null, journal: null, omitted: [{ part: 'doctor', reason: 'x' }] }).join('\n');
+  assert.match(blind, /could not be read/);
+  assert.match(blind, /could not run/);
+  const off = reportSummary({ versions, findings: [], doctor: { findings: [] }, journal: { status: { enabled: false } }, omitted: [] }).join('\n');
+  assert.match(off, /journal is turned off/);
+  assert.doesNotMatch(off, /No problem/);
 });

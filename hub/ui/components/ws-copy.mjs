@@ -16,7 +16,6 @@ import { LandingLine } from './ws-landing.mjs';
 export function PlaceChip({ draft, up = false }) {
   const places = draft.places && draft.places.length ? draft.places : workPlaces({ platform: PLATFORM });
   const current = places.find((p) => p.id === draft.place) || places[0];
-  if (draft.compare) return html`<${Chip} key="place" label="Works" icon="copy" quiet value="In my folder" locked="Comparing runs in Plan only: the tools read your folder and change nothing, so no copy is needed." />`;
   return html`<${Chip} key="place" name="place" label="Works" icon="copy" quiet value=${current.label} hint=${current.hint} wide up=${up}>
     ${(close) => html`<p class="ws-place-q">Where should it work?</p>
       <${Choices} value=${current.id} onPick=${(id) => { draft.setPlace(id); close(); }}
@@ -91,12 +90,12 @@ export function CopyBar({ id, state, live }) {
         ${d.files.slice(0, 40).map((f) => html`<li key=${f.path} class="code" title=${f.path}><span class=${`ws-copy-change is-${f.change}`}>${f.change}</span> ${f.path}${f.care ? html` <span class="ws-copy-care">${careWord(f.care)}</span>` : null}</li>`)}
         ${d.files.length > 40 || d.more ? html`<li class="ws-chip-note">And ${d.files.length - 40 + d.more} more.</li>` : null}
       </ul>` : null}
-      ${d.ignored ? html`<p class="ws-chip-note"><b>Only on the copy:</b> <span class="code ws-break">${d.ignoredFiles.slice(0, 8).join(', ')}${d.ignored > 8 ? `, and ${d.ignored - 8} more` : ''}</span>. Git ignores ${d.ignored === 1 ? 'it' : 'them'}, so bringing back leaves ${d.ignored === 1 ? 'it' : 'them'} there. Copy what you need yourself before removing the copy.</p>` : null}
+      ${d.ignored ? html`<p class="ws-chip-note"><b>Only on the copy:</b> <span class="code ws-break">${d.ignoredFiles.slice(0, 8).join(', ')}${d.ignored > 8 ? `, and ${d.ignored - 8} more` : ''}</span>. Git ignores ${d.ignored === 1 ? 'it, or it is a git project of its own' : 'them, or they are git projects of their own'}, so bringing back leaves ${d.ignored === 1 ? 'it' : 'them'} there. Copy what you need yourself before removing the copy.</p>` : null}
       <p class="ws-chip-note">A copy keeps your own files as they are. It is not a locked room: the agent can still reach other folders and the internet, within the approvals you chose.</p>
       <p class="ws-chip-note">The copy is at <span class="code ws-break">${d.path}</span>${d.branch ? html`, on the git branch <span class="code">${d.branch}</span>` : null}. Bringing back adds the changes to your folder without saving a commit there.</p>
       ${gone ? null : confirm
         ? html`<div class="ws-copybar-confirm" role="alert">
-            <p><b>${!d.known ? 'Cairn could not check what the copy holds.' : [d.unrecovered ? `${count(d.unrecovered, 'changed file', 'changed files')} on the copy ${d.unrecovered === 1 ? 'is' : 'are'} not in your folder.` : '', d.ignored ? `${count(d.ignored, 'file or folder that git ignores exists', 'files or folders that git ignores exist')} only on the copy.` : ''].filter(Boolean).join(' ')}</b> Removing the copy deletes that for good.</p>
+            <p><b>${!d.known ? 'Cairn could not check what the copy holds.' : [d.unrecovered ? `${count(d.unrecovered, 'changed file', 'changed files')} on the copy ${d.unrecovered === 1 ? 'is' : 'are'} not in your folder.` : '', d.ignored ? `${count(d.ignored, 'file or folder that bringing back leaves out exists', 'files or folders that bringing back leaves out exist')} only on the copy.` : ''].filter(Boolean).join(' ')}</b> Removing the copy deletes that for good.</p>
             <${Button} type="button" size="sm" variant="danger" busy=${busy === 'remove'} onClick=${() => remove(true)}>Delete the copy and its work</${Button}>
             <${Button} type="button" size="sm" variant="ghost" onClick=${() => setConfirm(false)}>Keep the copy</${Button}>
           </div>`

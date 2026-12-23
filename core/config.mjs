@@ -12,7 +12,7 @@ import { parseJson } from './fs/json.mjs';
 const SETTABLE_KEYS = new Set(['vault', 'preferences', 'activeBrain', 'ignoredTools']);
 const TOP_LEVEL_KEYS = new Set([...SETTABLE_KEYS, 'enabledPacks']);
 // `ignoredTools`: tool ids Cairn leaves alone even when found (core/tools/ignored.mjs).
-const TOOL_IDS = ['copilot', 'vscode', 'kiro', 'claude-code'];
+const TOOL_IDS = ['copilot', 'vscode', 'kiro', 'claude-code', 'codex'];
 // `packs` (the enabled pack names, written by `cairn pack enable|disable`) and `personal` (the user layer switch)
 // are stored but not set through `cairn config set`, except `personal.enabled`. `models` (written by
 // `cairn team model`) and `preset` (the preset `cairn preset apply` recorded) are kept the same way.

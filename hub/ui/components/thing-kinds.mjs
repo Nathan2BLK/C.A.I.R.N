@@ -17,6 +17,7 @@ const fact = (label, value) => (value === null || value === undefined || value =
 // Screens: the card on the rail is the way straight to a section, one click instead of two.
 const SCREENS = {
   home: { line: 'What needs you, what runs today and how the goals are doing.' },
+  control: { line: 'What your agents do, what they may do, the models and the spend, in one place.' },
   improvements: { line: 'Changes the coach proposes. Nothing changes until you accept.', links: [['Waiting for you', '#/improvements'], ['Already decided', '#/improvements?show=decided']] },
   brain: { line: 'Your brains, their notes, backup and health.' },
   packs: { line: 'Sets of agents, skills and rules, each with its switch.', links: [['Packs that are on', '#/packs?show=on'], ['Packs that are off', '#/packs?show=off'], ['Packs to update', '#/packs?show=updates']] },

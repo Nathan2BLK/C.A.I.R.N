@@ -93,6 +93,32 @@ export function pendingProposals(home) {
   return { pending, unreadable };
 }
 
+const finite = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+// Said only when it matters: a small conversation costs little to send again, and a limit far away is no news.
+const COLD_TOKENS = 50_000;
+const HIGH_PERCENT = 80;
+
+/** What this session holds and costs, from the JSON Claude Code passes: context, cost, cache, plan limits. */
+export function liveSegments(session, now = new Date()) {
+  const out = {};
+  const context = session.context_window;
+  if (finite(context?.used_percentage)) {
+    const used = finite(context.total_input_tokens) ? context.total_input_tokens + (finite(context.total_output_tokens) ? context.total_output_tokens : 0) : null;
+    out.context = { percent: Math.round(context.used_percentage), used, size: finite(context.context_window_size) ? context.context_window_size : null };
+  }
+  if (finite(session.cost?.total_cost_usd)) out.cost = { usd: session.cost.total_cost_usd, estimated: true };
+  const cache = session.prompt_cache;
+  if (cache?.caching_observed === true && typeof cache.warm === 'boolean') {
+    // The line can be drawn long after the numbers were taken: the time decides, not only the flag.
+    const expired = finite(cache.expires_at) && cache.expires_at * 1000 < now.getTime();
+    out.cache = { warm: cache.warm && !expired, expiresAt: finite(cache.expires_at) ? new Date(cache.expires_at * 1000).toISOString() : null };
+  }
+  const limits = [['5 h', session.rate_limits?.five_hour], ['week', session.rate_limits?.seven_day]]
+    .filter(([, limit]) => finite(limit?.used_percentage)).map(([name, limit]) => ({ name, percent: Math.round(limit.used_percentage) }));
+  if (limits.length) out.limits = limits;
+  return out;
+}
+
 /**
  * The status as data. `input` is the session JSON Claude Code passes on stdin (any shape: missing
  * fields are left out). Each segment that cannot be shown is listed in `omitted` with why.
@@ -120,6 +146,9 @@ export function statusOf({ input = {}, home, env = process.env, now = new Date()
   if (typeof model === 'string' && model) segments.model = model;
   else omitted.push({ segment: 'model', reason: 'no model in the session input' });
 
+  Object.assign(segments, liveSegments(session, now));
+  if (!segments.context) omitted.push({ segment: 'context', reason: 'the session input does not say how full the context is (Claude Code does after the first answer)' });
+
   const ledger = env.CAIRN_USAGE_LEDGER ?? join(root, 'usage', 'ledger.jsonl');
   try {
     const usage = todayTokens(ledger, now);
@@ -139,12 +168,19 @@ export function statusOf({ input = {}, home, env = process.env, now = new Date()
   return { schema: STATUSLINE_SCHEMA, line: formatLine(segments), segments, omitted };
 }
 
-/** The printed line: `cairn | brain work | coordinator | Opus | 12.3k tok today | 2 proposals`. */
+/**
+ * The printed line: `cairn | brain work | coordinator | Opus | context 62% | $1.24 | 12.3k tok today | 2 proposals`.
+ * An expired cache and a plan limit from 80% on are added when they matter.
+ */
 export function formatLine(segments) {
   const parts = ['cairn'];
   if (segments.brain) parts.push(`brain ${segments.brain}`);
   if (segments.agent) parts.push(segments.agent);
   if (segments.model) parts.push(segments.model);
+  if (segments.context) parts.push(`context ${segments.context.percent}%${segments.context.percent >= HIGH_PERCENT ? ', start fresh soon' : ''}`);
+  if (segments.cost?.usd >= 0.01) parts.push(`$${segments.cost.usd.toFixed(2)}`);
+  if (segments.cache?.warm === false && segments.context?.used >= COLD_TOKENS) parts.push(`cache expired, next message rereads ${compactTokens(segments.context.used)}`);
+  for (const limit of segments.limits ?? []) if (limit.percent >= HIGH_PERCENT) parts.push(`${limit.name} limit ${limit.percent}%`);
   if (segments.tokens) parts.push(`${compactTokens(segments.tokens.today)} tok today${segments.tokens.partial ? '+' : ''}`);
   if (segments.proposals?.pending) parts.push(`${segments.proposals.pending} proposal${segments.proposals.pending === 1 ? '' : 's'}`);
   // One line, no control characters from the session input.

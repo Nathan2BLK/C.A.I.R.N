@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { copyStatus, getCopy, inspectSource, workPlaces } from '../core/workspace/copies.mjs';
+import { copyStatus, createCopy, getCopy, inspectSource, removeCopy, workPlaces } from '../core/workspace/copies.mjs';
+import { bringBack } from '../core/workspace/landings.mjs';
 import { WorkspaceError, WorkspaceManager } from '../core/workspace/manager.mjs';
 import { runWorkspace } from '../cli/commands/workspace.mjs';
 import { draftSentence, folderLabel, groupSessionsBy, placeWord } from '../hub/ui/lib/model-workspace.mjs';
@@ -129,7 +130,7 @@ test('workspace copy: nothing of Cairn leaves with a push of every branch, and a
   sh(box.project, 'gc', '-q', '--prune=now');
   assert.match(sh(copyDir, 'log', '-1', '--format=%s'), /agent commit/);
 
-  // Before 1.2.0 a copy had a branch: its description names it, and removing the copy removes it.
+  // An older Cairn gave a copy a branch: its description names it, and removing the copy removes it.
   sh(copyDir, 'switch', '-q', '-c', `cairn/${session.id}`);
   const file = join(box.copies, `${session.id}.json`);
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), branch: `cairn/${session.id}` }));
@@ -365,7 +366,7 @@ test('workspace copy: files git ignores that exist only on the copy are never de
   assert.deepEqual(box.m.tidyCopies().removed, []);
   const listed = [];
   assert.equal(await runWorkspace(['copies'], { manager: () => box.m, write: (text) => listed.push(text), writeErr() {} }), 0);
-  assert.match(listed.join(''), /2 ignored files or folders only on the copy/);
+  assert.match(listed.join(''), /2 files or folders only on the copy, left out by bringing back/);
   assert.equal(readFileSync(join(copyDir, '.env'), 'utf8'), 'made on the copy\n');
   assert.equal(box.m.removeCopy(session.id, { discard: true }).discarded, true);
   assert.equal(existsSync(copyDir), false);
@@ -431,4 +432,74 @@ test('workspace copy: deleting the history of a session whose copy holds work of
   assert.ok(branch.length > 50, 'the refusal is recognised');
   assert.match(branch.slice(0, 600), /body\.discard !== true/, 'asked once, never in a loop');
   assert.match(branch.slice(0, 600), /action: \{ label: 'Delete the history, the copy and its work'[\s\S]*discard: true/, 'the second click is explicit and sends discard');
+});
+
+test('workspace copy: a git project made inside the copy is not brought back as an empty folder, and never lost', async (t) => {
+  const box = sandbox(t);
+  const session = await startOnCopy(box);
+  const copyDir = join(box.copies, session.id);
+  // One with a commit, one without (git refuses to add that one at all), beside ordinary work.
+  for (const name of ['lib', 'fresh']) {
+    mkdirSync(join(copyDir, name));
+    sh(join(copyDir, name), 'init', '-q');
+    writeFileSync(join(copyDir, name, 'work.js'), 'work\n');
+  }
+  sh(join(copyDir, 'lib'), 'add', '-A');
+  sh(join(copyDir, 'lib'), 'commit', '-q', '-m', 'inside');
+  writeFileSync(join(copyDir, 'notes.md'), 'one\ntwo\nfour\n');
+  await stopped(box, session.id);
+
+  const status = box.m.copy(session.id);
+  assert.equal(status.known, true);
+  assert.deepEqual(status.files.map((file) => file.path), ['notes.md']);
+  assert.deepEqual(status.ignoredFiles.sort(), ['fresh/', 'lib/']);
+  const brought = box.m.bringBack(session.id);
+  assert.equal(brought.brought, 1);
+  assert.equal(existsSync(join(box.project, 'lib')), false, 'no empty folder in its place');
+  assert.throws(() => box.m.removeCopy(session.id), (e) => e.code === 'copy_has_work' && /git project of its own|git projects of their own/.test(e.message) && e.message.includes('lib/'));
+
+  // Committed by the agent, it is only a commit id in the project: still named, still not brought back.
+  sh(copyDir, 'add', 'lib');
+  sh(copyDir, 'commit', '-q', '-m', 'link');
+  assert.deepEqual(box.m.copy(session.id).ignoredFiles.sort(), ['fresh/', 'lib/']);
+  assert.equal(box.m.copy(session.id).unrecovered, 0);
+  assert.equal(readFileSync(join(copyDir, 'lib', 'work.js'), 'utf8'), 'work\n');
+});
+
+test('workspace copy: files written in the empty folder of a submodule count as work', (t) => {
+  const box = sandbox(t);
+  const other = join(box.root, 'other');
+  mkdirSync(other);
+  sh(other, 'init', '-q');
+  writeFileSync(join(other, 'x'), 'x\n');
+  sh(other, 'add', '-A');
+  sh(other, 'commit', '-q', '-m', 'x');
+  sh(box.project, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', other, 'sub');
+  sh(box.project, 'commit', '-q', '-m', 'sub');
+  const meta = createCopy({ copiesDir: box.copies, id: 'ws-test-sub', folder: box.project });
+  assert.equal(copyStatus(meta).ignored, 0, 'an empty submodule holds nothing');
+  writeFileSync(join(meta.path, 'sub', 'new.txt'), 'work\n');
+  assert.deepEqual(copyStatus(meta).ignoredFiles, ['sub/']);
+  assert.throws(() => removeCopy({ copiesDir: box.copies, id: meta.id }), (e) => e.code === 'copy_has_work');
+});
+
+test('workspace copy: a folder the last commit does not hold is refused before anything starts', (t) => {
+  const box = sandbox(t);
+  const fresh = join(box.project, 'new');
+  mkdirSync(fresh);
+  writeFileSync(join(fresh, 'a.txt'), 'a\n');
+  assert.throws(() => box.m.start({ tool: 'kiro', cwd: fresh, place: 'copy', text: 'hello' }), (e) => e.code === 'copy_needs_commit' && /not in it yet/.test(e.message));
+  assert.equal(existsSync(box.copies), false);
+});
+
+test('workspace copy: paths past 260 characters, with spaces and accents, come back whole', (t) => {
+  const box = sandbox(t);
+  const meta = createCopy({ copiesDir: box.copies, id: 'ws-test-long', folder: box.project });
+  const parts = Array(8).fill('un dossier au nom plutôt très long');
+  mkdirSync(join(meta.path, ...parts), { recursive: true });
+  writeFileSync(join(meta.path, ...parts, 'résumé final.txt'), 'work\n');
+  assert.equal(bringBack({ copiesDir: box.copies, landingsDir: join(box.copies, '..', 'landings'), id: meta.id }).brought, 1);
+  assert.equal(readFileSync(join(box.project, ...parts, 'résumé final.txt'), 'utf8'), 'work\n');
+  assert.equal(removeCopy({ copiesDir: box.copies, id: meta.id }).removed, true);
+  assert.equal(existsSync(meta.path), false);
 });

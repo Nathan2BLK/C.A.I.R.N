@@ -10,9 +10,9 @@ export const G1_TARGET = -30; // product goal: credits per session down 30% or m
 
 export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
-  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
+  install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'pack-modules': 'Choose the parts of a pack', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings', 'brain-adaptation': 'Choose the fields Cairn reads',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings', 'brain-adaptation': 'Choose the fields Cairn reads', 'brain-note-checked': 'Record that a note is still true',
   'repair-file': 'Repair a file',
 };
 
@@ -54,6 +54,7 @@ export function onboardingFacts({ overview = null, install = null } = {}) {
     vaultFound: issues ? !issues.includes('vault') : overview ? !!overview.brain : null,
     ledger: overview ? !!(overview.sources && overview.sources.ledger) : null,
     replay: overview ? !!(overview.quality && overview.quality.replay) : null,
+    answered: overview ? overview.coordinatorAnswered === true : null,
     tools: ot ? ot.present.map((id) => ({ id, name: TOOLS[id] ? TOOLS[id].name : (ot.names && ot.names[id]) || id, agent: null })) : [],
     toolsKnown: !!ot,
   };
@@ -74,7 +75,8 @@ export const NO_TOOL_TEXT = 'No AI tool found on this laptop. Install Claude Cod
 /**
  * onboarding(facts, ticks) -> { steps[], next, doneCount, total, complete, noTool }
  * steps: ONBOARDING_STEPS with status done|todo|skipped. `ticks` holds what only the person can confirm
- * ({ open, brainSkip }), saved in this browser. A skipped optional step counts as done.
+ * ({ open, brainSkip }), saved in this browser. A skipped optional step counts as done. A session the coordinator
+ * answered in the Workspace is seen by Cairn (`seen`): nothing to confirm there, and nothing to take back.
  * The steps adapt to the tools found: "Check this laptop" is never ticked while no AI tool is found
  * (the check ran, but there is nothing to install into), and the bodies name the tools that are here.
  */
@@ -85,7 +87,7 @@ export function onboarding(facts = {}, ticks = {}) {
     check: facts.laptopOk && !noTool ? 'done' : 'todo',
     install: facts.installed && facts.upToDate !== false ? 'done' : 'todo',
     brain: facts.vaultFound ? 'done' : ticks.brainSkip ? 'skipped' : 'todo',
-    open: ticks.open ? 'done' : 'todo',
+    open: facts.answered || ticks.open ? 'done' : 'todo',
     collect: facts.ledger ? 'done' : 'todo',
     replay: facts.replay ? 'done' : 'todo',
   };
@@ -101,7 +103,7 @@ export function onboarding(facts = {}, ticks = {}) {
     if (s.id === 'open' && tools.every((t) => t.agent)) return `${tools.map((t) => `${t.name}: new session, agent “${t.agent}”.`).join(' ')} Then ask it to “search my brain for” a topic you know.`;
     return s.body;
   };
-  const steps = ONBOARDING_STEPS.map((s) => ({ ...s, status: status[s.id], body: body(s), short: noTool && s.id === 'check' ? 'No AI tool found yet: install one, then check again.' : s.short }));
+  const steps = ONBOARDING_STEPS.map((s) => ({ ...s, status: status[s.id], ...(s.id === 'open' ? { seen: !!facts.answered } : {}), body: body(s), short: noTool && s.id === 'check' ? 'No AI tool found yet: install one, then check again.' : s.short }));
   const next = steps.findIndex((s) => s.status === 'todo');
   const doneCount = steps.filter((s) => s.status !== 'todo').length;
   return { steps, next, doneCount, total: steps.length, complete: doneCount === steps.length, noTool };
@@ -534,6 +536,15 @@ export function previewModel(name, data = {}, context = {}) {
       followUp: null, notes: (data.notes || p.notes || []).map(plainNote), blocked: null, job: false,
     };
   }
+  if (name === 'brain-note-checked' && data.plan) {
+    const p = data.plan;
+    return {
+      summary: `Records that “${p.title}” was read again today and is still true. Its text does not change.`,
+      changes: [{ path: p.path, op: 'modify', lines: [{ type: 'add', text: String(p.set || '').replace('=', ': ') }] }],
+      command: data.command || null, reversible: true, undo: 'Change the date in the note, or go back in its git history.',
+      followUp: null, notes: [], blocked: null, job: false,
+    };
+  }
   if (name === 'brain-relink' && data.plan) {
     const p = data.plan;
     return {
@@ -601,6 +612,31 @@ export function previewModel(name, data = {}, context = {}) {
       changes: changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
       more: Math.max(0, changed.length - 40), command: 'cairn team model apply', reversible: true,
       undo: UNDO.backup, followUp: null, blocked: null, job: false,
+    };
+  }
+  if (data.plan && name === 'pack-modules') {
+    // Optional modules of a pack, one by one or with a profile (config packChoices.<pack>.modules).
+    const p = data.plan;
+    const changed = (p.install && p.install.changed) || [];
+    const turned = (on) => (p.changed || []).filter((id) => p.modules[id] === on);
+    const what = [turned(true).length ? `turns on ${turned(true).join(', ')}` : null, turned(false).length ? `turns off ${turned(false).join(', ')}` : null].filter(Boolean).join(' and ');
+    return {
+      summary: p.unchanged ? 'It is already that way. Nothing changes.'
+        : !what ? 'The same parts stay on; Cairn keeps your choice when the pack is updated.'
+          : p.enabledPack ? `In the ${p.pack} pack, this ${what}, then applies the install: ${plural(changed.length, 'file')} change. A backup is kept.`
+            : `In the ${p.pack} pack, this ${what}. The pack is off, so your tools change only when you turn it on.`,
+      changes: [
+        ...(p.unchanged ? [] : [{ path: '~/.cairn/config.json', op: 'modify', lines: p.profile === 'default' ? [{ type: 'del', text: `"packChoices": { "${p.pack}": { "modules": … } }` }]
+          : [{ type: 'add', text: `"packChoices": { "${p.pack}": { "modules": ${JSON.stringify(p.profile ? p.modules : { [p.module]: p.enabled })} } }` }] }]),
+        ...changed.slice(0, 40).map((c) => ({ path: String(c.path).replace(/\\/g, '/'), op: OP[c.action] || 'modify', lines: [] })),
+      ],
+      more: Math.max(0, changed.length - 40), command: data.command, reversible: true,
+      undo: `Choose the parts again the same way. ${UNDO.backup}`, followUp: null,
+      // What can act on its own is named, not left among the changed files.
+      notes: [
+        ...((p.brings && p.brings.mcp) || []).map((s) => `Brings the MCP server ${s.name}, which ${s.url ? `connects to ${s.url}` : `runs: ${s.runs}`}.${s.managed ? ' Cairn writes it into your tools.' : ' You set it up yourself.'}`),
+        ...((p.brings && p.brings.recipes) || []).map((r) => `Brings the recipe ${r}, which Cairn runs itself when an agent asks.`),
+      ], blocked: null, job: false,
     };
   }
   if (data.plan && name === 'pack-agent') {
@@ -678,6 +714,10 @@ export function resultToast(name, data = {}) {
     return { tone: failed ? 'error' : manual ? 'warn' : 'ok', title: failed ? `${plural(failed, 'fix', 'fixes')} failed` : `${plural(r.results.length, 'fix', 'fixes')} done`, body: manual ? `${plural(manual, 'finding')} left for you: see Health.` : 'Health is checked again.' };
   }
   if (name === 'pack-agent' && r && r.agent) return { tone: 'ok', title: `${r.agent} is ${r.enabled ? 'on' : 'off'} in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : 'Your tools follow when the pack is on.' };
+  if (name === 'pack-modules' && r && r.modules) {
+    const on = Object.values(r.modules).filter(Boolean).length;
+    return { tone: 'ok', title: `${on} of ${plural(Object.keys(r.modules).length, 'module')} on in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : r.enabledPack ? 'Your choice is kept.' : 'Your tools follow when the pack is on.' };
+  }
   if (name === 'repair-file' && r && r.file) return repairToast(r);
   if (name === 'schedule-set') return { tone: 'ok', title: r.enabled ? 'The task is on' : 'The task is off' };
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
@@ -693,6 +733,7 @@ export function resultToast(name, data = {}) {
   if (name === 'config-vault' && r && r.after && r.created) {
     return { tone: r.repository === false ? 'warn' : 'ok', title: 'Your brain is made and connected', body: `${String(r.after).replace(/\\/g, '/')}: ${plural(r.files || 0, 'file')}. ${r.repository === false ? 'git was not found, so it has no history yet.' : 'It is on this computer only: back it up when you are ready.'}` };
   }
+  if (name === 'brain-note-checked' && r && r.path) return { tone: 'ok', title: 'Recorded', body: `“${r.title}” is marked as checked today.` };
   if (name === 'brain-remote' && r && r.id) {
     if (r.created) return { tone: 'ok', title: 'Private repository made', body: `${r.repository || 'It'} is private and empty on GitHub, and your brain is tied to it. Nothing was sent yet: send the first backup when you are ready.` };
     return { tone: 'ok', title: r.changed ? 'Backup place set' : 'Nothing to change', body: r.changed ? 'Nothing was sent yet. Send the first backup when you are ready.' : 'This brain was already tied to that repository.' };
@@ -712,19 +753,21 @@ export function resultToast(name, data = {}) {
   if (name === 'brain-use' && r && r.activeBrain) {
     return { tone: 'ok', title: r.activeBrain.id ? `Reading the ${r.activeBrain.id} brain` : 'Reading your main vault' };
   }
+  // 'own' is the main vault's internal id: nobody reads it on screen.
+  const brain = r && r.id === 'own' ? 'Main vault' : r && r.id;
   if (name === 'brain-settings' && r && r.id) {
-    return { tone: 'ok', title: r.changed && r.changed.length ? `${r.id}: settings saved` : `${r.id}: nothing changed` };
+    return { tone: 'ok', title: r.changed && r.changed.length ? `${brain}: settings saved` : `${brain}: nothing changed` };
   }
   if (name === 'brain-adaptation' && r && r.id) {
-    return { tone: 'ok', title: r.written ? `${r.id}: Cairn now reads the fields you chose` : `${r.id}: nothing changed`, ...(r.cardKept ? { body: 'Its card was edited, so its words were kept as they are.' } : {}) };
+    return { tone: 'ok', title: r.written ? `${brain}: Cairn now reads the fields you chose` : `${brain}: nothing changed`, ...(r.cardKept ? { body: 'Its card was edited, so its words were kept as they are.' } : {}) };
   }
   if (name === 'brain-sync' && r && r.id) {
     const merged = mergeText(r.merge);
     const tone = r.merge && r.merge.conflicts.length + r.merge.copies.length ? 'warn' : 'ok';
-    if ('pulled' in r) return { tone, title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date`, ...(merged ? { body: merged } : {}) };
-    if ('committed' in r) return { tone, title: `${r.id} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.${merged ? ` ${merged}` : ''}` };
+    if ('pulled' in r) return { tone, title: r.pulled ? `${brain}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${brain} was already up to date`, ...(merged ? { body: merged } : {}) };
+    if ('committed' in r) return { tone, title: `${brain} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.${merged ? ` ${merged}` : ''}` };
     const st = r.state || {};
-    return { tone: 'ok', title: `${r.id} checked with its remote`, body: st.behind ? `The remote has ${st.behind} new commit${st.behind === 1 ? '' : 's'}: pull them.` : 'The remote has nothing new.' };
+    return { tone: 'ok', title: `${brain} checked with its remote`, body: st.behind ? `The remote has ${st.behind} new commit${st.behind === 1 ? '' : 's'}: pull them.` : 'The remote has nothing new.' };
   }
   if (name === 'brain-remove' && r && r.id) {
     return { tone: 'ok', title: `Removed ${r.id} from your brains`, body: `Its folder is untouched.${r.activeReset ? ' The Brain screen reads your main vault again.' : ''}` };

@@ -104,7 +104,7 @@ test('team graph: the coordinator dispatches to every role the adapters render, 
   const qa = graph.roles.find(({ name }) => name === 'qa');
   assert.equal(qa.tier, 'deep', 'the user tier override applies');
   assert.equal(qa.pack, 'dev');
-  assert.deepEqual(Object.keys(qa.models).sort(), ['claude-code', 'copilot', 'kiro']);
+  assert.deepEqual(Object.keys(qa.models).sort(), ['claude-code', 'codex', 'copilot', 'kiro']);
   assert.equal(qa.models.copilot, 'example-deep-model');
   assert.equal(qa.sources.copilot, 'tier');
   assert.equal(qa.models.kiro, null, 'no mapping: the tool default, said as such');

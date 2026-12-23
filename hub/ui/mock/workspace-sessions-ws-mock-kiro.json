@@ -28,8 +28,8 @@
     "outputTokens": null,
     "cacheReadTokens": null,
     "cacheWriteTokens": null,
-    "contextUsed": 38200,
-    "contextSize": 200000
+    "contextUsed": null,
+    "contextSize": null
    },
    "live": true,
    "pending": 0,
@@ -39,7 +39,24 @@
    "queued": 0,
    "canContinue": true,
    "scratch": false,
-   "agentActive": true
+   "agentActive": true,
+   "context": {
+    "used": null,
+    "size": null,
+    "limit": null,
+    "percent": 19,
+    "exact": false,
+    "model": null,
+    "turns": [],
+    "calledAt": null,
+    "cacheTtl": null,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": null,
+    "parts": [],
+    "partsFrom": null
+   }
   },
   "state": {
    "id": "ws-mock-kiro",
@@ -198,8 +215,8 @@
     "outputTokens": null,
     "cacheReadTokens": null,
     "cacheWriteTokens": null,
-    "contextUsed": 38200,
-    "contextSize": 200000
+    "contextUsed": null,
+    "contextSize": null
    },
    "live": {
     "inputTokens": 0,
@@ -282,7 +299,24 @@
     }
    ],
    "scratch": false,
-   "agentActive": true
+   "agentActive": true,
+   "context": {
+    "used": null,
+    "size": null,
+    "limit": null,
+    "percent": 19,
+    "exact": false,
+    "model": null,
+    "parts": [],
+    "partsAt": null,
+    "turns": [],
+    "calledAt": null,
+    "cacheTtl": null,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": null
+   }
   }
  },
  "notes": []

@@ -25,7 +25,7 @@ export function workPlaces({ platform = 'linux' } = {}) {
 }
 
 /** Files git ignores that were made on the copy: they are never brought back, so they exist only there. */
-export const ignoredLine = (n) => `${n === 1 ? '1 file or folder that git ignores exists' : `${n} files or folders that git ignores exist`} only on the copy: bringing back leaves ${n === 1 ? 'it' : 'them'} there.`;
+export const ignoredLine = (n) => `${n === 1 ? '1 file or folder exists' : `${n} files or folders exist`} only on the copy: bringing back leaves ${n === 1 ? 'it' : 'them'} there.`;
 
 /** Why a file is pointed out before the work is brought back. */
 export const careWord = (care) => (care === 'link' ? 'a link, it may lead outside your folder' : 'can run commands or change how your tools behave');

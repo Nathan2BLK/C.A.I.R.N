@@ -35,6 +35,7 @@ const RUNS = {
   'showcase': ['showcase', '--out', '{tmp}/showcase', '--json'],
   'install': ['install', '--dry-run', '--json'],
   'verify': ['verify', '--json'],
+  'portability': ['portability', '--json'],
   'backup status': ['backup', 'status', '--json'],
   'brand': ['brand', 'list', '--json'],
   'pack': ['pack', 'list', '--json'],
@@ -51,6 +52,8 @@ const RUNS = {
   'new list': ['new', 'list', '--json'],
   'new guide': ['new', 'guide', '--json'],
   'compat': ['compat', '--json'],
+  'guarantees': ['guarantees', '--json'],
+  'guarantees journal': ['guarantees', 'journal', '--json'],
   'recipe list': ['recipe', 'list', '--json'],
   'pack migrate': ['pack', 'migrate', 'test/fixtures/packs/example-org', '--json'],
   'logs': ['logs', '--json'],
@@ -73,6 +76,7 @@ const NOT_RUN = {
   'recipe test': 'an early feature; its --json is checked in test/recipes.test.mjs',
   'pack review': 'an early feature; its --json carries cairn.pack-review/1, checked in test/pack-review.test.mjs',
   'verify --live': 'starts a real agent CLI',
+  'portability check': 'starts the real agent CLIs of this computer; its --json carries cairn.portability-check/1, checked in test/portability.test.mjs',
   'backup init': 'needs a git remote',
   'backup run': 'needs a git remote',
   'backup restore': 'needs a git remote',
@@ -80,6 +84,7 @@ const NOT_RUN = {
   'usage': 'owned by the usage commands, which have their own schema tests',
   'brain': 'owned by the brain commands',
   'team': 'team graph has cairn.team-graph/1 (test/team-graph.test.mjs)',
+  'workspace proof': 'needs a kept session; its --json carries cairn.proof/1, checked in test/workspace-proof.test.mjs',
 };
 
 function usageKeys() {

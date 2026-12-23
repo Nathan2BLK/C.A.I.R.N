@@ -1,0 +1,19 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/learn-remind",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "writes": [
+        "~/.cairn/learn/lessons.json"
+      ]
+    },
+    "result": {
+      "note": "Decisions/Commit messages stay short.md",
+      "remind": false
+    }
+  }
+}

@@ -5,11 +5,13 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, extname, join, posix, relative } from 'node:path';
 import { loadVaultConfig } from './config.mjs';
+import { DEFAULT_OPEN_CLAIM_DAYS, findOpenClaims } from './doubts.mjs';
 import { findNearDuplicates } from './duplicates.mjs';
 import { parseNote } from './frontmatter.mjs';
 import { extractLinks } from './link-raw.mjs';
 import { lintVaultNotes } from './lint.mjs';
 import { classificationAllowed, isEligibleNote, isRetired } from './retrieval.mjs';
+import { noteUse, useKey } from './retrieval-usage.mjs';
 import { fold, isStopword } from './text.mjs';
 import { listNotes, SKIPPED_DIRECTORIES } from './vault.mjs';
 import { parseJson } from '../fs/json.mjs';
@@ -18,6 +20,9 @@ const DAY_MS = 86_400_000;
 // Days after which a note of this type should be re-read. null: never stale (a map does not age).
 export const DEFAULT_STALE_DAYS = Object.freeze({ decision: 180, gotcha: 365, procedure: 120, topic: null });
 export const DEFAULT_INBOX_DAYS = 14;
+// A note counts as never used only once there is enough to tell: this many days of questions, this many questions.
+export const UNUSED_DAYS = 60;
+export const UNUSED_MIN_QUESTIONS = 100;
 // Above this share of shared title+summary words, two current notes probably say the same thing.
 export const SIMILAR_THRESHOLD = 0.8;
 // At most this many findings per rule are listed; the rest are counted, never dropped silently.
@@ -32,10 +37,11 @@ const SEVERITY_ORDER = ['warn', 'info'];
  * Optional `garden` block of `_brain/config.json`:
  *   staleDays  { <type>: days | null }  merged over the defaults (decision 180, gotcha 365, procedure 120, topic never)
  *   inboxDays  days an Inbox note may wait before it is reported (14)
+ *   openDays   days after which a sentence saying "not done yet" is checked against newer notes (7; null: never)
  * Invalid values fall back to the default and are listed in `problems`.
  */
 export function gardenSettings(raw) {
-  const settings = { staleDays: { ...DEFAULT_STALE_DAYS }, inboxDays: DEFAULT_INBOX_DAYS, problems: [] };
+  const settings = { staleDays: { ...DEFAULT_STALE_DAYS }, inboxDays: DEFAULT_INBOX_DAYS, openDays: DEFAULT_OPEN_CLAIM_DAYS, problems: [] };
   if (raw === undefined || raw === null) return settings;
   if (typeof raw !== 'object' || Array.isArray(raw)) {
     settings.problems.push('garden must be an object; defaults are used');
@@ -55,13 +61,17 @@ export function gardenSettings(raw) {
     if (Number.isInteger(raw.inboxDays) && raw.inboxDays >= 1 && raw.inboxDays <= 3650) settings.inboxDays = raw.inboxDays;
     else settings.problems.push(`garden.inboxDays must be a whole number of days (1 to 3650); ${DEFAULT_INBOX_DAYS} is used`);
   }
+  if (raw.openDays !== undefined) {
+    if (raw.openDays === null || (Number.isInteger(raw.openDays) && raw.openDays >= 1 && raw.openDays <= 3650)) settings.openDays = raw.openDays;
+    else settings.problems.push(`garden.openDays must be a whole number of days (1 to 3650) or null; ${DEFAULT_OPEN_CLAIM_DAYS} is used`);
+  }
   for (const key of Object.keys(raw)) {
-    if (!['staleDays', 'inboxDays'].includes(key)) settings.problems.push(`garden.${key} is not a known setting; it is ignored`);
+    if (!['staleDays', 'inboxDays', 'openDays'].includes(key)) settings.problems.push(`garden.${key} is not a known setting; it is ignored`);
   }
   return settings;
 }
 
-function readGardenSettings(vault) {
+export function readGardenSettings(vault) {
   const file = join(vault, '_brain', 'config.json');
   if (!existsSync(file)) return gardenSettings(undefined);
   try {
@@ -113,9 +123,9 @@ function normalizedTitle(title) {
   return words(title).join(' ');
 }
 
-/** Text without fenced and inline code: a link written as an example is not a link. */
+/** Text without fenced and inline code: a link written as an example is not a link. In a table, `\\|` is the `|` of a link. */
 function linkableText(body) {
-  return body.replace(/^(```|~~~)[\s\S]*?^\1\s*$/gm, '').replace(/`[^`\n]*`/g, '');
+  return body.replaceAll('\\|', '|').replace(/^(```|~~~)[\s\S]*?^\1\s*$/gm, '').replace(/`[^`\n]*`/g, '');
 }
 
 /** Every file of the vault outside skipped folders (notes and attachments), as vault-relative paths. */
@@ -188,7 +198,7 @@ function jaccard(left, right) {
  * The gardening report of a brain. `audience` (another brain's ceiling, 'internal') hides notes above it,
  * counted in `skipped.hiddenByClassification`. `now` is injectable so the report is reproducible.
  */
-export function gardenBrain(vault, { now = new Date(), audience = null, brainId = null } = {}) {
+export function gardenBrain(vault, { now = new Date(), audience = null, brainId = null, use = null } = {}) {
   const settings = readGardenSettings(vault);
   const config = loadVaultConfig(vault);
   const inboxRoot = String(config.roles.inbox ?? 'Inbox').toLowerCase();
@@ -248,6 +258,18 @@ export function gardenBrain(vault, { now = new Date(), audience = null, brainId 
       `${prefix} set ${quote(note.path)} verified=${isoDay(today)}`, { ageDays: age, limitDays: limit }));
   }
 
+  // 1b. A sentence that says something is not finished, written a while ago (core/brain/doubts.mjs). With a newer
+  //     note on the same subject it is probably settled: a warning. Alone it is only old.
+  if (settings.openDays) {
+    for (const doubt of findOpenClaims(notes, { now, days: settings.openDays })) {
+      const { newer } = doubt;
+      findings.push(finding(newer ? 'warn' : 'info', newer ? 'out-of-date' : 'open-claim', doubt.path,
+        `Says "${doubt.quote}" since ${doubt.since}${newer ? `, and ${newer.path} is newer on the same subject (${newer.date})` : ` (${doubt.ageDays} days ago)`}.`,
+        newer ? 'Read both. Settled: update the sentence, or mark the note superseded. Still true: record the check.' : 'Still true: record the check. Settled: update the sentence.',
+        `${prefix} set ${quote(doubt.path)} verified=${isoDay(today)}`, { quote: doubt.quote, since: doubt.since, ageDays: doubt.ageDays, ...(newer ? { newer } : {}) }));
+    }
+  }
+
   // 2. Inbox notes waiting to be filed.
   for (const note of inbox) {
     const arrived = dayOf(note.props.created) ?? idDay(note.props.id);
@@ -292,6 +314,17 @@ export function gardenBrain(vault, { now = new Date(), audience = null, brainId 
       if (hit === note.path) continue;
       outbound.get(note.path).add(hit);
       if (inbound.has(hit)) inbound.get(hit).push(note.path);
+    }
+  }
+  // A note that says it replaces another one, which still reads as current: both would be served.
+  for (const [from, targets] of replaces) {
+    if (byPath.get(from).retired) continue;
+    for (const target of targets) {
+      const old = byPath.get(target);
+      if (!old || old.retired || target === from) continue;
+      findings.push(finding('warn', 'replaced-current', target, `${from} says it replaces this note, but this one still reads as current: your tools can be given either.`,
+        'Mark it superseded, or remove `supersedes` from the newer note.',
+        `${prefix} set ${quote(target)} status=superseded superseded_by=${quote(`[[${basename(from, '.md')}]]`)}`, { newer: { path: from, title: byPath.get(from).title } }));
     }
   }
   for (const note of notes) {
@@ -354,7 +387,9 @@ export function gardenBrain(vault, { now = new Date(), audience = null, brainId 
       'Merge them into one note, or mark the older one superseded by the newer.',
       `${prefix} set ${quote(paths[1])} status=superseded superseded_by=${quote(`[[${basename(paths[0], '.md')}]]`)}`, { paths }));
   }
-  const sets = current.map((note) => ({ note, set: new Set(words(`${note.title} ${note.summary}`)) })).filter(({ set }) => set.size >= 4);
+  // The index note of a folder (Decisions/Decisions.md) is worded like the next folder's on purpose.
+  const isFolderIndex = ({ path }) => path.split('/').at(-2)?.toLowerCase() === basename(path, extname(path)).toLowerCase();
+  const sets = current.filter((note) => !isFolderIndex(note)).map((note) => ({ note, set: new Set(words(`${note.title} ${note.summary}`)) })).filter(({ set }) => set.size >= 4);
   const owners = new Map();
   sets.forEach(({ set }, position) => {
     for (const word of set) (owners.get(word) ?? owners.set(word, []).get(word)).push(position);
@@ -382,6 +417,25 @@ export function gardenBrain(vault, { now = new Date(), audience = null, brainId 
       `${prefix} set ${quote(paths[1])} status=superseded superseded_by=${quote(`[[${basename(paths[0], '.md')}]]`)}`, { paths, similarity: score }));
   }
 
+  // 6. Use: how often each note was given to an AI tool (the retrieval ledger, opaque keys). It ranks the findings,
+  //    a doubtful note your tools read every day before one nobody opens, and names the notes never given.
+  const usage = use ?? noteUse({ now });
+  const served = (path) => usage.counts.get(useKey(byPath.get(path)?.props.id ?? path)) ?? 0;
+  for (const item of findings) {
+    const times = served(item.path);
+    if (times) item.served = times;
+  }
+  const countedDays = usage.since ? Math.floor((today - dayOf(usage.since)) / DAY_MS) : 0;
+  const enough = countedDays >= UNUSED_DAYS && usage.questions >= UNUSED_MIN_QUESTIONS;
+  if (enough) {
+    for (const note of current) {
+      const born = dayOf(note.props.created) ?? idDay(note.props.id);
+      if (isFolderIndex(note) || note.type === 'topic' || born === null || (today - born) / DAY_MS < UNUSED_DAYS || served(note.path)) continue;
+      findings.push(finding('info', 'never-used', note.path, `No AI tool was given this note in ${countedDays} days and ${usage.questions} questions.`,
+        'Give it a summary with the words you would ask with, merge it, or archive it.', `${prefix} set ${quote(note.path)} status=archived`));
+    }
+  }
+
   // What lint and doctor already report: counted and pointed to, never repeated.
   let lint = { findings: 0, summary: 0 };
   try {
@@ -392,7 +446,7 @@ export function gardenBrain(vault, { now = new Date(), audience = null, brainId 
   }
 
   findings.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)
-    || a.rule.localeCompare(b.rule) || a.path.localeCompare(b.path));
+    || a.rule.localeCompare(b.rule) || (b.served ?? 0) - (a.served ?? 0) || a.path.localeCompare(b.path));
   const kept = [];
   const counts = {};
   const omitted = {};
@@ -405,7 +459,8 @@ export function gardenBrain(vault, { now = new Date(), audience = null, brainId 
     schemaVersion: 1,
     brain: brainId ?? 'own',
     date: isoDay(today),
-    settings: { staleDays: settings.staleDays, inboxDays: settings.inboxDays },
+    settings: { staleDays: settings.staleDays, inboxDays: settings.inboxDays, openDays: settings.openDays },
+    use: { questions: usage.questions, days: countedDays, enough },
     problems: settings.problems,
     notes: notes.length,
     inbox: inbox.length,

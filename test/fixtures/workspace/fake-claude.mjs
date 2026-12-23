@@ -35,6 +35,19 @@ rl.on('line', (line) => {
     out({ type: 'control_response', response: args.includes('old-model') ? { subtype: 'error', request_id: msg.request_id, error: 'Unknown control request' } : { subtype: 'success', request_id: msg.request_id, response: {} } });
     return;
   }
+  // Sizes as Claude Code 2.1.357 gives them. "no-context": a version that does not know the question.
+  if (msg.type === 'control_request' && msg.request?.subtype === 'get_context_usage') {
+    if (msg.request.detail !== 'summary') throw new Error('only the free summary may be asked');
+    if (args.includes('no-context')) { out({ type: 'control_response', response: { subtype: 'error', request_id: msg.request_id, error: 'Unsupported control request subtype: get_context_usage' } }); return; }
+    const messages = 1000 + 9000 * n;
+    out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response: {
+      categories: [{ id: 'system_prompt', name: 'System prompt', tokens: 3000, kind: 'used' }, { id: 'system_tools', name: 'System tools', tokens: 12000, kind: 'used' }, { id: 'mcp_tools_deferred', name: 'MCP tools (deferred)', tokens: 9000, kind: 'deferred' }, { id: 'custom_agents', name: 'Custom agents', tokens: 2000, kind: 'used' }, { id: 'memory_files', name: 'Memory files', tokens: 1500, kind: 'used' }, { id: 'skills', name: 'Skills', tokens: 6500, kind: 'used' }, { id: 'messages', name: 'Messages', tokens: messages, kind: 'used' }, { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 33000, kind: 'buffer' }, { id: 'free_space', name: 'Free space', tokens: 142000 - messages, kind: 'free' }],
+      totalTokens: 25000 + messages, maxTokens: 200000, rawMaxTokens: 200000, percentage: 13, model: 'claude-sonnet-5-5', isAutoCompactEnabled: true, autoCompactThreshold: 167000,
+      memoryFiles: [{ path: '/p/CLAUDE.md', type: 'Project', tokens: 1500 }], mcpTools: [{ name: 'q', serverName: 'cairn', tokens: 700, isLoaded: false }], agents: [{ agentType: 'cairn:planner', source: 'plugin', tokens: 1100 }, { agentType: 'cairn:tester', source: 'plugin', tokens: 900 }],
+      skills: { totalSkills: 2, includedSkills: 2, tokens: 6500, skillFrontmatter: [{ name: 'cairn:create', source: 'plugin', pluginName: 'cairn', tokens: 500 }, { name: 'big:one', source: 'plugin', pluginName: 'big', tokens: 6000 }] },
+      messageBreakdown: { userMessageTokens: 40, assistantMessageTokens: 60, toolCallsByType: [{ name: 'Read', callTokens: 100, resultTokens: messages - 1000 }] }, apiUsage: { input_tokens: 1 } } } });
+    return;
+  }
   if (msg.type === 'control_request' && msg.request?.subtype === 'interrupt') {
     out({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id } });
     if (waitingInterrupt) { const done = waitingInterrupt; waitingInterrupt = null; done(); }
@@ -52,10 +65,10 @@ function init() {
 }
 
 function text(id, words, parent = null) {
-  out({ type: 'stream_event', parent_tool_use_id: parent, session_id: sessionId, event: { type: 'message_start', message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 50, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 10 } } } });
+  out({ type: 'stream_event', parent_tool_use_id: parent, session_id: sessionId, event: { type: 'message_start', message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 50, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 10, cache_creation: { ephemeral_1h_input_tokens: 10, ephemeral_5m_input_tokens: 0 } } } } });
   for (const word of words) out({ type: 'stream_event', parent_tool_use_id: parent, session_id: sessionId, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: word } } });
   out({ type: 'stream_event', parent_tool_use_id: parent, session_id: sessionId, event: { type: 'message_delta', usage: { output_tokens: 3 * words.length } } });
-  out({ type: 'assistant', parent_tool_use_id: parent, session_id: sessionId, message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 50, output_tokens: 3 * words.length, cache_read_input_tokens: 0, cache_creation_input_tokens: 10 }, content: [{ type: 'text', text: words.join('') }] } });
+  out({ type: 'assistant', parent_tool_use_id: parent, session_id: sessionId, message: { id, model: 'claude-sonnet-5-5', usage: { input_tokens: 50, output_tokens: 3 * words.length, cache_read_input_tokens: 0, cache_creation_input_tokens: 10, cache_creation: { ephemeral_1h_input_tokens: 10, ephemeral_5m_input_tokens: 0 } }, content: [{ type: 'text', text: words.join('') }] } });
 }
 
 function result(extra = {}) {
@@ -97,6 +110,19 @@ async function turn(prompt) {
   }
   if (prompt.includes('rules?')) { text(`m${n}r`, [JSON.stringify(flagSettings)]); result(); return; }
   if (prompt.includes('settings?')) { text(`m${n}q`, [`mode=${setMode}`, ` model=${setModelTo}`]); result(); return; }
+  if (prompt.includes('/compact')) { out({ type: 'system', subtype: 'compact_boundary', session_id: sessionId, compact_metadata: { trigger: 'manual', pre_tokens: 90000, post_tokens: 6000 } }); result(); return; }
+  // A change, a test run and the last words, for the proof of what the agent says (hub/ui/lib/proof.mjs).
+  if (prompt.includes('tests green') || prompt.includes('tests red')) {
+    const red = prompt.includes('tests red');
+    const key = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789AB'].join('_');
+    out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}p`, content: [{ type: 'tool_use', id: `pe${n}`, name: 'Edit', input: { file_path: '/repo/src/app.js', old_string: 'a', new_string: 'b' } }] } });
+    out({ type: 'user', parent_tool_use_id: null, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `pe${n}`, content: 'ok' }] } });
+    out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}q`, content: [{ type: 'tool_use', id: `pt${n}`, name: 'Bash', input: { command: red ? `API_TOKEN=${key} npm test` : 'npm test', description: 'Run the tests' } }] } });
+    out({ type: 'user', parent_tool_use_id: null, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `pt${n}`, content: red ? `Exit code 1\n${'x'.repeat(6000)}\n# pass 2\n# fail 1\n` : `${'.'.repeat(6000)}\n# pass 3\n# fail 0\n`, is_error: red }] } });
+    text(`m${n}z`, ['Fixed the bug.', ' All tests pass.']);
+    result();
+    return;
+  }
   if (prompt.includes('secret')) { text(`m${n}k`, ['token=ghp_', 'abcdefghijklmnopqrstuvwxyz0123456789AB']); result(); return; }
   text(`m${n}`, ['Hello', ' from', ' fake', ' Claude']);
   result();

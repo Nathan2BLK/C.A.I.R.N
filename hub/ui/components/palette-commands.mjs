@@ -19,6 +19,7 @@ import { startTour } from '../lib/tour.mjs';
 
 const SCREEN_HINT = {
   home: 'What needs you, what runs today, how the goals are doing',
+  control: 'What your agents do, what they may do, the models and the spend',
   improvements: 'Changes the coach proposes, each with a preview',
   brain: 'Your brains, their notes, backup and health',
   team: 'Agents, models and skills, and how often each was used',

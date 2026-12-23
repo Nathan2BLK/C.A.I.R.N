@@ -11,6 +11,9 @@
 // read becomes a named `problems` entry and a finding, so a card is always produced.
 import { join } from 'node:path';
 import { parseJson, readFileWithStat } from '../fs/json.mjs';
+import { modulePart, readModules, readProfiles } from '../pack-modules.mjs';
+import { capabilitiesOf } from './capabilities.mjs';
+import { loadedWords } from './loaded-words.mjs';
 
 export const CARD_SCHEMA = 'cairn.pack-card/1';
 export const CARD_FILE = 'card.json';
@@ -23,7 +26,6 @@ const TECH_KINDS = ['program', 'service', 'app', 'account'];
 const TECH_FIELDS = new Set(['id', 'name', 'kind', 'why', 'optional', 'url']);
 const MAX_TECHNOLOGIES = 40;
 
-const words = (text) => String(text ?? '').split(/\s+/).filter(Boolean).length;
 const clip = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const SLUG = /^[a-z0-9]+(?:[-.][a-z0-9]+)*$/;
@@ -167,13 +169,17 @@ export function buildPackCard(dir, input = {}) {
   const skills = artifacts.skills ?? [];
   const recipes = artifacts.recipes ?? [];
 
-  const loaded = safe('loaded words', () => ({
-    // What the coordinator carries every turn once the pack is on: one roster line per agent and each mode's route and rules.
-    rosterWords: agents.reduce((sum, agent) => sum + words(agent.roster), 0),
-    modeWords: modes.reduce((sum, mode) => sum + words(mode.route) + (Array.isArray(mode.rules) ? mode.rules.reduce((total, rule) => total + words(rule), 0) : 0), 0),
-    // Recipes are listed in the description of one MCP tool, one line each (core/recipes/mcp.mjs).
-    recipeWords: recipes.reduce((sum, recipe) => sum + words(recipe.description), 0),
-  }), { rosterWords: 0, modeWords: 0, recipeWords: 0 });
+  const loaded = safe('loaded words', () => loadedWords({ agents, modes, recipes }), { rosterWords: 0, modeWords: 0, recipeWords: 0, total: 0 });
+  // The optional modules, each with what it brings and costs. The rest of the card is about the whole pack.
+  const modules = safe('modules', () => readModules(manifest).map((module) => {
+    const parts = modulePart(module, artifacts);
+    return {
+      id: module.id, title: module.title, description: module.description, default: module.default,
+      counts: Object.fromEntries(Object.entries(module.parts).map(([kind, names]) => [kind, names.length])),
+      loadedWords: loadedWords(parts).total, capabilities: capabilitiesOf(parts).facts,
+    };
+  }), []);
+  const profiles = safe('profiles', () => readProfiles(manifest), []);
   const hosts = safe('hosts', () => [...new Set(servers.map((server) => hostOf(server.url)).filter(Boolean))].sort(), []);
   const needs = safe('needs', () => measuredNeeds({ manifest, requires, servers }), []);
   const { declared, findings: declaredFindings, present } = safe('card.json', () => readDeclaredCard(dir), { declared: null, findings: [], present: false });
@@ -214,7 +220,8 @@ export function buildPackCard(dir, input = {}) {
       bytes: input.bytes ?? null,
       contributes: Object.keys(input.contributes ?? {}).sort(),
       counts: { agents: agents.length, skills: skills.length, modes: modes.length, mcp: servers.length, managedMcp: servers.filter((server) => server.managed).length, recipes: recipes.length },
-      loadedWords: { ...loaded, total: loaded.rosterWords + loaded.modeWords + loaded.recipeWords },
+      loadedWords: loaded,
+      ...(modules.length ? { modules, profiles } : {}),
       hosts,
       capabilities: capabilities.facts ?? [],
       needs: allNeeds,

@@ -18,6 +18,7 @@ import { runBrainGarden } from './brain-garden.mjs';
 import { runBrainGuard } from './brain-guard.mjs';
 import { runBrainIngest } from './brain-ingest.mjs';
 import { runBrainLinkRaw } from './brain-link-raw.mjs';
+import { runBrainTend } from './brain-tend.mjs';
 import { runBrainTemplate } from './brain-template.mjs';
 import { runBrainTimeline } from './brain-timeline.mjs';
 import { EXIT_BRAIN_UNAVAILABLE, idList, runBrainRoute } from './brain-route.mjs';
@@ -135,6 +136,7 @@ export async function runBrain(args = []) {
   if (subcommand === 'link-raw') return runBrainLinkRaw(options);
   if (subcommand === 'map') return runBrainMap(options);
   if (subcommand === 'garden') return runBrainGarden(options);
+  if (subcommand === 'tend') return runBrainTend(options);
   if (subcommand === 'guard') return runBrainGuard(options);
   if (subcommand === 'timeline') return runBrainTimeline(options);
   if (['index', 'search', 'get', 'context', 'eval', 'ask', 'query', 'usage'].includes(subcommand)) {
@@ -523,6 +525,7 @@ async function runAsk(vault, options, json) {
     for (const [position, result] of pack.results.entries()) {
       process.stdout.write(`\n${position + 1}. ${brain ? `[${brain}] ` : ''}${result.title} [${result.type}] — ${result.summary}\n   ${result.path}\n`);
       if (result.excerpt) process.stdout.write(`${result.section ? `   § ${result.section}\n` : ''}${result.excerpt.split('\n').map((line) => `   ${line}`).join('\n')}\n`);
+      if (result.doubt) process.stdout.write(`   ! ${result.doubt}\n`);
     }
     if (pack.more > 0) process.stdout.write(`\n${pack.more} more matching note(s) not shown (budget or limit).\n`);
   }
@@ -560,6 +563,7 @@ async function runRoutedAsk(vault, query, options, json) {
   for (const [position, result] of pack.results.entries()) {
     process.stdout.write(`\n${position + 1}. [${result.brain}] ${result.title} [${result.type}] — ${result.summary}\n   ${result.path}\n`);
     if (result.excerpt) process.stdout.write(`${result.section ? `   § ${result.section}\n` : ''}${result.excerpt.split('\n').map((line) => `   ${line}`).join('\n')}\n`);
+    if (result.doubt) process.stdout.write(`   ! ${result.doubt}\n`);
   }
   if (pack.more > 0) process.stdout.write(`\n${pack.more} more matching note(s) not shown (budget or limit).\n`);
   return 0;

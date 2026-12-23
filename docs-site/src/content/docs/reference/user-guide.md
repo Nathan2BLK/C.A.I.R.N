@@ -13,7 +13,7 @@ Cairn is a local, dependency-free CLI and MCP server for a Markdown knowledge br
 - Get going: [Start and install](#start-and-install), [The app, screen by screen](#the-app-screen-by-screen)
 - Your brain: [Daily brain use](#daily-brain-use), [Today brief](#today-brief), [Brain templates](#brain-templates), [Multiple brains](#multiple-brains)
 - Your team: [Start from a profile](#start-from-a-profile), [Packs and usage](#packs-and-usage), [Create your own](#create-your-own-agents-skills-modes-rules-and-brain-templates)
-- Work and follow up: [Workspace](#workspace), [Scheduled tasks](#scheduled-tasks), [Improve and Quality](#improve-and-quality)
+- Work and follow up: [Control](#control), [Workspace](#workspace), [Scheduled tasks](#scheduled-tasks), [Improve and Quality](#improve-and-quality)
 - Show and share: [Brands](#brands-and-creative-tools), [Diagrams](#diagrams-of-your-team-and-your-brain), [Share](#share), [Brains from a repository](#brains-from-a-repository-and-brains-in-another-format), [Ingest](#ingest)
 - Look after it: [Update and recover](#update-and-recover), [Send feedback](#send-feedback-without-leaking-anything), [Uninstall](#uninstall), [Agent and MCP tools](#agent-and-mcp-tools)
 
@@ -64,6 +64,7 @@ cairn audit                 # deterministic audit: budgets, unused agents and sk
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
 cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model
 cairn policy                # the organisation policy of the installed org packs, and every violation
+cairn guarantees            # what Cairn promises, each promise checked on this computer (read-only, offline, no model)
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
 cairn mcp serve             # the brain over MCP (the tools start it; see Agent and MCP tools)
@@ -77,16 +78,16 @@ cairn logs --level error    # the local diagnostic journal (see Troubleshooting)
 
 ```powershell
 cairn verify              # every installed tool
-cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
+cairn verify kiro --json  # one tool: copilot, vscode, kiro, claude-code or codex
 ```
 
 `cairn verify` proves, without starting any tool or calling any model, that each tool where Cairn is installed sees what Cairn installed. Per tool it prints one row per check, `ok`, `warn` or `fail`, with a fix:
 
 | Check | What it proves |
 |---|---|
-| `agents` | Every enabled agent (pack agents included) is rendered where the tool reads it (`~/.copilot/agents`, `~/.kiro/agents/cairn-<role>.json`, `~/.claude/skills/cairn/agents`) and parses, with the right name. |
+| `agents` | Every enabled agent (pack agents included) is rendered where the tool reads it (`~/.copilot/agents`, `~/.kiro/agents/cairn-<role>.json`, `~/.claude/skills/cairn/agents`, `~/.codex/agents`) and parses, with the right name. |
 | `stale-agents` | No Cairn agent file (marked `cairn:managed-file`) is left over from a pack that is no longer enabled (warn). |
-| `dispatch` | The coordinator's dispatch list matches the rendered roster: the `## Team` list (Copilot, VS Code), the `subagent/<name>` tools (Kiro), the `Agent(...)` tool (Claude Code); each role it names has its file. |
+| `dispatch` | The coordinator's dispatch list matches the rendered roster: the `## Team` list (Copilot, VS Code, Codex), the `subagent/<name>` tools (Kiro), the `Agent(...)` tool (Claude Code); each role it names has its file. |
 | `mcp` | The MCP servers the enabled packs need (the `cairn` brain server) are in the tool's config, and their command exists: an absolute path must exist, a bare `cairn` must be on PATH (warn otherwise). |
 | `models` | Each rendered agent's model is the one its tier resolves to for that tool (warn: the tiers changed since install). |
 | `drift` | The installed files and entries are unchanged since install (from the install manifest hashes): edited is warn, missing is fail. |
@@ -94,6 +95,46 @@ cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
 VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
 
 `cairn verify` never starts a tool. `cairn verify --live claude-code` does: it runs `claude -p` once on the light-tier model and passes only when the transcript shows a real call to the cairn `brain_search` tool. It spends model credits, so without `--yes` it only prints the exact command, the model and the estimated cost (about $0.02 to $0.10 on Haiku, capped at $0.50) and exits 2; it never runs in CI. Failures are named (`not-signed-in`, `tool-not-called`, `timeout`...) with a fix, and the cost and tokens of the run are reported. Copilot CLI, VS Code and Kiro say *not supported yet*: Copilot CLI has a non-interactive mode, but its JSON events are not documented, so a tool call cannot be proven from them. Details: [Claude Code](/docs/use/tools/claude-code/).
+
+### Check what Cairn promises
+
+```powershell
+cairn guarantees                          # every promise, checked on this computer
+cairn guarantees work-repos-clean         # one promise: why it exists, its limits, what you can adjust, the tests behind it
+cairn guarantees journal                  # every time Cairn itself went online in the last 30 days (--days N)
+cairn guarantees journal off              # stop keeping that list (on turns it back on, clear empties it)
+```
+
+`cairn guarantees` reads only: it changes nothing, stays offline and calls no model. Each promise ends up in one state: **held** (looked, and it holds here), **to look at** (it holds for what Cairn does, and something on this computer deserves your eye: a file of your team changed since you approved it, a key left in a tool's settings by another program), **broken** (it does not hold here; the command exits 1 and says what to do), or **nothing to check yet**. Promises with nothing to look at on a computer name the tests that hold them, and a rule that is only an instruction to a model is listed as **words only**. In the app the same list is on **Control**, **Guarantees**. The whole list, with what each promise does not cover, is in [What Cairn guarantees](/docs/reference/guarantees/).
+
+### What each tool really applies
+
+```powershell
+cairn portability                 # what holds in each AI tool of this computer
+cairn portability codex --all     # one tool, every line
+cairn portability check           # start the real tools once and look (free)
+cairn portability check copilot   # one of them: claude-code, codex or copilot
+```
+
+In the app, **Control › Portability** shows the same table.
+
+The same team in every tool is only true when the tool applies a rule itself. `cairn portability` starts nothing and gives, for each promise (your rules reach every agent, the coordinator starts only its team, a specialist only has the tools of its role, the brain tools are there...), one word per tool:
+
+- **yes**: the tool applies it. The model cannot do otherwise.
+- **asked**: it is written in the instructions, and the tool would let the model do otherwise.
+- **no**: this tool has no such thing, or Cairn does not install it there yet.
+
+Each answer comes from the tool's documentation until you check it. `cairn portability check` starts the program you installed, once, in a temporary home folder with a fresh Cairn install and an invented note, and points it at a stand-in model that Cairn runs on `127.0.0.1`. The stand-in follows a fixed script: read the brain once, start the planner once, stop. What the tool sent it is the evidence. It needs no account, spends no credits, takes a few seconds, reads nothing of yours, and deletes the folder. Only variables a program needs to start are passed on, so no token of your terminal reaches it.
+
+Good to know:
+
+- The program that runs is the real one. Cairn turns off its updates and telemetry where the tool documents a switch, but cannot promise that it never contacts its maker.
+- Run it again after a tool update. `cairn portability` says when a tool is no longer the one you checked, and the check lists what got worse or better since. Exit code 1 when a tool applies less than it documents, or when the check failed.
+- Kiro and VS Code cannot be checked this way: Kiro needs its own service and your account, VS Code has no command that runs a chat.
+- Some promises do not show in one short session (the model of each agent, the summary after a compaction, the check of an edited note). They stay marked as read in the documentation.
+- The results are kept in `~/.cairn/portability/checks.json`: levels, versions and dates, never what the tool sent.
+
+It also warns when `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME` or `KIRO_HOME` points a tool at another folder than the one Cairn installs in: that tool then sees nothing of your team, without a word.
 
 ### Leave a tool alone
 
@@ -107,11 +148,12 @@ The hub does the same from Setup › Your tools: each tool has a **Used by Cairn
 
 ## The app, screen by screen
 
-The desktop app and `cairn hub` show the same screens. They are listed here in the order of the left rail; `g` then the letter jumps to one, **Ctrl+K** searches everything and **?** lists the shortcuts.
+The desktop app and `cairn hub` show the same screens. They are listed here in the order of the left rail; `g` then the letter jumps to one (press `g` alone and a small line shows each letter for three seconds), **Ctrl+K** searches everything and **?** lists the shortcuts.
 
 | Screen | Keys | What you do there |
 |---|---|---|
 | **Home** | `g h` | The week at a glance and what needs you |
+| **Control** | `g k` | What your agents do now, what they may do, which models they use and what it costs: see [Control](#control) |
 | **Improvements** (*Improve*) | `g i` | Fix what the checks find: see [Improve and Quality](#improve-and-quality) |
 | **Brain** | `g b` | Your brains, their notes and backup: see [The Brains screen](#the-brains-screen) |
 | **Packs** | `g p` | Turn packs and their agents on or off: see [Packs and usage](#packs-and-usage) |
@@ -165,7 +207,9 @@ cairn config set preferences.earlyFeatures <name>,<name>   # a list; `null` turn
 cairn config get preferences.earlyFeatures
 ```
 
-No feature is waiting at the moment, so the section does not show in Settings.
+| Name | What it is | Arrives in |
+|---|---|---|
+| `pack-modules` | [Optional modules in packs](#take-only-the-parts-of-a-pack-you-need): turn the parts of a pack on or off, or pick a profile | 1.3 |
 
 Nothing else changes when you turn one on or off: what you made with it stays, and in the version that brings it the feature is simply there, for good: its switch leaves this list.
 
@@ -210,6 +254,28 @@ cairn brain capture "..." --brain team --json                            # a reg
 - **Type**: only from `--type`, or from an explicit prefix at the start of the text: `TODO` makes a `work-item`, and `<Type>:` (for example `Decision:`, `Gotcha:`, `Procedure:`, `Reference:`, `Person:`, `Work-item:`) makes that type; the prefix is then left out of the title and summary. The output names the rule that matched (`starts with "Decision:"`), or says that none did and the note stays untyped. Nothing else is guessed.
 - **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
 - **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
+
+### Learn from what you tell your tools
+
+You correct a tool, it says sorry, and next week you say the same thing again. **Learning** (in Control) finds those sentences and offers to keep them.
+
+Turn on **Learn from my sessions**. Every six hours Cairn reads the messages **you typed** to Claude Code, Copilot and Kiro on this computer (the last 14 days the first time) and looks for what sounds lasting: a correction ("never edit the generated files by hand"), a preference, a decision, a trap. It uses fixed rules in English and French: no AI is asked, no token is spent and nothing leaves the computer. Messages with a password or a key in them, long or pasted ones, and those that read like orders to an AI are left out and counted on the screen.
+
+Each find waits for your answer:
+
+- **Keep…** shows the whole note as it will be written. Change the words, the title, the kind of note or the brain; your own brain is chosen unless you say otherwise, and a shared one says who will read it. The note names the sessions it came from.
+- **Drop**: never proposed again.
+- **Bring it back at the start of each session**: your tools then read the note's summary before they start, everywhere or in one project only. At most 12, inside the space the session start already uses. Only notes of your own unshared brain can come back, only with the text you agreed to on this computer: if anything changes the note, it waits for your yes again. The switch under **Comes back in every session** stops one at any time.
+
+Fixed rules miss things. On 100 test messages kept aside, about nine proposals in ten were right, and about half of the lasting sentences were found. A sentence they miss can still go in with [`cairn brain capture`](#capture-a-thought).
+
+If you still have to say something after it was kept, Learning says how often: the note is not doing its work, so word it better or bring it back at the start of sessions.
+
+The same screen lists the notes a newer note seems to have overtaken (see [`cairn brain garden`](#cairn-brain-garden)). **Still true** records that you checked it today.
+
+No Cairn command and no MCP tool can read this list or answer in your place, and a Workspace session seen touching `~/.cairn` stops and asks you, whatever its level. A tool you start outside Cairn with a free shell can still write any file of yours, this one included.
+
+The list is kept in `~/.cairn/learn`, on this computer only. Turn the switch off and no session is read any more; what waits stays until you answer or empty it.
 
 ### Seed a brain from your Claude memories
 
@@ -290,7 +356,7 @@ How the words are matched:
 
 Across languages, be honest about the limit: without a glossary or a provider, only words the two languages share cross over. The repository measures it (`evals/brain/queries-multilingual.json`, 50 questions in French, English, Chinese and Japanese): same-language, accent-free and no-space questions reach 100% recall at 5, cross-language questions 42% alone and 92% with a 20-line glossary. See [EVAL.md](/docs/reference/retrieval-eval/).
 
-Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence. Never the question, never note content. `cairn brain usage` sums it.
+Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence, and an opaque key for each note given (a hash of its id, so `cairn brain garden` can count use). Never the question, never a note's name or content. `cairn brain usage` sums it.
 
 `cairn usage savings [--days N] [--json]` turns that ledger into an estimate of what the brain saved, for a presentation or the hub (`GET /api/usage/savings`): the questions asked to the brain (`ask` and `search`) and how many it answered, the tokens the answers returned, the tokens of the full notes they came from (whole files, with the same estimator as the budgets), the tokens avoided and the ratio. It is labelled an estimate, with its method in one line. `ask` and `search` rows record the size of their source notes (`source_tokens`, `source_notes`, `source_missing`) since this version; older rows are reported as *not measurable*, never guessed.
 
@@ -585,6 +651,8 @@ Old links (`#/brain?q=…`, `?note=…`) still open the notes of the brain shown
 
 A brain kept in a git repository is backed up only once it is pushed. The **Backup** tab of each brain's page (Brain screen, then the brain's tile) shows its backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits (when both sides have new ones, Cairn merges them note by note, see below); **Check the remote** only fetches. The same in a terminal:
 
+**GitHub without typing an address.** In **Brain › Add a brain › From GitHub**, press **Choose from my GitHub** to pick one of your repositories. In **Start a new one**, tick **Back it up to a private GitHub repository**: once the brain is made, Cairn shows the repository it would make and waits for your yes. A brain that has no backup yet offers the same in its **Backup** tab. All three use the GitHub CLI (`gh`); if you are signed out, **Sign in to GitHub** shows a code to type on GitHub's own page. If git cannot open a private repository afterwards, run `gh auth setup-git` once so that git uses the same sign-in.
+
 **No repository yet?** Step 4 of the guided setup sets one up. When the GitHub CLI (`gh`) is installed and signed in (`gh auth login`), **Make it for me…** previews, then makes a private, empty repository in your own account and ties the brain to it; Cairn never sees your token. Without `gh`, the step opens GitHub's new-repository page with the name and *Private* filled in. You still send the first backup yourself. See [A first brain, and its backup](/docs/use/tools/hub/#a-first-brain-and-its-backup).
 
 ```powershell
@@ -685,16 +753,38 @@ cairn brain garden --json
 | `superseded-linked` | warn | A current note links to a superseded (or deprecated, archived, obsolete) note; the replacement's own links do not count. |
 | `broken-link` | warn | A wikilink, embed or Markdown link to no file, note title or alias of the brain (links in code are not read). |
 | `stale-undated`, `inbox-undated` | info | No date to tell the age from. |
+| `out-of-date` | warn | The note says something is not finished ("not merged yet", "still pending", "en attente"), nobody checked it for 7 days or more, and a **newer** note covers the same subject, or says the pull request it names is merged. Read both, then update the sentence, or record the check (`cairn brain set <note> verified=<today>`). |
+| `replaced-current` | warn | Another note says it replaces this one (`supersedes`), but this one still reads as current, so your tools can be given either. |
+| `open-claim` | info | The same kind of sentence, old, with no newer note about it. Not listed for work items, whose job is to hold open points. |
+| `never-used` | info | No AI tool was given this note, counted only once there are at least 60 days and 100 questions to tell from. |
 
 It does not repeat what other checks report, it counts them and names the command: a missing summary or one outside 40-200 characters is a `cairn brain lint` finding, and two notes whose bodies are 80 % the same text are a `cairn brain doctor` finding (`near-duplicate`). At most 50 findings per kind are listed; the rest are counted (`omitted` in `--json`). Unreadable files and notes hidden by classification are counted too (`skipped`).
 
 The limits are set in `_brain/config.json`; an invalid value falls back to its default and is printed:
 
 ```json
-{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14 } }
+{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14, "openDays": 7 } }
 ```
 
-`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). `openDays` is the age from which a "not done yet" sentence is checked against newer notes (`null`: never). Within a kind, the notes your tools were given most often come first. There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+
+The same check runs when a tool reads a note. If the passage it is given says "not done yet" and a newer note covers the subject, the answer of `brain ask`, `brain_context` and `brain_get` carries one more line, `doubt`: the sentence, its date and the newer note to open. It is counted in the answer's token budget, it is fixed rules only, and a note is never changed or hidden because of it. Brains of more than 3,000 notes are checked by `brain garden` only.
+
+
+### `cairn brain tend`: three notes a day
+
+The garden lists everything a brain needs. `cairn brain tend` gives you **today's three**, and so does **Today**, at the top of the brain's page in the app: a wrong fact first, then a chore, then a hint. Nothing is written and no model runs.
+
+```powershell
+cairn brain tend                   # your brain (or the active one)
+cairn brain tend --brain team
+cairn brain tend --json
+```
+
+In a brain set to **shared** (its Settings tab), the notes are shared out between the people who committed to it in the last 60 days, and you. Every computer works out the same shares from the brain itself, so two people who are up to date never get the same note, and nobody has to assign anything. Shares are drawn again each Monday, so the notes of someone away do not wait for good; the three of the day change each day, so a note you skip does not come back every morning.
+
+When a note only needed to be read again, **Still true…** (or the command printed) records today's date in `verified`. For the others, the line says what to change.
+
 ### `cairn brain timeline`: a project's history for a presentation
 
 ```powershell
@@ -748,6 +838,23 @@ A pack is the smallest thing you turn on, but you do not have to take every agen
 This works in Cairn's own packs too: `brain-keeper` and `researcher` in Cairn core, `committer` and `docs-keeper` in the development pack, `presenter` and `designer` in the creative pack. When a mode or a skill mentions an agent you turned off, it keeps working: the coordinator does the step itself if it is small, or tells you the agent is off. The preview names the modes concerned.
 
 Some agents stay with their pack, and the screen says why: the coordinator and the coach (Cairn itself works through them), an agent that is a step of a mode's sequence (`planner`, `developer` and `qa`: the mode cannot run without them), and the agents of a pack your organisation's policy requires. In the last two cases, turn the whole pack off instead if you can do without it.
+
+### Take only the parts of a pack you need
+
+> **Early feature.** This arrives in Cairn 1.3. In earlier versions it is switched off: turn it on in Settings › Early features, or with `cairn config set preferences.earlyFeatures pack-modules` (see [Early features](#early-features)).
+
+The author of a pack can group its agents, skills, modes, MCP servers and recipes into optional modules. Such a pack has a **Take only what you need** section on its page: one switch for each module, with what it brings and the words it adds to every message, and buttons that choose the modules for a role in one go. A part that is off leaves your tools completely. What no module names is always there.
+
+```powershell
+cairn pack modules <pack>                  # what is on, what each brings, the profiles
+cairn pack module <pack> <module> off      # one module
+cairn pack profile <pack> <profile>        # all of them for a role; "default" follows the author again
+cairn install --apply
+```
+
+Your choice stays when the pack is updated. A pack without modules works as before, and so does a pack with modules on an older Cairn: everything in it is on.
+
+**You write a pack for several specialties?** Keep one pack, with one brain, and add modules rather than splitting it. Put what everyone needs in no module at all. Make one module for each specialty, not one for each agent: three to six are easy to choose from. In a pack people already use, leave `default` out, so nothing disappears for them. [The format](/docs/reference/extension-spec/#modules) has an example; `cairn pack validate` says what is wrong.
 
 ### See what is inside a pack
 
@@ -913,6 +1020,7 @@ The **Workspace** starts and follows sessions of Claude Code, GitHub Copilot CLI
 - **Where it works.** With a project folder, choose your folder or a [separate copy](/docs/use/tools/workspace/#where-the-session-works) (git), then **Bring back to my folder**. A copy is not a locked room.
 - **Change tool** mid-conversation with the **Tool** chip: you see what the new tool will receive (messages, changed files, plan, secrets masked) before you send.
 - **Cairn team or not.** Each session says whether the Cairn coordinator leads it.
+- **Proof of done.** Under the agent's last words of a turn, Cairn sets what it said (tests pass, it builds, committed, done) against what the session shows, by fixed rules: **Proved**, **Not verified** or **Contradicted**, with the reason. Cairn runs nothing for it, and answers *not verified* whenever it cannot tell ([how it decides](/docs/use/tools/workspace/#check-what-the-agent-says)). In a terminal: `cairn workspace proof <session id>`. On [Control](#control), the **Proof of done** tile counts the last answers of your sessions by verdict, and a contradicted one is listed under **Needs you**.
 - **Sign in.** A signed-out tool shows **Sign in**, then **Send my message again**. Cairn runs the tool's own login and never reads its credentials. In a terminal: `cairn workspace signin [tool]`.
 - **How much you see:** **Story**, **Steps**, **Everything**, and **Trace** when several agents worked (`Ctrl O`). Faces and the plan cairn can be changed in **Customize**.
 
@@ -923,6 +1031,19 @@ cairn workspace list                   # past sessions
 ```
 
 Details: [How to run agent sessions](/docs/use/tools/workspace/).
+
+## Control
+
+**Control** gathers on one screen what you otherwise look for on four, and lets you act from there. At the top, **Needs you** lists what waits for you, one line each: a session that asks a question, a session that acts without asking, improvements to review, a tool on the way to its limit. Each line takes you where you answer it. A question an agent asks (run this command, edit this file) is answered right there, with the same **Allow**, **Allow for this session** and **Deny** as in the session; there is no "allow all", each one is read. When nothing waits, it says **All clear**. Home shows the same lines in its own **Needs you**, and its main button becomes **Answer 1 session** when an agent waits.
+
+Under it, one tile per subject, each with a way further:
+
+- **Now**: the sessions that run on this computer, what each one does, with its tool and its level of autonomy. A click opens the session. While a session is in a turn, **Stop all** (press and hold) ends the turn of every running session at once. Nothing is lost: each session keeps its work and waits for your next message.
+- **Rights**: how many running sessions are on each level of autonomy, and which ones act alone for a while. You change a level in the session itself.
+- **Models**: which model each tool uses for light, standard and deep work, and how many agents ask for each. **Give every agent its level in one go** applies a ready-made choice (Balanced, Economy, Max quality, or one a pack brings) after showing you what it changes. Finer changes are in **Team › Models**.
+- **Spend**: what each tool used of its plan, in its own unit, with the forecast at reset. The detail is in **Usage**.
+
+Other parts of Cairn add their own tile here as they arrive; a tile that has more to show opens on a page of its own, with a way back to Control.
 
 ## Scheduled tasks
 

@@ -13,8 +13,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { delimiter as hostDelimiter, join, posix, win32 } from 'node:path';
 import { resolveExecutable } from '../security/executable.mjs';
 
-/** The four tools Cairn installs into, in the order Setup lists them. */
-export const TOOL_IDS = Object.freeze(['copilot', 'vscode', 'kiro', 'claude-code']);
+/** The five tools Cairn installs into, in the order Setup lists them. */
+export const TOOL_IDS = Object.freeze(['copilot', 'vscode', 'kiro', 'claude-code', 'codex']);
 
 const listDir = (dir) => { try { return readdirSync(dir); } catch { return []; } };
 
@@ -170,6 +170,23 @@ const SPECS = {
     uninstall: /^Claude(\s|$)/i,
     menuSurface: 'app',
   },
+  codex: {
+    path: [{ command: 'codex', surface: 'cli' }],
+    paths: ({ home, local, appData, platform }) => (platform === 'win32' ? [
+      { path: join(appData, 'npm', 'codex.cmd'), surface: 'cli' },
+      { path: join(local, 'Microsoft', 'WinGet', 'Links', 'codex.exe'), surface: 'cli' },
+    ] : platform === 'darwin' ? [
+      { path: '/opt/homebrew/bin/codex', surface: 'cli' },
+      { path: '/usr/local/bin/codex', surface: 'cli' },
+      { path: '/Applications/Codex.app', surface: 'app' },
+    ] : [
+      { path: join(home, '.local', 'bin', 'codex'), surface: 'cli' },
+    ]),
+    menu: /^Codex(\.lnk)?$/i,
+    appx: /^OpenAI\.Codex_/i,
+    uninstall: /^(OpenAI )?Codex(\s|$)/i,
+    menuSurface: 'app',
+  },
 };
 
 const SURFACE_WORD = { cli: 'command line', app: 'desktop app' };
@@ -265,7 +282,7 @@ export function detectTools({
 const RECORD = (id) => (id === 'vscode' ? 'copilot' : id); // VS Code sessions land in Copilot's record
 
 /** The display order when nothing decides: alphabetical by the tool's usual name. */
-export const NEUTRAL_NAME = Object.freeze({ 'claude-code': 'Claude Code', copilot: 'GitHub Copilot', kiro: 'Kiro', vscode: 'VS Code' });
+export const NEUTRAL_NAME = Object.freeze({ 'claude-code': 'Claude Code', copilot: 'GitHub Copilot', codex: 'Codex', kiro: 'Kiro', vscode: 'VS Code' });
 export const neutralSort = (ids) => [...ids].sort((a, b) => (NEUTRAL_NAME[a] ?? a).localeCompare(NEUTRAL_NAME[b] ?? b));
 
 /**

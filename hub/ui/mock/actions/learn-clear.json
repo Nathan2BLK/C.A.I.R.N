@@ -1,0 +1,18 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/learn-clear",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "writes": [
+        "~/.cairn/learn/lessons.json"
+      ]
+    },
+    "result": {
+      "cleared": 3
+    }
+  }
+}
