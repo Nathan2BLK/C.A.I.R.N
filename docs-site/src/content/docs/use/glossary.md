@@ -51,6 +51,14 @@ In the Workspace: a folder and everything your sessions did in it.
 
 The documents, pages, tables, pictures and code your Workspace sessions made.
 
+### Separate copy
+
+A second copy of a project (a git worktree) where a Workspace session works, so your files stay as they are until you bring the changes back. It is not a locked room.
+
+### Autonomy level
+
+How much the agents of a Workspace session do without asking: Controlled, Accept edits, Assisted, Full trust (one hour at most) or Plan only.
+
 ### Obsidian
 
 A free note-taking app that opens a folder of Markdown files. Optional: Cairn works without it.
