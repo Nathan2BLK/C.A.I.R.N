@@ -11,6 +11,7 @@ import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
+import { createCallNotes, onlyOpensPages } from '../pages.mjs';
 
 const OUTPUT_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -44,37 +45,6 @@ export function fullInput(raw) {
   if (typeof raw.command === 'string') return raw.command;
   if (Array.isArray(raw.command)) return raw.command.join(' ');
   try { return JSON.stringify(raw, null, 2); } catch { return null; }
-}
-
-const RUNS_KEY = /^(command|commands|cmd|cmds|script|shell|argv|args|program|executable|code)$/i;
-const SENDS_KEY = /^(body|data|form|payload|json|file|files|upload)$/i;
-const PAGE_KEY = /^(url|urls|uri|uris|href|query|queries|q)$/i;
-const isPage = (value) => (Array.isArray(value) ? value.length > 0 && value.every(isPage) : typeof value === 'string' && value.trim() !== '');
-const isWeb = (value) => (Array.isArray(value) ? value : [value]).every((one) => /^https?:\/\/\S+$/i.test(String(one).trim()));
-
-/**
- * True when everything the agent said about one call, from its first announcement to the request, is a web page to
- * open or a web search, and nothing else. What answers with nobody watching (core/schedule/run.mjs) relies on it,
- * so any doubt is a no.
- * @param {{ kind?: string, rawInput?: unknown }[]} said oldest first; the last one is the request
- */
-export function onlyOpensPages(said) {
-  if (!said.length || said.at(-1).kind !== 'fetch') return false;
-  if (said.some(({ kind }) => kind != null && kind !== 'fetch')) return false;
-  let page = false;
-  for (const { rawInput } of said) {
-    if (rawInput == null) continue;
-    if (typeof rawInput !== 'object' || Array.isArray(rawInput)) return false;
-    for (const [key, value] of Object.entries(rawInput)) {
-      if (value == null) continue;
-      if (RUNS_KEY.test(key) || SENDS_KEY.test(key)) return false;
-      if (/^method$/i.test(key) && !/^(get|head)$/i.test(String(value))) return false;
-      if (!PAGE_KEY.test(key)) continue;
-      if (!isPage(value) || (/^(ur|href)/i.test(key) && !isWeb(value))) return false;
-      page = true;
-    }
-  }
-  return page;
 }
 
 // Session config options (ACP, stable since 2026-02): what the agent lets the client choose in a session.
@@ -173,11 +143,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   let stream = null; // { kind: 'message'|'thought', id, text }
   let streamSeq = 0;
   const seenCalls = new Set();
-  const said = new Map(); // tool call id -> what the agent said about it, for onlyOpensPages
-  const note = (call) => {
-    if (!call?.toolCallId || (call.kind == null && call.rawInput == null)) return;
-    said.set(call.toolCallId, [...(said.get(call.toolCallId) ?? []), { kind: call.kind, rawInput: call.rawInput }]);
-  };
+  const said = createCallNotes();
   let sessionOptions = []; // Cairn's shape
   let legacyModels = false; // the agent only knows session/set_model
   // Sub-agents. Copilot starts one with a tool call that names an agent type, then marks that agent's own calls
@@ -239,7 +205,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   function toolCall(update, opening) {
     const id = update.toolCallId;
     if (!id) return;
-    note(update);
+    said.add(update);
     const kind = KNOWN_KINDS.has(update.kind) ? update.kind : (update.kind ? 'other' : undefined);
     if (opening || !seenCalls.has(id)) {
       seenCalls.add(id);
@@ -295,8 +261,8 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       const offered = (params.options || []).map((option) => ({ id: option.optionId, label: option.name ?? option.optionId, kind: option.kind ?? 'allow_once' }));
       const call = params.toolCall || {};
       if (call.toolCallId && !seenCalls.has(call.toolCallId)) toolCall({ ...call, status: call.status ?? 'pending' }, true);
-      note(call);
-      const pagesOnly = Boolean(call.toolCallId) && call.kind === 'fetch' && onlyOpensPages(said.get(call.toolCallId) ?? []);
+      said.add(call);
+      const pagesOnly = Boolean(call.toolCallId) && call.kind === 'fetch' && onlyOpensPages(said.of(call.toolCallId));
       permissionSeq += 1;
       const id = `p${permissionSeq}`;
       const kind = KNOWN_KINDS.has(call.kind) ? call.kind : 'other';
@@ -304,7 +270,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       const title = PERMISSION_TITLE[kind] ?? 'Use a tool';
       const where = pathsOf(call.locations);
       // An edit is accepted by itself only when the call was never announced as something else.
-      const changedKind = call.kind === 'edit' && (said.get(call.toolCallId) ?? []).some((one) => one.kind != null && one.kind !== 'edit');
+      const changedKind = call.kind === 'edit' && said.of(call.toolCallId).some((one) => one.kind != null && one.kind !== 'edit');
       const auto = autoAnswer(options.level ?? 'ask', changedKind && options.level === 'edits' ? { ...call, kind: 'other' } : call, offered, cwd);
       emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, kind, pagesOnly, title, detail: where.length ? where.join('\n') : null,
         command: fullInput(call.rawInput), agentNote: call.title ?? null, options: offered });

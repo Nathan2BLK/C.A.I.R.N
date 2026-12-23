@@ -1,5 +1,6 @@
 // Scheduled tasks (core/schedule, core/hub/schedule-actions.mjs): nobody watches them, so most of this file is about
 // what they may not do. The AI tools are the scripted fakes of test/fixtures/workspace; nothing calls a model.
+import { createCallNotes, isPageInput, onlyOpensPages } from '../core/workspace/pages.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -195,11 +196,43 @@ test('schedule run: with the web allowed, only what is a page from start to end 
     { kind: 'fetch', rawInput: { url, method: 'POST' } },
     { kind: 'fetch', rawInput: { url, body: 'x' } },
     { kind: 'fetch', rawInput: { url: 'file:///etc/hosts' } },
+    { kind: 'fetch', rawInput: { url: 'http://127.0.0.1:4317/api/x' } },
+    { kind: 'fetch', rawInput: { url, options: { method: 'POST', body: 'x' } } },
+    { kind: 'fetch', rawInput: { url, headers: { 'X-Data': 'x' } } },
     { kind: 'fetch' },
   ];
   const out = await run(bad);
   assert.equal(out.summary, bad.map(() => 'no').join(' '));
   assert.equal(out.refused, bad.length);
+});
+
+test('schedule run: a page request holds a public address or a search, and nothing unknown', () => {
+  const url = 'https://example.org/a?b=c';
+  for (const input of [{ url }, { urls: [url, 'http://example.com'] }, { query: 'cairn stones' }, { url, method: 'GET', prompt: 'Sum it up', max_length: 5000, raw: false },
+    { query: 'cairn', allowed_domains: ['example.org'] }, { url: 'https://8.8.8.8/' }]) assert.equal(isPageInput(input), true, JSON.stringify(input));
+  for (const extra of [{ options: { method: 'POST', body: 'x' } }, { request: { url, method: 'POST' } }, { headers: { 'X-Data': 'x' } }, { header: 'x' }, { content: 'x' }, { text: 'x' },
+    { input: 'x' }, { stdin: 'x' }, { cookie: 'x' }, { auth: 'x' }, { token: 'x' }, { body: 'x' }, { command: 'x' }, { method: 'POST' }, { prompt: { url } }, { anythingElse: 1 },
+    { allowed_domains: [{ body: 'x' }] }]) assert.equal(isPageInput({ url, ...extra }), false, JSON.stringify(extra));
+  for (const address of ['http://localhost:4317/', 'http://127.0.0.1/', 'http://127.1/', 'http://2130706433/', 'http://0x7f000001/', 'http://0.0.0.0/', 'http://10.1.2.3/', 'http://172.20.0.1/',
+    'http://192.168.1.1/', 'http://169.254.169.254/', 'http://100.64.0.1/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://printer/', 'http://nas.local/', 'http://localhost./',
+    'http://app.localhost/', 'https://name@example.org/', 'ftp://example.org/', 'not an address', '']) {
+    assert.equal(isPageInput({ url: address }), false, address);
+    assert.equal(isPageInput({ url: [url, address] }), false, address);
+  }
+  assert.equal(isPageInput({ query: 'http://127.0.0.1/' }), false);
+  assert.equal(isPageInput({ prompt: 'no page' }), null);
+});
+
+test('schedule run: what a tool said about its calls stays within bounds, and unclear past them', () => {
+  const notes = createCallNotes();
+  const page = { kind: 'fetch', rawInput: { url: 'https://example.org/' } };
+  for (let i = 0; i < 3000; i += 1) notes.add({ toolCallId: `c${i}`, ...page });
+  assert.equal(notes.size, 1000);
+  assert.equal(onlyOpensPages(notes.of('c2999')), true);
+  assert.equal(onlyOpensPages(notes.of('c0')), false);
+  for (let i = 0; i < 500; i += 1) notes.add({ toolCallId: 'long', ...page });
+  assert.equal(notes.of('long').length, 101);
+  assert.equal(onlyOpensPages(notes.of('long')), false);
 });
 
 test('schedule run: an ACP tool gets the same refusals', async (t) => {

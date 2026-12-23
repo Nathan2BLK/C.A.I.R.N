@@ -10,6 +10,7 @@ import { displayCommand, readLines, spawnLaunch, stopTree } from '../launch.mjs'
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
+import { isPageInput } from '../pages.mjs';
 
 const MODE_FOR_LEVEL = { ask: 'default', edits: 'acceptEdits', plan: 'plan' };
 
@@ -224,7 +225,7 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
           const options = [{ id: 'allow', label: 'Allow', kind: 'allow_once' }];
           if (Array.isArray(request.permission_suggestions) && request.permission_suggestions.length) options.push({ id: 'allow-session', label: 'Allow for this session', kind: 'allow_always' });
           options.push({ id: 'deny', label: 'Deny', kind: 'reject_once' });
-          emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind, pagesOnly: ['WebFetch', 'WebSearch'].includes(request.tool_name),
+          emit({ type: 'permission.request', id: msg.request_id, callId: request.tool_use_id ?? null, agent: parent, kind: described.kind, pagesOnly: ['WebFetch', 'WebSearch'].includes(request.tool_name) && isPageInput(request.input) === true,
             title: described.title, detail: request.decision_reason || request.blocked_path || described.detail || null,
             command: described.command ?? null, agentNote: described.agentNote ?? null, options });
         } else {
