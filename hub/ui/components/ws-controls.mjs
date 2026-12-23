@@ -20,7 +20,7 @@ function showPanel(chip, panel) {
 }
 
 /**
- * A setting shown as a chip: "Approvals  Ask me". Click opens a small panel to change it; Escape or a click
+ * A setting shown as a chip: "Approvals  Controlled". Click opens a small panel to change it; Escape or a click
  * elsewhere closes it. Locked chips only show the value and say why it cannot change.
  * `up` opens the panel above the chip (chips at the bottom of the screen), `end` aligns it to the chip's right edge.
  */

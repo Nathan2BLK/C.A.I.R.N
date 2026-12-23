@@ -26,6 +26,7 @@ import { useSession, useSessionActions, useWorkspace } from '../components/ws-li
 import { Chip, Choices, ModelChip, OtherOptionChips } from '../components/ws-controls.mjs';
 import { Conversation, MessageBox, PlanLine } from '../components/ws-conversation.mjs';
 import { SignInNotice } from '../components/ws-signin.mjs';
+import { TrustBanner } from '../components/ws-autonomy.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
@@ -394,7 +395,8 @@ function HandoverPreview({ id, state, next, onCancel }) {
     return () => { alive = false; };
   }, [id, next.id, next.agent, state.lastSeq]);
   const passed = res?.data?.passed;
-  const gets = passed ? [`${plural(passed.messages, 'message')} of this conversation`, passed.files ? `the list of ${plural(passed.files, 'changed file')}` : null, passed.plan ? 'the plan' : null, 'the same folder and approvals'].filter(Boolean).join(', ') : 'The same folder and approvals; nothing was said yet';
+  const kept = state.mode === 'full' ? 'the same folder (Full trust ends: the new session asks you)' : 'the same folder and approvals';
+  const gets = passed ? [`${plural(passed.messages, 'message')} of this conversation`, passed.files ? `the list of ${plural(passed.files, 'changed file')}` : null, passed.plan ? 'the plan' : null, kept].filter(Boolean).join(', ') : `Nothing was said yet; ${kept}`;
   return html`<div class="ws-handover" role="status">
     <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.name} takes over from your next message.</strong>
       <${Button} size="sm" variant="ghost" onClick=${onCancel}>Stay in ${toolName(state.tool)}</${Button}></p>
@@ -504,6 +506,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     <div class="ws-body">
       <div class="ws-center">
         <${Linked} state=${state} />
+        ${live && state.mode === 'full' ? html`<${TrustBanner} until=${state.trustUntil} onStop=${() => act('settings', { level: 'ask' }, 'Changing approvals')} />` : null}
         ${view === 'trace' && many
           ? html`<${LiveTrace} state=${state} live=${live} />`
           : html`<${Conversation} state=${state} live=${live} prefs=${prefs} busy=${busy} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} />`}

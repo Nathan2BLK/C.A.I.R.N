@@ -557,11 +557,14 @@ function mockSignIn(path, body) {
   return envelope('workspace/signin', { tool: structuredClone(row) }, ['Sample data: no tool is started.']);
 }
 
+let mockRules = { all: { send: 'ask', delete: 'ask' }, agents: { researcher: { online: 'alone' } } };
+
 async function mockWorkspace(path, body) {
   const clean = path.split('?')[0];
   if (clean.startsWith('/api/workspace/signin')) return mockSignIn(clean, body);
   if (body === undefined) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
+    if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
     if (/\/copy$/.test(clean)) return envelope('workspace/copy', MOCK_COPY);
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
@@ -581,6 +584,7 @@ async function mockWorkspace(path, body) {
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
   }
+  if (clean === '/api/workspace/rules') { mockRules = body.rules; return envelope('workspace/rules', { rules: mockRules, minutes: 60 }); }
   if (/\/switch$/.test(clean) && body.preview) {
     const { state } = (await mockGet(clean.replace(/\/switch$/, ''))).data;
     const said = state.items.filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && item.text);

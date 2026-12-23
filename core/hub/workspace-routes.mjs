@@ -30,6 +30,9 @@
 //                                                          tool's own options (model, effort, speed, mode) mid-session
 //                                                        | switch { tool, text, agent }: carry the conversation on in another tool
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
+import { FULL_TRUST_MINUTES } from '../workspace/autonomy.mjs';
+import { normalizeRules, rulesProblem } from '../../hub/ui/lib/autonomy-rules.mjs';
+import { writeSettings } from './settings.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { workPlaces } from '../workspace/copies.mjs';
 import { openPath, OPEN_WAYS } from '../support/open.mjs';
@@ -130,6 +133,17 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace/folders', { data: ensure().folders(params.get('path')) });
         return true;
       }
+      if (path === '/api/workspace/rules') {
+        if (method === 'POST') {
+          const body = await readBody(req);
+          const problem = rulesProblem(body.rules ?? null);
+          if (problem) throw new HubError(400, 'invalid_rules', problem);
+          writeSettings(home, { autonomy: normalizeRules(body.rules) });
+          ensure().rulesChanged();
+        } else if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        envelope(res, 'workspace/rules', { data: { rules: ensure().rules(), minutes: FULL_TRUST_MINUTES } });
+        return true;
+      }
       if (path === '/api/workspace/copies') {
         if (method === 'GET') { envelope(res, 'workspace/copies', { data: { copies: ensure().copies() } }); return true; }
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
@@ -151,7 +165,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
           envelope(res, 'workspace/sessions', { data: { preview: false, compare: true, ...ensure().startMany(many) } }, 201);
           return true;
         }
-        const input = { tool: body.tool, cwd: body.cwd ?? null, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null, options: body.options ?? null, place: body.place || 'folder', copy: body.copy ?? null };
+        const input = { tool: body.tool, cwd: body.cwd ?? null, text: body.text ?? null, agent: body.agent || null, level: body.level || 'ask', model: body.model || null, maxBudgetUsd: body.maxBudgetUsd ?? null, options: body.options ?? null, place: body.place || 'folder', copy: body.copy ?? null, confirm: body.confirm === true };
         if (body.preview) {
           const plan = ensure().plan(input);
           envelope(res, 'workspace/sessions', { data: { preview: true, tool: plan.tool.id, name: plan.tool.name, cwd: plan.folder, chat: plan.chat, command: plan.command, level: input.level, agent: input.agent, model: input.model, warnings: plan.warnings, launcher: plan.launch.via, place: plan.place, source: plan.source } });
@@ -194,7 +208,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
           : verb === 'interrupt' ? m.interrupt(id)
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
-                : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null })
+                : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null, confirm: body.confirm === true })
                   : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
                   : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
                     : m.forget(id, { discard: body.discard === true });

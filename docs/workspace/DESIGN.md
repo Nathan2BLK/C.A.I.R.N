@@ -53,11 +53,23 @@ chunks, `tool_call`, `tool_call_update`, `plan`, `usage_update`, mode changes; t
 ### Permission levels
 | Level | Claude Code | ACP tools |
 |---|---|---|
-| Ask me (default) | `--permission-mode default`, every request to you | every request to you |
+| Controlled (default) | `--permission-mode default`, every request to you | every request to you |
 | Accept edits | `--permission-mode acceptEdits` | Cairn allows `edit` calls whose paths are all inside the session folder; the rest asks you |
 | Plan only | `--permission-mode plan` | Cairn refuses edit, delete, move and execute; the rest asks you |
+| Assisted | `--permission-mode default`; Cairn answers low risk, the rest to you | the same |
+| Full trust | `--permission-mode default`; Cairn allows, for one hour at most | the same |
 
-Bypass modes are never offered. An unanswered request never turns into an approval: it is withdrawn when the
+`core/workspace/autonomy.mjs` holds the rules, with no model involved. `assess` says what a request does (read
+elsewhere, change, run, go online, install, delete, send), its risk and why, from the tool's identifiers and the
+whole command; the agent's own words can raise a risk and never lower it. `decide` puts together the level, the
+person's rules (`autonomy` in the hub settings; the strictest that fits wins) and the risk. Once a session has read
+something from outside (web, mail, a connected service), sending out is high risk again. A command Cairn cannot read
+is asked when a rule holds something back, even in Full trust, and anything that touches Cairn's own settings is
+always asked. Claude Code also gets the "ask me" and "never" rules as its own permission rules (`--settings`, then
+`apply_flag_settings` when they change), so they win over what its settings allow; an ACP tool has no such channel,
+so what its own settings already allow never reaches Cairn. This limits what is approved; it is not a sandbox.
+
+Bypass modes of the tools are never used. An unanswered request never turns into an approval: it is withdrawn when the
 turn ends. Answers Cairn gives are shown as "allowed by Cairn" in the trail.
 
 ### Starting processes
@@ -104,7 +116,7 @@ the layout chosen by the person. Research behind it: [RESEARCH.md](RESEARCH.md#w
   (`core/workspace/options.mjs`, `<Cairn home>/workspace/tool-options.json`) so the next first screen can offer
   it before any process starts. Claude Code has no such listing: Cairn offers its documented aliases and
   `--effort` (set at start; the model changes live with `set_model`). **An option or a mode choice that touches
-  approvals, sandboxing or trust is never offered** (`mapConfigOptions`): approvals stay Cairn's three levels.
+  approvals, sandboxing or trust is never offered** (`mapConfigOptions`): approvals stay Cairn's own levels.
 - **Conversation** (`components/ws-conversation.mjs`, `conversationBlocks` in `lib/model-workspace.mjs`): the
   session as blocks: your message, the main agent's answer (Markdown), and between them one *work* block for
   everything the agents did (tool calls, sub-agents' words, thinking, approvals already answered), summed up in

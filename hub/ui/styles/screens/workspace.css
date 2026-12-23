@@ -574,6 +574,29 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-handover summary { cursor: pointer; color: var(--text-3); }
 .ws-handover .ws-output { max-height: 220px; overflow: auto; margin-top: 8px; }
 
+/* What the agents may do alone: the confirmation and the banner of Full trust, the risk of a request, the rules. */
+.ws-trust-ask { display: grid; gap: 8px; font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-trust-ask p { margin: 0; color: var(--text); }
+.ws-trust-ask ul { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.ws-trust-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ws-rules-open { margin-top: 8px; }
+.ws-trust { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--attention); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-trust svg { flex: none; color: var(--attention); }
+.ws-trust p { margin: 0; flex: 1; }
+.ws-trust strong { color: var(--text); }
+.ws-risk { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-risk-word { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--p-radius-sm); font-weight: 600; color: var(--text-2); }
+.ws-risk[data-risk="high"] .ws-risk-word { border-color: var(--attention); color: var(--text); }
+.ws-rules { display: grid; gap: 8px; font-size: var(--p-text-xs); }
+.ws-rules-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.ws-rules-who .input { width: auto; max-width: 220px; }
+.ws-rules-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.ws-rules-list li { display: grid; grid-template-columns: 1fr 128px; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.ws-rules-name { display: grid; }
+.ws-rules-list .input { height: 28px; padding-block: 0; }
+.ws-rules-list .input[data-answer="never"], .ws-rules-list .input[data-answer="ask"] { font-weight: 600; }
+.ws-rules-open, .ws-rules .link-btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: auto; }
+
 /* A session on a separate copy: what the copy holds, bring back, remove (components/ws-copy.mjs). */
 .ws-copybar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
 .ws-copybar.has-work { box-shadow: inset 3px 0 0 var(--accent); }

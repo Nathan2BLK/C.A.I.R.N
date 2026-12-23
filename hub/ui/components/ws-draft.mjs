@@ -4,13 +4,14 @@
 // (the first screen) and by Team › Create (the coach's chat).
 import { html, useEffect, useMemo, useState } from '../vendor/preact-htm.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
-import { draftSentence, folderLabel, folderName, LEVELS, switchTargets, teamState, toolName } from '../lib/model-workspace.mjs';
+import { carriedLevel, draftSentence, folderLabel, folderName, LEVELS, switchTargets, teamState, toolName } from '../lib/model-workspace.mjs';
 import { rememberStart } from '../lib/workspace-prefs.mjs';
 import { updateWorkspacePrefs } from '../lib/settings.mjs';
 import { copyPathHint } from '../lib/platform.mjs';
 import { Button, Segmented } from './controls.mjs';
 import { Icon } from './icons.mjs';
 import { Chip, Choices, ModelChip, OtherOptionChips } from './ws-controls.mjs';
+import { LevelChoices } from './ws-autonomy.mjs';
 import { PlaceChip } from './ws-copy.mjs';
 import { placeWord } from '../lib/model-workspace.mjs';
 
@@ -42,7 +43,7 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   // In the folder itself unless the person picks a separate copy; a copy only makes sense with a folder.
   const [placeChoice, setPlace] = useState(seed.place === 'copy' ? 'copy' : 'folder');
   const [text, setText] = useState(seed.text || '');
-  const [level, setLevel] = useState(seed.level || last.level || 'ask');
+  const [level, setLevel] = useState(carriedLevel(seed.level) || last.level || 'ask');
   const [useCairn, setUseCairn] = useState(seed.agent !== null);
   const [values, setValues] = useState(() => {
     const start = { ...last.options };
@@ -62,7 +63,7 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
   const place = folder && !compare && placeChoice === 'copy' ? 'copy' : 'folder';
   const body = compare
     ? { tools: chosen.map((t) => t.id), cwd: folder || null, level: 'plan', agents }
-    : { tool: tool?.id, cwd: folder || null, level, agent, options, ...(place === 'copy' ? { place } : {}) };
+    : { tool: tool?.id, cwd: folder || null, level, agent, options, ...(place === 'copy' ? { place } : {}), ...(level === 'full' ? { confirm: true } : {}) };
   const key = JSON.stringify(body);
 
   // Check the command whenever a setting changes (not on every key of the message): debounced, local, cheap.
@@ -90,7 +91,7 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
     setStarting(true); setStartErr(null);
     try {
       const env = await workspaceRequest('/api/workspace/sessions', { ...body, text: wrap(text.trim()) });
-      updateWorkspacePrefs((p) => rememberStart(p, { tool: compare ? chosen[0].id : tool.id, level: compare ? null : level, cwd: folder || null, options: compare ? null : { ...(values[tool.id] || {}) } }));
+      updateWorkspacePrefs((p) => rememberStart(p, { tool: compare ? chosen[0].id : tool.id, level: compare || level === 'full' ? null : level, cwd: folder || null, options: compare ? null : { ...(values[tool.id] || {}) } }));
       onStarted && onStarted(env.data.session ?? env.data.sessions?.[0]);
       return true;
     } catch (e) {
@@ -198,9 +199,8 @@ export function DraftChips({ draft, prefs, up = false }) {
       empty=${`${tool?.name} lists its models once a first session has started; the chip fills in then, and you can change the model while the session runs.`} />`),
     approvals: () => (compare
       ? html`<${Chip} key="approvals" label="Approvals" icon="shield" quiet value="Plan only" locked="Comparing runs in Plan only, so the tools never edit the same files." />`
-      : html`<${Chip} key="approvals" label="Approvals" icon="shield" quiet value=${levelChoice.label} hint=${levelChoice.hint} up=${up}>
-        ${(close) => html`<${Choices} value=${draft.level} options=${LEVELS} onPick=${(v) => { draft.setLevel(v); close(); }} />
-          <p class="ws-chip-note">You can change this while the session runs.</p>`}
+      : html`<${Chip} key="approvals" label="Approvals" icon="shield" quiet wide attention=${draft.level === 'full'} value=${levelChoice.label} hint=${levelChoice.hint} up=${up}>
+        ${(close) => html`<${LevelChoices} value=${draft.level} onPick=${(v) => { draft.setLevel(v); close(); }} note="You can change this while the session runs." />`}
       </${Chip}>`),
     agent: () => (anyAgent && !draft.fixed.agent ? html`<${Chip} key="agent" label="Agent" icon="team" quiet value=${draft.useCairn ? 'Cairn team' : 'Tool default'} up=${up}>
       ${(close) => html`<${Choices} value=${draft.useCairn ? 'cairn' : 'tool'}
@@ -247,10 +247,9 @@ export function SessionChips({ state, tool, tools = [], live, prefs, onChange, n
     ${show('folder') && placeWord(state) ? html`<${Chip} label="Works" icon="copy" quiet value=${placeWord(state)} locked=${`The agent works on a copy of ${state.source}; your own files stay as they are until you bring the work back. It is not a locked room. ${LOCKED_START}`} />` : null}
     ${show('model') ? html`<${ModelChip} options=${state.options || []} values=${values} onChange=${setOption} lockedWhy=${lockedWhy} up toolName=${tool?.name || toolName(state.tool)}
       empty=${state.model ? `Model: ${state.model}. ${toolName(state.tool)} offers no choice of model in this session.` : `${toolName(state.tool)} offers no choice of model in this session.`} />` : null}
-    ${show('approvals') ? html`<${Chip} label="Approvals" icon="shield" quiet value=${levelChoice.label} hint=${levelChoice.hint} locked=${live ? null : 'This session is not running.'} up>
-      ${(close) => html`<${Choices} value=${state.mode} options=${LEVELS}
-        onPick=${(v) => { close(); if (v !== state.mode) onChange({ level: v }, 'Changing approvals'); }} />
-        <p class="ws-chip-note">Applies from the next action.</p>`}
+    ${show('approvals') ? html`<${Chip} label="Approvals" icon="shield" quiet wide attention=${live && state.mode === 'full'} value=${levelChoice.label} hint=${levelChoice.hint} locked=${live ? null : 'This session is not running.'} up>
+      ${(close) => html`<${LevelChoices} value=${state.mode} note="Applies from the next action."
+        onPick=${(v) => { close(); if (v !== state.mode) onChange({ level: v, ...(v === 'full' ? { confirm: true } : {}) }, 'Changing approvals'); }} />`}
     </${Chip}>` : null}
     ${show('agent') ? html`<${Chip} label="Agent" icon="team" quiet value=${team.label} locked=${`${team.text} ${LOCKED_START}`} />` : null}
     ${show('model') ? html`<${OtherOptionChips} options=${(state.options || []).filter((o) => o.category !== 'mode' || !state.agentName)} values=${values} onChange=${setOption} lockedWhy=${lockedWhy} up />` : null}`;

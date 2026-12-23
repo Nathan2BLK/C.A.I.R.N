@@ -34,9 +34,10 @@ what needs you first, and a readable trail of what every agent does, hands off a
      (how long the model thinks) and speed when the tool has them. Claude Code lists its models from the start;
      Copilot, Kiro and Codex list theirs after the first session with them (Cairn keeps the last list each tool
      gave). A tool that offers no choice shows *Tool default*.
-   - **Approvals**: **Ask me** (every action that needs approval comes to you), **Accept edits** (file edits inside
-     the folder go ahead; commands and the rest still ask) or **Plan only** (the agent reads and plans; edits and
-     commands are refused). Cairn never offers modes that skip approvals, including the ones a tool lists itself.
+   - **Approvals**: **Controlled** (every action that needs approval comes to you), **Accept edits** (file edits
+     inside the folder go ahead; commands and the rest still ask), **Assisted** (low-risk work goes ahead alone),
+     **Full trust** (everything goes ahead, for one hour) or **Plan only** (the agent reads and plans; edits and
+     commands are refused). See [How much the agents do alone](#how-much-the-agents-do-alone).
    - **Agent**: the Cairn coordinator when Cairn is installed in that tool (Claude Code, Copilot CLI and Kiro CLI),
      or the tool's default agent.
 4. *See the exact command Cairn will run* shows the command line; Cairn checks it as you change settings.
@@ -46,6 +47,29 @@ what needs you first, and a readable trail of what every agent does, hands off a
 
 Defaults come from your last chat: tool, approvals, model and effort. The starters under the box (ask something,
 work in a project, make an agent or a skill, compare my tools) fill it in for you.
+
+## How much the agents do alone
+
+Each request shows its **risk** (low, medium, high) and the reason. Cairn works it out by fixed rules from what the
+action really does: no AI judges it, and what the agent says about itself never lowers it.
+
+- **Assisted**: edits and ordinary commands in the folder, and reads from a service you connected, go ahead. Deleting,
+  installing, going online, sending mail, publishing, reading a file that looks like a key or a password, changing
+  the instructions agents follow (`CLAUDE.md`, `AGENTS.md`...) and anything Cairn does not recognise come to you.
+  Tests and builds go ahead, and they run the project's own code. They are asked once the agent has changed files
+  after reading content from outside, and whenever one of your rules is *Ask me* or *Never* for something that code could do.
+- **Full trust**: nothing is asked. Cairn warns you first, a line at the top shows the time left, and **Ask me again**
+  or **Stop** ends it at once. It lasts one hour at most, for this session only.
+- **Your rules** (Approvals chip, or Customize): for each kind of action, *Alone*, *Ask me* or *Never*, for every
+  agent or for one. They work for agents that handle mail or documents as well as for code. *Ask me* and *Never* hold
+  even in Full trust, and apply at once to running sessions.
+- After an agent has read a web page, a mail or a connected service, sending something out counts as high risk: that
+  text may have given it ideas.
+
+Good to know: this is not a closed room. An allowed command runs with your rights. An action that a tool's own
+settings already allow is not asked to Cairn (Claude Code takes your *Ask me* and *Never* rules over its settings,
+its connected services included; the other tools do not), so changing those settings always asks you. Cairn reads commands by their words, so a disguised command can look harmless, and a search
+through the whole folder reads the `.env` files in it: use *Never* and *Controlled* where a mistake would cost you.
 
 ## Sign in to a tool again
 

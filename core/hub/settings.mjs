@@ -6,6 +6,7 @@ import { HubError, keepBrokenCopy } from './util.mjs';
 import { UNSAFE_KEYS } from '../security/safe-keys.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
+import { normalizeRules, rulesProblem } from '../../hub/ui/lib/autonomy-rules.mjs';
 import { lookProblems } from '../../hub/ui/lib/look.mjs';
 import { GUIDE_IDS, GUIDE_STATES } from '../../hub/ui/lib/guide-steps.mjs';
 import { MAX_TERMS, termProblem } from '../../hub/ui/lib/feedback.mjs';
@@ -47,6 +48,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   usage: DEFAULT_USAGE,
   // How the person set up their Workspace screen (hub/ui/lib/workspace-prefs.mjs); null until they change it.
   workspace: null,
+  // What agents may do in Workspace sessions (hub/ui/lib/autonomy-rules.mjs). Saved by PUT /api/workspace/rules only,
+  // so a window opened earlier never puts older rules back.
+  autonomy: null,
   // Words the Feedback screen always takes out of a report (an employer, a client, a project). They stay in this file.
   feedbackTerms: Object.freeze([]),
 });
@@ -200,6 +204,12 @@ function validateGuide(value) {
   return { state: value.state, step: value.step };
 }
 
+function validateRules(value) {
+  const problem = rulesProblem(value);
+  if (problem) invalid(problem);
+  return value ? normalizeRules(value) : null;
+}
+
 /** Full validation of a settings object; returns a normalized copy. Unknown keys are refused. */
 export function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('settings must be a JSON object');
@@ -246,6 +256,7 @@ export function validateSettings(value) {
     guide,
     usage: validateUsage(value.usage),
     workspace: validateWorkspace(value.workspace),
+    autonomy: validateRules(value.autonomy),
     feedbackTerms: validateFeedbackTerms(value.feedbackTerms),
   };
 }

@@ -11,6 +11,8 @@ const PROTECTED_DIRS = ['.git', '.claude', '.kiro', '.vscode', '.cursor', '.idea
 const PROTECTED_FILES = new Set([
   '.mcp.json', '.envrc', '.gitattributes', '.gitmodules', '.gitconfig', '.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs',
   'package.json', '.pre-commit-config.yaml', '.lefthook.yml', 'lefthook.yml', '.tool-versions', '.mise.toml', 'mise.toml',
+  // What the next agents read as orders: a line slipped in there outlives the session.
+  'claude.md', 'claude.local.md', 'agents.md', 'gemini.md', 'copilot-instructions.md', '.cursorrules', '.windsurfrules',
 ]);
 
 const lower = (value) => value.toLowerCase();

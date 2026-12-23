@@ -2,7 +2,7 @@
 //   cairn workspace tools [--json] [--home <dir>]
 //   cairn workspace signin [<tool>] [--code] [--json] [--home <dir>]
 //   cairn workspace list [--json] [--home <dir>]
-//   cairn workspace run --tool <id> [--cwd <dir>] [--copy] [--level ask|edits|plan] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
+//   cairn workspace run --tool <id> [--cwd <dir>] [--copy] [--level ask|edits|plan|auto] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
 //   cairn workspace copies [--tidy] [--json] [--home <dir>]
 //   cairn workspace bring <session id> [--yes] [--home <dir>]
 // `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
@@ -15,11 +15,13 @@ import { WorkspaceManager } from '../../core/workspace/manager.mjs';
 import { SignInService, signInLaunch } from '../../core/workspace/signin.mjs';
 import { PERMISSION_LEVELS, workspaceTools } from '../../core/workspace/tools.mjs';
 
+// Full trust needs its warning and its stop button on screen: only the Workspace offers it.
+const CLI_LEVELS = PERMISSION_LEVELS.filter((level) => level !== 'full');
 const USAGE = `Usage:
   cairn workspace tools [--json] [--home <dir>]
   cairn workspace signin [<tool>] [--code] [--json] [--home <dir>]
   cairn workspace list [--json] [--home <dir>]
-  cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--copy] [--level ${PERMISSION_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
+  cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--copy] [--level ${CLI_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
   cairn workspace copies [--tidy] [--json] [--home <dir>]
   cairn workspace bring <session id> [--yes] [--home <dir>]
 
@@ -166,6 +168,7 @@ export async function runWorkspace(args = [], {
   if (verb !== 'run') { writeErr(`Unknown workspace command: ${verb}\n${USAGE}\n`); return 1; }
   const text = options.words.join(' ').trim();
   if (!options.tool || !text) { writeErr(`run needs --tool and a message.\n${USAGE}\n`); return 1; }
+  if (options.level && !CLI_LEVELS.includes(options.level)) { writeErr(options.level === 'full' ? 'Full trust is offered in the Workspace only, where you can stop it. Use --level auto here.\n' : `Unknown level "${options.level}". Levels: ${CLI_LEVELS.join(', ')}.\n`); return 1; }
   const manager = makeManager({ cairnHome: home, env });
   let session;
   try {

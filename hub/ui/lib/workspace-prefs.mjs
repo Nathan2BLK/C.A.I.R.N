@@ -96,7 +96,7 @@ export function normalizeWorkspacePrefs(raw) {
     pinned: Array.isArray(value.pinned) ? [...new Set(value.pinned.filter((id) => typeof id === 'string' && SESSION_ID.test(id)))].slice(0, MAX_PINNED) : [],
     last: {
       tool: typeof last.tool === 'string' && SAFE_ID.test(last.tool) ? last.tool : null,
-      level: oneOf(last.level, ['ask', 'edits', 'plan'], null),
+      level: oneOf(last.level, ['ask', 'edits', 'plan', 'auto'], null),
       folders: Array.isArray(last.folders) ? [...new Set(last.folders.filter((f) => typeof f === 'string' && f.trim() && f.length <= 400))].slice(0, MAX_RECENT_FOLDERS) : [],
       options,
     },

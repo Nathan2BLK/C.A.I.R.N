@@ -333,7 +333,11 @@ test('hub workspace API: every route, reads included, needs the token; sessions 
   const list = await call(port, 'GET', '/api/workspace', undefined, hub.token);
   assert.equal(list.status, 200);
   assert.equal(list.json.resource, 'workspace');
-  assert.deepEqual(list.json.data.levels, ['ask', 'edits', 'plan']);
+  assert.deepEqual(list.json.data.levels, ['ask', 'edits', 'plan', 'auto', 'full']);
+  assert.equal((await call(port, 'GET', '/api/workspace/rules')).status, 403, 'the rules need the token');
+  assert.equal((await call(port, 'POST', '/api/workspace/rules', { rules: { all: { send: 'nevr' } } }, hub.token)).status, 400);
+  assert.deepEqual((await call(port, 'POST', '/api/workspace/rules', { rules: { all: { send: 'never' } } }, hub.token)).json.data.rules, { all: { send: 'never' }, agents: {} });
+  assert.deepEqual((await call(port, 'GET', '/api/workspace/rules', undefined, hub.token)).json.data.rules.all, { send: 'never' });
 
   const preview = await call(port, 'POST', '/api/workspace/sessions', { preview: true, tool: 'claude-code', cwd: box.project }, hub.token);
   assert.equal(preview.status, 200);
