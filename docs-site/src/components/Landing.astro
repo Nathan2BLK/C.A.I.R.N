@@ -6,7 +6,7 @@ const arrow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const departures = [
   { time: '10 min', page: 'Quick start', slug: 'use/quick-start/', door: 'USE', remark: 'From nothing to a first answer from your brain' },
   { time: '3 min', page: 'Tour of the hub', slug: 'use/hub-tour/', door: 'USE', remark: 'Every screen, with sample data' },
-  { time: '1 min', page: 'Which tool do I use?', slug: 'use/choose-your-tool/', door: 'USE', remark: 'Copilot app, VS Code or Kiro' },
+  { time: '1 min', page: 'Which tool do I use?', slug: 'use/choose-your-tool/', door: 'USE', remark: 'Claude Code, Copilot, VS Code or Kiro' },
   { time: '8 min', page: 'Architecture', slug: 'build/architecture/', door: 'BUILD', remark: 'Explore the parts and how they connect' },
   { time: 'ref', page: 'CLI reference', slug: 'reference/cli/', door: 'BUILD', remark: 'Generated from cairn help' },
   { time: '5 min', page: 'Guardrails', slug: 'build/guardrails/', door: 'BUILD', remark: 'Lint, checks, budgets, replay, audit' },
@@ -17,7 +17,7 @@ const departures = [
   <a class="c-door" href={link('use/')}>
     <span class="c-door-title">Use Cairn <Fragment set:html={arrow} /></span>
     <p>What Cairn is, what it does for you and how to start in ten minutes. Plain words, no jargon.</p>
-    <p class="c-door-for">For anyone who works with Copilot, VS Code or Kiro.</p>
+    <p class="c-door-for">For anyone who works with Claude Code, Copilot, VS Code or Kiro.</p>
     <ul aria-label="In this part">
       <li>What it is</li><li>Quick start</li><li>Hub tour</li><li>Your tool</li><li>FAQ</li><li>Glossary</li>
     </ul>
@@ -57,10 +57,10 @@ const departures = [
 <section class="c-minute" aria-labelledby="minute-title">
   <div>
     <h2 class="c-minute-title" id="minute-title">Cairn in one minute</h2>
-    <p class="c-minute-lede">Cairn stands for Cross-provider AI Infrastructure, Rules and Notes. It runs on your laptop and sends nothing anywhere.</p>
+    <p class="c-minute-lede">Cairn stands for Cross-provider AI Infrastructure, Rules and Notes. It runs on your computer and goes online only for what you start or turn on.</p>
   </div>
   <ol>
-    <li><div><strong>One team in every tool.</strong> Cairn installs the same AI team (a coordinator and its specialists) into GitHub Copilot, VS Code and Kiro. You stop rewriting prompts per tool.</div></li>
+    <li><div><strong>One team in every tool.</strong> Cairn installs the same AI team (a coordinator and its specialists) into Claude Code, GitHub Copilot, VS Code and Kiro. You stop rewriting prompts per tool.</div></li>
     <li><div><strong>One memory you own.</strong> The team reads and writes your notes: plain Markdown files in a folder on your laptop, which you can open in Obsidian.</div></li>
     <li><div><strong>Checks before trust.</strong> Cairn measures what the team costs and how well it behaves, without calling a model, and suggests improvements you accept or reject. Every change can be undone.</div></li>
   </ol>

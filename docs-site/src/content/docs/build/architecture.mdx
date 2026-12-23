@@ -18,7 +18,7 @@ Select a part to see what it does, where it lives in the repository, what it rea
 | Layer | Folder | Responsibility | Never does |
 |---|---|---|---|
 | Packs | `packs/` | Neutral definitions: agents, instructions, skills | Know about a specific tool |
-| Adapters | `adapters/` | Render packs into Copilot, VS Code and Kiro files | Write outside the install plan |
+| Adapters | `adapters/` | Render packs into Claude Code, Copilot, VS Code and Kiro files | Write outside the install plan |
 | Core | `core/` | Brain, install, config, usage, transcripts, checks, security, MCP, hub server | Generate tool configuration itself |
 | Brain adapters | `brain-adapters/` | Translate notes to or from other brain formats (Cairn, OKF) | Change the source vault |
 | CLI | `cli/` | Parse arguments, print human or JSON output (`cairn`, `brain`) | Hold business logic |
@@ -35,7 +35,7 @@ flowchart TB
   Render --> Plan[Plan: dry-run]
   Plan --> Backup[Back up replaced files]
   Backup --> Write[Write files and manifest]
-  Write --> Tools[Copilot, VS Code, Kiro folders]
+  Write --> Tools[Tool folders]
   Backup -.-> Rollback[cairn rollback]
   click Packs "/docs/reference/packs/"
   click Render "/docs/build/packs-and-adapters/"
@@ -63,7 +63,7 @@ sequenceDiagram
   M-->>T: titles and summaries
 ```
 
-The MCP surface is deliberately small: `brain_context`, `brain_search`, `brain_get`, `brain_new`, `brain_append`, `brain_link` and `brain_log`. Ingest, sharing, update and install stay CLI-only. More in [The brain](/docs/build/brain/).
+The MCP surface is deliberately small: a few tools to search, read, write and hand off ([list](/docs/build/brain/#tools-for-agents-mcp)). Ingest, sharing, update and install stay CLI-only. More in [The brain](/docs/build/brain/).
 
 ## Flow 3: measure and improve
 
@@ -97,6 +97,7 @@ Details in [Guardrails](/docs/build/guardrails/).
 | Cairn home `~/.cairn` | `config.json`, rendered files, install manifest, backups, usage ledger, audit, proposals, personal pack |
 | Copilot `~/.copilot` | Agents, skills, instructions, `mcp-config.json` entry |
 | VS Code | Nothing of its own: reads `~/.copilot` |
-| Kiro `~/.kiro` | Steering, `cairn-coordinator` agent, skills, MCP settings, session hooks |
+| Kiro `~/.kiro` | Steering, one `cairn-<role>` agent per role, skills, MCP settings, session hooks |
+| Claude Code `~/.claude/skills/cairn` | A plugin: agents, skills, session hooks and MCP servers |
 
 The full table and install rules are in the [architecture notes](/docs/reference/architecture/).

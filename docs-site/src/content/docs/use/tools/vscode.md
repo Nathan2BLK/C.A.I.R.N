@@ -17,7 +17,7 @@ Prerequisite: finish [Getting started](/docs/reference/getting-started/). VS Cod
 
 Notes:
 - The Migrations page should not list Cairn items. If it does, update Cairn and run `cairn install --apply` again (it removes old copies).
-- If the model says the brain tools are unavailable, update to 0.4.2 or later, reinstall and open a new chat.
+- If the model says the brain tools are unavailable, update Cairn, run `cairn install --apply` again and open a new chat.
 
 Problems: see [Troubleshooting](/docs/reference/troubleshooting/) and [Provider notes](/docs/reference/provider-notes/).
 
