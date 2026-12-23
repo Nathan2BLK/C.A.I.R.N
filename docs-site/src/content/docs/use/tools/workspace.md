@@ -33,7 +33,7 @@ what needs you first, and a readable trail of what every agent does, hands off a
    (`~/.cairn/workspace/chats/<id>`), never in your home folder: good for a question, an idea, a text, or making
    an agent with the coach. Pick a folder when the agents should read or change a project.
 3. The settings sit under the text as chips. Leave them, or change any of them:
-   - **Tool**: one tool, or **Compare tools**.
+   - **Tool**: one tool, or **Compare**.
    - **Folder**: *No folder*, a recent folder, **Browse** (folder names only) or a path you paste. Cairn refuses
      your home folder, a whole drive and its own state folder, and says why.
    - **Model**: the models the tool offers, with search when there are many, and under them the **effort**
@@ -52,7 +52,7 @@ what needs you first, and a readable trail of what every agent does, hands off a
    says so: start a new chat to change it.
 
 Defaults come from your last chat: tool, approvals, model and effort. The starters under the box (ask something,
-work in a project, make an agent or a skill, compare my tools) fill it in for you.
+work in a project, make an agent or a skill, compare tools or models) fill it in for you.
 
 ## How much the agents do alone
 
@@ -101,9 +101,8 @@ a code on any device. With Kiro, a company account usually needs the browser way
 
 ## Several tools
 
-- **Compare tools** (in New session, when two or more tools are found): the same task on 2 to 4 tools at once, in
-  *Plan only* (in one folder, agents that edit would overwrite each other). Each session shows a strip with the
-  others: how far each got and what it used, in each tool's own unit.
+- **Compare**: the same task on two to four tools, or on several models of one tool. See
+  [Compare tools or models](#compare-tools-or-models).
 - **Change tool in the middle of a conversation**: open the **Tool** chip under the text (or **More** › *Continue
   in…*), pick another tool and write your next message. The new tool works in the same folder with the same
   approvals. It gets the messages so far, the files changed and the plan, with secrets masked. **Before you
@@ -113,6 +112,42 @@ a code on any device. With Kiro, a company account usually needs the browser way
   stops once the new tool answers; when the new tool fails first (not signed in, for example), the earlier session
   is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
+
+## Compare tools or models
+
+Give the same request to two, three or four tools, or to two models of the same tool. Each one works **on its own
+separate copy** of your folder, all from the same commit; your own files stay as they are. Then you read the results
+side by side and keep one, or pieces of several.
+
+1. New chat, **Compare tools or models** (or the **Tool** chip › **Compare**). Choose each tool, its model and its
+   effort. Pick the project folder and write the task as you would for one tool.
+2. **It uses twice as much** (or three, or four times): every tool does the whole task, on its own plan or credits.
+   The first screen says so before anything starts.
+3. The side by side page opens. Each result shows how long the tool worked (the time it waited for your answers is
+   counted apart), the files it changed, what it used in its own unit (or *Not reported*) and its answer. The
+   questions of all of them are on that page too, and your approval rules hold for each one.
+4. Under *File by file*, open a file to read every version next to the others.
+5. **Keep all of this one**, or pick a version for each file and **Bring to** your folder. The changes arrive
+   uncommitted, all or nothing, and **Undo** takes exactly them out again. Pieces of several results were never run
+   together: check them once in your folder.
+
+**Check them the same way.** Type the command you would run yourself (for example `npm ci && npm test`) and Cairn runs
+it on each copy, one after the other, with the time it took and what it printed. It runs code the agents just wrote,
+with your rights and your environment variables, as if you ran it in your terminal: nothing runs until you click, and each run takes a new click. Only programs with
+their arguments, joined by `&&`; no pipes or redirections. A copy starts without installed packages and `.env` files.
+
+**When one of them does not finish.** A tool that is not signed in says so with its sign-in button, and *Give it the
+task again* starts it once more on the same copy. A tool that failed or that you stopped can be tried again too. The
+other results are never lost: you can keep one while another failed.
+
+**Plans only.** Without a folder, or in one that has no git history yet, the tools read, plan and answer; nothing is
+edited, and **I prefer this answer** remembers your choice.
+
+**Comparisons**, in the list on the left, keeps them all. It also counts what you kept for each kind of task and pair
+of tools. Two or three trials prove nothing: Cairn writes *Too early to say* until such a split would happen by chance
+less than once in twenty (six times out of six, for example). It never picks a tool for you.
+
+The copies stay until you remove them. Removing copies that hold work you did not bring takes a second, explicit click.
 
 ## All your sessions on one page
 

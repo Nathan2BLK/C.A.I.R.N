@@ -713,7 +713,6 @@ test('workspace draft: one sentence says what sending the first message will do'
   assert.equal(draftSentence({ tools: [claude], level: 'ask', agent: 'cairn:coordinator', folder: 'C:\\code\\app' }),
     'Claude Code starts in app as cairn:coordinator, and asks you before anything that needs approval.');
   assert.match(draftSentence({ tools: [claude], level: 'plan', model: 'opus' }), /^Claude Code starts without a project folder with the tool's own agent on opus, and reads and plans/);
-  assert.match(draftSentence({ tools: [claude, { id: 'kiro', name: 'Kiro CLI' }], compare: true, folder: '/x/app' }), /^Claude Code and Kiro CLI each get the same task in app/);
   assert.equal(draftSentence({ tools: [] }), 'Pick a tool to start.');
 });
 

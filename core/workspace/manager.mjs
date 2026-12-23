@@ -158,6 +158,7 @@ export class WorkspaceManager {
     // What was brought from a copy into the person's folder, kept so it can be undone (landings.mjs).
     this.landingsDir = join(this.cairnHome, 'workspace', 'landings');
     this.sessions = new Map(); // id -> record
+    this.closers = new Set(); // what else runs for the Workspace and stops with it (the check of a comparison)
     this.index = this.#readIndex();
     this.#closeLost();
     this.projects = new ProjectStore({ cairnHome: this.cairnHome, platform, now });
@@ -911,6 +912,7 @@ export class WorkspaceManager {
   }
 
   stopAll() {
+    for (const stop of this.closers) { try { stop(); } catch { /* keep stopping the others */ } }
     for (const rec of this.sessions.values()) { try { rec.driver?.stop(); } catch { /* keep stopping the others */ } }
   }
 

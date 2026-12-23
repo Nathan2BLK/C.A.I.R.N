@@ -38,6 +38,7 @@ import { writeSettings } from './settings.mjs';
 import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { workPlaces } from '../workspace/copies.mjs';
 import { openPath, OPEN_WAYS } from '../support/open.mjs';
+import { compareRoutes } from './compare-routes.mjs';
 import { LANDING_ID } from '../workspace/landings.mjs';
 import { CREATION_ID, CREATION_KINDS } from '../workspace/creations.mjs';
 import { PROJECT_ID } from '../workspace/projects.mjs';
@@ -168,6 +169,7 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, `workspace/landing-${landing[2]}`, { data: { landing: landing[2] === 'undo' ? ensure().undoLanding(landing[1]) : ensure().putBackLanding(landing[1]) } });
         return true;
       }
+      if (path.startsWith('/api/workspace/comparisons') && await compareRoutes({ path, method, params, req, readBody, envelope, res, manager: ensure() })) return true;
       if (path === '/api/workspace/sessions') {
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const body = await readBody(req);
