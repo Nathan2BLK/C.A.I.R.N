@@ -238,6 +238,55 @@ Nothing changes by itself, and no model is asked for the advice. What Cairn can 
 
 A version of a tool that says nothing gets no gauge, and the Usage tab says what is missing.
 
+## Check what the agent says
+
+An agent ends a turn with "done, the tests pass", and you are left to believe it. Cairn saw every command of the
+session, how each one ended and every file that changed, so under the agent's last words it sets what the agent
+**said** against what the session **shows**. Fixed rules decide, never a model:
+
+- **Proved**: a command Cairn recognises ran (`npm test`, `pytest`, `cargo build`, `git commit`…), ended well, and
+  nothing changed after it.
+- **Not verified**: Cairn cannot tell, and says why. No such command ran; a file changed after the run; only some
+  tests ran (`pytest -k parser`); the line hides how the command ended (`npm test || true`, `npm test | tail`);
+  the command was left in the background, stopped or refused; the tool did not say how the command ended; or the
+  agent itself says it did not check.
+- **Contradicted**: the session shows the opposite. The last run failed and nothing was changed or run again
+  after it.
+
+One line shows the verdict and the reason; open it to read each claim with the agent's own sentence. A
+contradiction opens by itself, and the session's row in the list says *Last answer contradicted* (or *not
+verified*) until a later turn settles it.
+
+On the Control screen, the **Proof of done** tile counts the last answers of your sessions (proved, not
+verified, contradicted) and lists the doubtful ones, each leading to its session. A contradicted answer also
+shows under **Needs you**; a *not verified* one does not, because it is common and asks nothing urgent.
+
+What it reads in the answer: tests pass, the build passes, lint is clean, types check, committed, pushed, and a
+plain "done" after files changed. A sentence about what *should* pass, or what you should run, claims nothing.
+English and French are read.
+
+What decides a run:
+
+- **The end of the command**, when the tool gives it. Claude Code does. Copilot and others mark a command as
+  completed whatever its exit status, so for them Cairn does not take "completed" as a pass.
+- **The summary the tests printed** (`# pass 12 # fail 0`, `Tests: 12 passed`, `5 passed in 0.12s`,
+  `test result: ok`…), read from whole lines only: node, Jest, Vitest, pytest, cargo, go, Mocha, dotnet, Maven,
+  RSpec, unittest and PHPUnit. It proves a pass when the line hides its end, and it shows a failure that
+  `|| true` hid.
+- **What came after.** A file edited after the run, or a later command Cairn cannot read as harmless
+  (`python fix.py`, `sed -i`, a formatter), makes the run old: not verified. Reading files, `git status`,
+  `git add`, `git commit` and other checks leave it standing.
+
+What it is not. Cairn **runs nothing** for this: it reads what the tool reported. A change made by a script or in
+another window is not seen. And *proved* means the check ran and ended well after the last change, not that the
+work is what you asked for: that stays yours to judge. When in doubt Cairn answers *not verified*: a wrong
+*proved* would be worse than no answer.
+
+From a terminal, `cairn workspace proof <session id>` prints the same (`--turn <n>` for an earlier turn,
+`--json` for `cairn.proof/1`). Its exit code is 0 when everything said is proved or nothing was claimed, 2 for
+not verified, 3 for contradicted, so a script can refuse to go on. `cairn workspace run` ends with the verdict
+of its turn.
+
 ## Keep the computer light
 
 Each open session keeps its tool running, even while it waits for you. **This computer**, under the list of sessions,
@@ -315,6 +364,7 @@ cairn workspace run --tool kiro --cwd E:\Code\my-app --copy "Add the export"   #
 cairn workspace copies                 # the copies and what each holds; --tidy removes the empty ones
 cairn workspace bring <session id>     # add a copy's changes to your folder
 cairn workspace undo <session id>      # take them out again; once more puts them back
+cairn workspace proof <session id>     # what the agent said, set against what the session shows
 ```
 
 `run` prints each step, asks on the terminal when the agent needs approval (refuses when there is no terminal), stops

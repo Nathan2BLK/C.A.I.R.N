@@ -25,6 +25,7 @@ import { WorkLog, WorkTrace } from '../components/work-trace.mjs';
 import { useSession, useSessionActions, useWorkspace } from '../components/ws-live.mjs';
 import { Chip, Choices, ModelChip, OtherOptionChips } from '../components/ws-controls.mjs';
 import { Conversation, MessageBox, PlanLine } from '../components/ws-conversation.mjs';
+import { ProofMark } from '../components/ws-proof.mjs';
 import { SignInNotice } from '../components/ws-signin.mjs';
 import { TrustBanner } from '../components/ws-autonomy.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
@@ -267,6 +268,7 @@ function SessionList({ sessions, projects = [], at = {}, current, prefs, onNew, 
                   <span class="ws-row-title" title=${s.toolTitle && s.title && s.toolTitle !== s.title ? `Started with: ${s.title}` : null}>${sessionName(s)}</span>
                   <span class="ws-row-meta">${toolName(s.tool)}, ${folderLabel(s)}, ${relTime(s.updatedAt || s.startedAt, now)}${s.group ? html` <span class="ws-tag" title="The same task runs on several tools">compared</span>` : null}${s.to ? html` <span class="ws-tag" title="You carried this conversation on in another tool">went on in ${toolName(s.to.tool)}</span>` : null}</span>
                   ${s.status === 'needs-you' && s.question ? html`<span class="ws-row-ask">${s.question}</span>` : null}
+                  ${['working', 'needs-you', 'starting'].includes(s.status) ? null : html`<${ProofMark} proof=${s.proof} />`}
                 </span>
               </a>
               <button type="button" class=${`ws-pin ${pinned ? 'is-on' : ''}`} aria-pressed=${String(pinned)} title=${pinned ? 'Unpin' : 'Pin to the top'} aria-label=${`${pinned ? 'Unpin' : 'Pin'} ${sessionName(s)}`} onClick=${() => pin(s.id)}>

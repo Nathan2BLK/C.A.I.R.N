@@ -16,8 +16,10 @@
 //   message.delta    { id, agent, text }                assistant text being written (appended)
 //   message          { id, agent, text }                assistant text, final (replaces)
 //   thought.delta    { id, agent, text } / thought { id, agent, text }
-//   tool.call        { id, agent, name, kind, title, detail, locations, status }
-//   tool.update      { id, status, title, output, locations }
+//   tool.call        { id, agent, name, kind, title, detail, locations, status, command?, background? }
+//                    command: the whole command of a shell call (the title is cut); background: left running
+//   tool.update      { id, status, title, output, locations, exit? }
+//                    exit: the command's exit status, only when the tool says it; output keeps its start and its end
 //   agent.started    { id, parent, name, description }  a sub-agent (id = the tool call that started it)
 //   agent.ended      { id, ok }
 //   plan             { entries: [{ text, status }] }
@@ -40,6 +42,8 @@
 // Unknown types are counted and otherwise ignored, so a newer driver never breaks an older screen.
 
 import { contextSummary, emptyContext, foldSummary, foldTotal, foldTurn } from './context-model.mjs';
+
+import { proofSummary } from './proof.mjs';
 
 export const EVENT_TYPES = Object.freeze([
   'session.started', 'session.info', 'session.settings', 'session.options', 'session.linked', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
@@ -286,6 +290,8 @@ export function applyEvent(state, event) {
         detail: event.detail ?? item.detail ?? null,
         locations: Array.isArray(event.locations) ? event.locations : item.locations || [],
         status: event.status || item.status || 'pending',
+        command: typeof event.command === 'string' ? event.command : item.command ?? null,
+        background: event.background === true || item.background === true,
       });
       addFiles(state, item.toolKind === 'edit' || item.toolKind === 'delete' || item.toolKind === 'move' ? item.locations : []);
       if (!existing) {
@@ -302,6 +308,7 @@ export function applyEvent(state, event) {
       if (event.title) item.title = event.title;
       if (event.output != null) item.output = clip(event.output);
       if (Number.isFinite(event.outputChars)) item.outputChars = event.outputChars;
+      if (Number.isInteger(event.exit)) item.exit = event.exit;
       if (Array.isArray(event.locations) && event.locations.length) item.locations = event.locations;
       if (['edit', 'delete', 'move'].includes(item.toolKind) && item.status === 'completed') addFiles(state, item.locations);
       item.endedAt = ['completed', 'failed'].includes(item.status) ? event.at : item.endedAt;
@@ -473,6 +480,8 @@ export function sessionSummary(state) {
     files: state.files.length, usage: { ...state.usage }, live: { ...state.live }, context: contextSummary(state), pending: state.pending.length,
     question: pendingItem ? pendingItem.title : null,
     last: lastText ? lastText.replace(/\s+/g, ' ').trim().slice(-160) : null,
+    // What the last finished turn claims, set against the session: { turn, verdict, text } (lib/proof.mjs), or null.
+    proof: proofSummary(state),
     lastSeq: state.lastSeq,
   };
 }

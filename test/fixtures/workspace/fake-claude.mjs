@@ -111,6 +111,18 @@ async function turn(prompt) {
   if (prompt.includes('rules?')) { text(`m${n}r`, [JSON.stringify(flagSettings)]); result(); return; }
   if (prompt.includes('settings?')) { text(`m${n}q`, [`mode=${setMode}`, ` model=${setModelTo}`]); result(); return; }
   if (prompt.includes('/compact')) { out({ type: 'system', subtype: 'compact_boundary', session_id: sessionId, compact_metadata: { trigger: 'manual', pre_tokens: 90000, post_tokens: 6000 } }); result(); return; }
+  // A change, a test run and the last words, for the proof of what the agent says (hub/ui/lib/proof.mjs).
+  if (prompt.includes('tests green') || prompt.includes('tests red')) {
+    const red = prompt.includes('tests red');
+    const key = ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789AB'].join('_');
+    out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}p`, content: [{ type: 'tool_use', id: `pe${n}`, name: 'Edit', input: { file_path: '/repo/src/app.js', old_string: 'a', new_string: 'b' } }] } });
+    out({ type: 'user', parent_tool_use_id: null, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `pe${n}`, content: 'ok' }] } });
+    out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}q`, content: [{ type: 'tool_use', id: `pt${n}`, name: 'Bash', input: { command: red ? `API_TOKEN=${key} npm test` : 'npm test', description: 'Run the tests' } }] } });
+    out({ type: 'user', parent_tool_use_id: null, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `pt${n}`, content: red ? `Exit code 1\n${'x'.repeat(6000)}\n# pass 2\n# fail 1\n` : `${'.'.repeat(6000)}\n# pass 3\n# fail 0\n`, is_error: red }] } });
+    text(`m${n}z`, ['Fixed the bug.', ' All tests pass.']);
+    result();
+    return;
+  }
   if (prompt.includes('secret')) { text(`m${n}k`, ['token=ghp_', 'abcdefghijklmnopqrstuvwxyz0123456789AB']); result(); return; }
   text(`m${n}`, ['Hello', ' from', ' fake', ' Claude']);
   result();

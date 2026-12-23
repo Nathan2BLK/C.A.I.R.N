@@ -86,6 +86,7 @@ Usage:
   cairn service <install|uninstall|start|stop|restart|status|open|run|autostart on|off> [--home <dir>] [--json]
   cairn statusline [--json] [--home <dir>] | cairn statusline --print-config [--home <dir>]
   cairn workspace <tools|list|run --tool <id> --cwd <dir> [--level ask|edits|plan] [--agent <name>] "<message>"> [--json] [--home <dir>]
+  cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
   cairn demo [--dir <folder>] [--open] [--json]
   cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
   cairn install [--dry-run|--apply] [--force] [--json] [--home <dir>]
