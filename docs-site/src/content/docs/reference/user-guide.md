@@ -146,7 +146,7 @@ The hub does the same from Setup › Your tools: each tool has a **Used by Cairn
 
 ## The app, screen by screen
 
-The desktop app and `cairn hub` show the same screens. They are listed here in the order of the left rail; `g` then the letter jumps to one, **Ctrl+K** searches everything and **?** lists the shortcuts.
+The desktop app and `cairn hub` show the same screens. They are listed here in the order of the left rail; `g` then the letter jumps to one (press `g` alone and a small line shows each letter for three seconds), **Ctrl+K** searches everything and **?** lists the shortcuts.
 
 | Screen | Keys | What you do there |
 |---|---|---|
@@ -1032,13 +1032,13 @@ Details: [How to run agent sessions](/docs/use/tools/workspace/).
 
 ## Control
 
-**Control** gathers on one screen what you otherwise look for on four. At the top, **Needs you** lists what waits for you, one line each: a session that asks a question, a session that acts without asking, improvements to review, a tool on the way to its limit. Each line takes you where you answer it. When nothing waits, it says **All clear**.
+**Control** gathers on one screen what you otherwise look for on four, and lets you act from there. At the top, **Needs you** lists what waits for you, one line each: a session that asks a question, a session that acts without asking, improvements to review, a tool on the way to its limit. Each line takes you where you answer it. A question an agent asks (run this command, edit this file) is answered right there, with the same **Allow**, **Allow for this session** and **Deny** as in the session; there is no "allow all", each one is read. When nothing waits, it says **All clear**. Home shows the same lines in its own **Needs you**, and its main button becomes **Answer 1 session** when an agent waits.
 
 Under it, one tile per subject, each with a way further:
 
-- **Now**: the sessions that run on this computer, what each one does, with its tool and its level of autonomy. A click opens the session.
+- **Now**: the sessions that run on this computer, what each one does, with its tool and its level of autonomy. A click opens the session. While a session is in a turn, **Stop all** (press and hold) ends the turn of every running session at once. Nothing is lost: each session keeps its work and waits for your next message.
 - **Rights**: how many running sessions are on each level of autonomy, and which ones act alone for a while. You change a level in the session itself.
-- **Models**: which model each tool uses for light, standard and deep work, and how many agents ask for each. You change them in **Team › Models**.
+- **Models**: which model each tool uses for light, standard and deep work, and how many agents ask for each. **Give every agent its level in one go** applies a ready-made choice (Balanced, Economy, Max quality, or one a pack brings) after showing you what it changes. Finer changes are in **Team › Models**.
 - **Spend**: what each tool used of its plan, in its own unit, with the forecast at reset. The detail is in **Usage**.
 
 Other parts of Cairn add their own tile here as they arrive; a tile that has more to show opens on a page of its own, with a way back to Control.

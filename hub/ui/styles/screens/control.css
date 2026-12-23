@@ -6,7 +6,7 @@
 /* What needs you: one band, one line per thing, each a link to where it is answered. */
 .ctl-needs { margin-bottom: var(--grid-gap); padding: var(--p-space-4) var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
 .ctl-needs-title { display: flex; align-items: center; gap: var(--p-space-2); margin: 0 0 var(--p-space-2); font-size: var(--p-text-md); }
-.ctl-signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--p-space-2); margin: 0; padding: 0; list-style: none; }
+.ctl-signals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--p-space-2); margin: 0; padding: 0; list-style: none; }
 .ctl-signals.is-clear { display: flex; align-items: center; gap: var(--p-space-2); color: var(--text-2); }
 .ctl-signals.is-clear .wm { color: var(--ok); }
 .ctl-signal { display: flex; align-items: center; gap: var(--p-space-2); min-height: 40px; padding: var(--p-space-2) var(--p-space-3); border-radius: var(--p-radius-md); background: var(--surface-2); color: var(--text); text-decoration: none; transition: background var(--dur-tap) var(--ease-shift), transform var(--dur-shift) var(--ease-shift); }
@@ -74,3 +74,29 @@
 .ctl-meter-name { font-weight: 600; }
 .ctl-meter-figure { margin-left: auto; font-size: var(--p-text-sm); }
 .ctl-meter-foot { font-size: var(--p-text-xs); color: var(--text-2); }
+
+/* What can be done from a tile: one line that says what it does, then the control. */
+.ctl-tile-foot { flex-wrap: nowrap; align-items: center; }
+.ctl-halt-text { font-size: var(--p-text-xs); color: var(--text-2); }
+/* Wide enough for "Keep holding…": the button must not move under the finger that holds it. */
+.ctl-halt-hold { flex: none; display: inline-flex; }
+.ctl-tile-foot .hold-btn { flex: none; min-width: 136px; justify-content: center; }
+.ctl-lever { display: grid; gap: 6px; padding: var(--p-space-3); border-radius: var(--p-radius-md); background: var(--surface-2); }
+.ctl-lever-label { font-size: var(--p-text-sm); font-weight: 600; }
+.ctl-lever-choices { display: flex; flex-wrap: wrap; gap: var(--p-space-2); }
+.ctl-lever-hint { font-size: var(--p-text-xs); color: var(--text-2); }
+.ctl-needs .wo-questions { margin-top: var(--p-space-4); padding-top: var(--p-space-4); border-top: 1px solid var(--line); }
+/* In a very narrow window a request keeps to the width it has: its lines wrap instead of pushing the page sideways. */
+.ctl-needs .wo-question { grid-template-columns: minmax(0, 1fr); }
+.ctl-needs .wo-question-where { flex-wrap: wrap; }
+.ctl-lever-choices .btn.is-on { border-color: var(--accent); color: var(--accent-ink); }
+
+/* Very narrow (a window zoomed to 400%): the tile's body scrolls sideways if a table still does not fit, the stop
+   button goes under its sentence, a tile's way further under its title, a session's state under its name. */
+@media (max-width: 480px) {
+  .ctl-tile-body { overflow-x: auto; }
+  .ctl-table th, .ctl-table td, .ctl-table .is-num { padding-right: var(--p-space-2); }
+  .ctl-tile-foot, .ctl-tile-head { flex-wrap: wrap; }
+  .ctl-row { grid-template-columns: auto minmax(0, 1fr); }
+  .ctl-row-side { grid-column: 2; align-items: flex-start; }
+}

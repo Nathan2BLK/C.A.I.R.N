@@ -3,7 +3,7 @@
 import { plural } from './format.mjs';
 import { isActive, nowLine, trustedUntil } from './model-ws-projects.mjs';
 import { LEVELS, levelLabel, minutesLeft, sessionName, stateMeta, toolName } from './model-workspace.mjs';
-import { TIER_INFO, effectiveModel, harnessLabel } from './model-team.mjs';
+import { TIER_INFO, effectiveModel, harnessLabel, presetGroups } from './model-team.mjs';
 
 const RANK = { 'needs-you': 0, working: 1, starting: 1, ready: 2 };
 const at = (s) => String(s.updatedAt || s.startedAt || '');
@@ -57,8 +57,17 @@ export function modelsModel(agentsData) {
     agents: agents.filter((a) => ((models.tierOverrides || {})[a.name] || a.tier) === id).length,
     models: tools.map((tool) => ({ tool, label: harnessLabel(tool), model: effectiveModel(tool, id, models) })),
   }));
-  return { set, agents: agents.length, tiers, own: Object.keys(models.agentModels || {}).length };
+  // The ready-made choices of tiers ("Economy: lighter tiers…" -> name and what it does), the one in use first known by `preset`.
+  const presets = presetGroups(models).flatMap((group) => group.options).slice(0, 6).map(({ id, title }) => {
+    const cut = String(title).indexOf(': ');
+    return { id, label: cut === -1 ? title : title.slice(0, cut), hint: cut === -1 ? null : title.slice(cut + 2).replace(/^./, (c) => c.toUpperCase()) };
+  });
+  return { set, agents: agents.length, tiers, own: Object.keys(models.agentModels || {}).length, presets, preset: models.activePreset || null };
 }
+
+const IN_A_TURN = new Set(['working', 'starting', 'needs-you']);
+/** The sessions a "stop everything" reaches: the ones in a turn now (working, starting, or asking something). */
+export const haltTargets = (workspace) => ((workspace && workspace.sessions) || []).filter((s) => isActive(s) && IN_A_TURN.has(s.status));
 
 /**
  * The lines of what needs the person, from what Cairn already knows: sessions waiting for an answer, sessions
@@ -80,3 +89,24 @@ export function ownSignals({ workspace = null, pending = 0, meters = [] } = {}, 
   }
   return out;
 }
+
+const HOME_WORDS = {
+  now: ['An agent stopped to ask you something. You can answer from Control without opening the session.', 'Answer'],
+  rights: ['Until its time runs out, that session does everything without asking. You can stop it from Control.', 'See it'],
+};
+/**
+ * The lines Home does not already know (it has its own for improvements, setup and checks), as Home alerts:
+ * sessions waiting for an answer, sessions acting alone, and what the panels raise.
+ * @returns {Array<{ id, level, title, message, action: { href, label } }>}
+ */
+export function signalAlerts(signals = []) {
+  return signals.filter((s) => s.from !== 'improve' && s.from !== 'spend').map((s) => {
+    const [message, label] = HOME_WORDS[s.from] || ['', 'Open'];
+    // `hero`: the words of Home's main button, which stands alone ("Answer 1 session").
+    const hero = s.from === 'now' ? `Answer ${s.text.split(' wait')[0]}` : s.from === 'rights' ? 'See it on Control' : null;
+    return { id: `signal-${s.from}`, level: s.tone === 'error' ? 'error' : s.tone === 'warn' ? 'warn' : 'attention', title: s.text, message, action: { href: HOME_WORDS[s.from] ? '#/control' : s.href, label, ...(hero ? { hero } : {}) } };
+  });
+}
+
+/** The go-to keys as the hint shows them after "g": [{ key, label }], rail order, only the screens that show now. */
+export const goKeys = (routes = [], shown = () => true) => routes.filter((r) => r.key && shown(r)).map((r) => ({ key: r.key, label: r.short || r.label, group: r.group }));

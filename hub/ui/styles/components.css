@@ -771,6 +771,19 @@ dialog[open]::backdrop { animation: fade var(--dur-lift) var(--ease-shift) both;
   .topbar-chips { flex: 0 1 auto; }
   .brand-hub { display: none; }
 }
+/* A narrow window, or a wide one zoomed to 200%: every button of the top bar stays in view. The clock and the key
+   caps go first, the sample flag shortens, then the wordmark leaves (the rail keeps the mark). */
+@media (max-width: 720px) {
+  .topbar { gap: var(--p-space-2); padding: 0 var(--p-space-3); }
+  .topbar-end { gap: 2px; min-width: 0; }
+  .topbar-end .icon-btn, .topbar-end .live-buttons { flex: none; }
+  .topbar-chips, .topbar .clock, .palette-trigger-keys { display: none; }
+  .palette-trigger { padding: 0 var(--p-space-2); }
+  .sample-flag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 500px) { .topbar .brand { display: none; } }
+/* 1280 px zoomed to 400%: the theme is also in Settings, and each page says itself that it shows sample data. */
+@media (max-width: 360px) { .sample-flag, .topbar-end > .icon-btn[title="Theme"] { display: none; } }
 @media (max-width: 960px) {
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi-strip > .kpi:nth-child(n) { border-left: 0; border-top: 1px solid var(--line); }
@@ -953,3 +966,19 @@ button.kpi + .kpi, .kpi + button.kpi { border-left: 1px solid var(--line); }
 .gh-repo-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .gh-connect { grid-template-columns: 20px minmax(0, 1fr); } .gh-connect .sgn-acts { grid-column: 2; justify-content: flex-start; } }
 @media (max-width: 640px) { .sgn-row { grid-template-columns: 20px minmax(0, 1fr); } .sgn-acts { grid-column: 2; justify-content: flex-start; } }
+
+/* =========================================================
+   Go-to keys: after "g", the destinations and their keys, above the bottom edge (components/go-hint.mjs)
+   ========================================================= */
+.go-hint {
+  position: fixed; left: 0; right: 0; bottom: var(--p-space-6); z-index: 55; margin-inline: auto;
+  width: fit-content; max-width: min(960px, calc(100vw - 48px));
+  display: flex; align-items: center; gap: var(--p-space-4); padding: var(--p-space-3) var(--p-space-4);
+  background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--p-radius-lg); box-shadow: var(--shadow-3);
+  font-size: var(--p-text-xs); color: var(--text-2); pointer-events: none;
+}
+.go-hint-lead, .go-hint-end { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.go-hint-keys { display: flex; flex-wrap: wrap; gap: 6px var(--p-space-4); margin: 0; padding: 0 var(--p-space-4); list-style: none; border-inline: 1px solid var(--line); }
+.go-hint-keys li { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+.go-hint-keys li.is-current { color: var(--text-3); }
+.go-hint-keys .kbd { color: var(--text); }
