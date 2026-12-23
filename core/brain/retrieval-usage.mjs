@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -6,7 +7,9 @@ import { parseJson } from '../fs/json.mjs';
 
 // The retrieval stream of the usage ledger: one line per brain search, next to `ledger.jsonl` (the model
 // usage rows), so "what does the brain cost me in context" has a measured answer. It records how many tokens
-// an answer put in front of the model, never the question or the notes. Ask and search rows now
+// an answer put in front of the model, never the question or the notes: which notes were given is kept as
+// opaque keys (a hash of the note's id), so `brain garden` can count use without the file naming anything.
+// Ask and search rows now
 // also carry the size of the notes the answer came from (`source_tokens`, `source_notes`), so
 // `cairn usage savings` can compare the two; older rows lack them and are reported as not measurable.
 export const RETRIEVAL_LEDGER = 'retrieval.jsonl';
@@ -24,17 +27,39 @@ function enabled(env) {
   return true;
 }
 
+/** The key a note has in the ledger: a short hash of its id (its path when it has none). Says nothing on its own. */
+export function useKey(id) {
+  return createHash('sha256').update(String(id)).digest('hex').slice(0, 12);
+}
+
+/** How often each note was given to a tool in the last `days` days: { counts: Map(useKey -> times), questions, since }. */
+export function noteUse({ days = 180, env = process.env, now = new Date() } = {}) {
+  const counts = new Map();
+  let questions = 0;
+  let since = null;
+  const { rows } = readRetrievalRows(retrievalLedgerPath(env), new Date(now.getTime() - days * 86_400_000));
+  for (const row of rows) {
+    if (!Array.isArray(row.notes)) continue;
+    questions += 1;
+    if (!since || row.ts < since) since = row.ts;
+    for (const key of row.notes) if (typeof key === 'string') counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return { counts, questions, since };
+}
+
 /**
- * sourceSizes(results, vaultFor) -> { notes, tokens, missing }: the estimated tokens of the full notes
+ * sourceSizes(results, vaultFor) -> { notes, tokens, missing, keys }: the estimated tokens of the full notes
  * a set of results came from (each distinct note once, the whole file, with the estimator the budgets
  * use). `vaultFor(result)` gives the folder a result's `path` is relative to. A note that cannot be read
- * (or whose path leaves its folder) is counted in `missing`, never guessed. Never throws.
+ * (or whose path leaves its folder) is counted in `missing`, never guessed. `keys` are the notes' opaque keys
+ * (useKey), for the count of use. Never throws.
  */
 export function sourceSizes(results, vaultFor) {
   const seen = new Set();
   let notes = 0;
   let tokens = 0;
   let missing = 0;
+  const keys = [];
   for (const result of Array.isArray(results) ? results : []) {
     let root = null;
     try { root = vaultFor(result); } catch { root = null; }
@@ -46,11 +71,13 @@ export function sourceSizes(results, vaultFor) {
     if (seen.has(file)) continue;
     seen.add(file);
     try {
-      tokens += estimateTokens(readFileSync(file, 'utf8'));
+      const text = readFileSync(file, 'utf8');
+      tokens += estimateTokens(text);
       notes += 1;
+      keys.push(useKey(text.slice(0, 4_000).match(/^id:[ \t]*["']?([^"'\s]+)/m)?.[1] ?? path));
     } catch { missing += 1; }
   }
-  return { notes, tokens, missing };
+  return { notes, tokens, missing, keys };
 }
 
 /**
@@ -71,6 +98,7 @@ export function recordRetrieval({
     ...(confidence ? { confidence } : {}),
     ...(strategy ? { strategy } : {}),
     ...(Number.isFinite(ms) ? { ms } : {}),
+    ...(Array.isArray(sources?.keys) ? { notes: sources.keys } : {}),
     ...(sources && Number.isFinite(sources.tokens) ? {
       source_tokens: sources.tokens,
       source_notes: sources.notes,

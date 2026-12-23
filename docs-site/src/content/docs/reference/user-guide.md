@@ -290,7 +290,7 @@ How the words are matched:
 
 Across languages, be honest about the limit: without a glossary or a provider, only words the two languages share cross over. The repository measures it (`evals/brain/queries-multilingual.json`, 50 questions in French, English, Chinese and Japanese): same-language, accent-free and no-space questions reach 100% recall at 5, cross-language questions 42% alone and 92% with a 20-line glossary. See [EVAL.md](/docs/reference/retrieval-eval/).
 
-Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence. Never the question, never note content. `cairn brain usage` sums it.
+Every `ask`, `search` and `query` (CLI and MCP) appends one line to `~/.cairn/usage/retrieval.jsonl` (next to the model usage ledger; `CAIRN_USAGE_DIR` moves both, `CAIRN_RETRIEVAL_LEDGER=off` disables it): time, operation, brain id, estimated tokens returned, number of results, confidence, and an opaque key for each note given (a hash of its id, so `cairn brain garden` can count use). Never the question, never a note's name or content. `cairn brain usage` sums it.
 
 `cairn usage savings [--days N] [--json]` turns that ledger into an estimate of what the brain saved, for a presentation or the hub (`GET /api/usage/savings`): the questions asked to the brain (`ask` and `search`) and how many it answered, the tokens the answers returned, the tokens of the full notes they came from (whole files, with the same estimator as the budgets), the tokens avoided and the ratio. It is labelled an estimate, with its method in one line. `ask` and `search` rows record the size of their source notes (`source_tokens`, `source_notes`, `source_missing`) since this version; older rows are reported as *not measurable*, never guessed.
 
@@ -685,16 +685,23 @@ cairn brain garden --json
 | `superseded-linked` | warn | A current note links to a superseded (or deprecated, archived, obsolete) note; the replacement's own links do not count. |
 | `broken-link` | warn | A wikilink, embed or Markdown link to no file, note title or alias of the brain (links in code are not read). |
 | `stale-undated`, `inbox-undated` | info | No date to tell the age from. |
+| `out-of-date` | warn | The note says something is not finished ("not merged yet", "still pending", "en attente"), nobody checked it for 7 days or more, and a **newer** note covers the same subject, or says the pull request it names is merged. Read both, then update the sentence, or record the check (`cairn brain set <note> verified=<today>`). |
+| `replaced-current` | warn | Another note says it replaces this one (`supersedes`), but this one still reads as current, so your tools can be given either. |
+| `open-claim` | info | The same kind of sentence, old, with no newer note about it. Not listed for work items, whose job is to hold open points. |
+| `never-used` | info | No AI tool was given this note, counted only once there are at least 60 days and 100 questions to tell from. |
 
 It does not repeat what other checks report, it counts them and names the command: a missing summary or one outside 40-200 characters is a `cairn brain lint` finding, and two notes whose bodies are 80 % the same text are a `cairn brain doctor` finding (`near-duplicate`). At most 50 findings per kind are listed; the rest are counted (`omitted` in `--json`). Unreadable files and notes hidden by classification are counted too (`skipped`).
 
 The limits are set in `_brain/config.json`; an invalid value falls back to its default and is printed:
 
 ```json
-{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14 } }
+{ "garden": { "staleDays": { "decision": 180, "gotcha": 365, "procedure": 120, "topic": null, "reference": 365 }, "inboxDays": 14, "openDays": 7 } }
 ```
 
-`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+`staleDays` is merged over the defaults (decision 180 days, gotcha 365, procedure 120, topic never; other types never unless set; `null` turns a type off). `openDays` is the age from which a "not done yet" sentence is checked against newer notes (`null`: never). Within a kind, the notes your tools were given most often come first. There is no `--propose`: Cairn proposals write only the personal pack and its config, never brain notes, so the garden prints the commands instead and refuses the flag with that explanation. The commands act on the brain `CAIRN_BRAIN` points to.
+
+The same check runs when a tool reads a note. If the passage it is given says "not done yet" and a newer note covers the subject, the answer of `brain ask`, `brain_context` and `brain_get` carries one more line, `doubt`: the sentence, its date and the newer note to open. It is counted in the answer's token budget, it is fixed rules only, and a note is never changed or hidden because of it. Brains of more than 3,000 notes are checked by `brain garden` only.
+
 ### `cairn brain timeline`: a project's history for a presentation
 
 ```powershell

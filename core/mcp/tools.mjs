@@ -4,6 +4,7 @@ import { BRAIN_ID_PATTERN, resolveRegisteredBrain } from '../brain/brains.mjs';
 import {
   brainDigest, DEFAULT_DIGEST_DAYS, fitDigest, localDay, parseSince, sinceDays,
 } from '../brain/digest.mjs';
+import { doubtLine, doubtsOnAnswer } from '../brain/doubts.mjs';
 import { foreignProfile } from '../brain/foreign.mjs';
 import { READ_ONLY_BRAIN_TOOLS } from './declarations.mjs';
 import { buildContextPack, buildRoutedPack } from '../brain/pack.mjs';
@@ -450,6 +451,10 @@ async function runBrainTool(vault, name, argumentsValue = {}) {
     }
     const { root, audience, brainId, foreign } = readTarget(vault, args);
     const compacted = compactGet(getBrainNote(root, note, mode, args.section ?? '', { mcp: true, audience, foreign }), mode);
+    if (compacted.text && !foreign) {
+      const doubt = doubtsOnAnswer(root, new Map([[compacted.path, compacted.text]]), { mcp: true, audience }).get(compacted.path);
+      if (doubt) compacted.doubt = doubtLine(doubt);
+    }
     return brainId ? { ...compacted, brain: brainId } : compacted;
   }
   if (name === 'brain_digest') {
