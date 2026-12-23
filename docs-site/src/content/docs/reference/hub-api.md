@@ -23,7 +23,7 @@ editUrl: false
 - [GET /api/agents/work/session?tool=&id=](#get-apiagentsworksessiontoolid)
 - [GET /api/agents/work/messages?tool=&id=](#get-apiagentsworkmessagestoolid)
 - [GET /api/brain/context](#get-apibraincontext)
-- [GET /api/brain/search?q=&type=&limit=](#get-apibrainsearchqtypelimit)
+- [GET /api/brain/search?q=&type=&limit=&brain=](#get-apibrainsearchqtypelimitbrain)
 - [GET /api/brain/search/all?q=&type=&limit=](#get-apibrainsearchallqtypelimit)
 - [GET /api/brain/note?path=&mode=summary|outline|section&section=&brain=](#get-apibrainnotepathmodesummaryoutlinesectionsectionbrain)
 - [GET /api/brain/health](#get-apibrainhealth)
@@ -474,13 +474,14 @@ Returns note counts by type, top topics and the 10 most recent notes, after the 
 
 `activeBrain.id` is `null` for the own vault, otherwise the registered brain's id, `kind` and `access`. `GET /api/brain/health` carries the same field. When a brain other than the own vault is active, every field above describes **that brain**: its own `vault.id`/`owner`, its own notes, counts and topics — read-only (no search-index cache is written into it) and under the same classification ceiling MCP applies (only `classification: public` or `internal` with `privacy` other than `red` crosses the boundary; `showRestricted` does not apply to another brain).
 
-### `GET /api/brain/search?q=&type=&limit=`
+### `GET /api/brain/search?q=&type=&limit=&brain=`
 
 Searches through the core brain index of the **active brain** (own vault, or a registered brain; see above). For the own vault, each search first refreshes the index for notes changed since the last one (the first search builds it in `_brain/cache`); for another brain the index cache is always bypassed (never built or reused there).
 
 - `q` is required and limited to 200 characters.
 - `type` must be a note type.
 - `limit` is 1..50, default 10.
+- `brain` (optional) is a registered brain id or `own`: that brain is searched, under its own rules, without switching the active one (the *Map* tab searches the brain it shows). `updated` is then `null` unless it is the active brain. An unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`.
 - Red results are removed and counted; for another brain, so is anything that fails the classification ceiling.
 - `updated` and `privacy` come from the latest brain scan (the index does not store them). A result that is not in the scan yet has `null` for both, and `notes` says how many.
 - `brain` on each result is the active brain's id, or `null` for the own vault.
@@ -576,7 +577,7 @@ How Cairn reads a registered brain that does not follow its format (`cairn.brain
 
 Part of the `brain-map` feature: while it is switched off (see `GET /api/features`), this answers 404 `feature_off`.
 
-The brain explorer's map (`cairn.brain-graph/1`, built by `core/brain/graph.mjs` in a worker, kept 20 seconds per brain, dropped by any brain action). `brain` is a registered brain id or `own` (the main vault); without it, the active brain. Any readable brain answers without switching the active one; an unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. Visibility is that brain's own: privacy red behind `showRestricted` for a brain of your own, only `public` and `internal` for a shared brain, the declared floor for a foreign brain. `data`: `nodes` (`id` = path, `title`, `type`, `group` = zone or top folder, `updated`, `created`, `summary` cut at 280 characters, `topics`, `privacy`, `classification`), `links` (directed: `source`, `target`, `rels` = frontmatter property names or `mentions`, `weight`), `wanted` (links to a note nobody wrote: `id` `?<name>`, `title`, `refs`, `from`), `groups` (`name`, `zone`, `notes`), `total`, `cut` (`notes` over `max`, 4,000), `hidden` (`notes`, and `links` to them: dropped, never shown as wanted), `skipped` (`files`, `attachments`), `brain` (`id`, `kind`). The *Map* tab of a brain's page reads it.
+The brain explorer's map (`cairn.brain-graph/1`, built by `core/brain/graph.mjs` in a worker, kept 20 seconds per brain, dropped by any brain action). `brain` is a registered brain id or `own` (the main vault); without it, the active brain. Any readable brain answers without switching the active one; an unknown id is 404 `brain_not_found`, an unreachable one 409 `brain_unreachable`. Visibility is that brain's own: privacy red behind `showRestricted` for a brain of your own, only `public` and `internal` for a shared brain, the declared floor for a foreign brain. `data`: `nodes` (`id` = path, `title`, `type`, `group` = zone or top folder, `updated`, `created`, `summary` cut at 280 characters, `topics`, `privacy`, `classification`), `links` (directed: `source`, `target`, `rels` = frontmatter property names or `mentions`, `weight`), `wanted` (links to a note nobody wrote: `id` `?<name>`, `title`, `refs`, `from`), `unlinked` (missing links: `source` names `target` in its text without a link between the two either way; `name`, `count`; at most 2,000, most named first, among the notes on the map only), `groups` (`name`, `zone`, `notes`), `total` (`notes`, `links`, `unlinked`), `cut` (`notes` over `max`, 4,000), `hidden` (`notes`, and `links` to them: dropped, never shown as wanted), `skipped` (`files`, `attachments`), `brain` (`id`, `kind`). The *Map* tab of a brain's page reads it.
 
 ### `GET /api/changelog` and `POST /api/changelog/seen`
 
