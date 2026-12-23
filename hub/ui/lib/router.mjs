@@ -5,6 +5,8 @@ import { useState, useEffect } from '../vendor/preact-htm.mjs';
 // `feature`: the screen waits for that feature switch (core/features.mjs); off, the rail, the palette and `g` keys leave it out.
 export const ROUTES = [
   { name: 'home', path: '/', label: 'Home', icon: 'home', group: null, key: 'h' },
+  // Control: what the agents do, what they may do, the models and the spend, on one screen (screens/control.mjs).
+  { name: 'control', path: '/control', label: 'Control', icon: 'control', group: null, key: 'k' },
   { name: 'improvements', path: '/improvements', label: 'Improvements', short: 'Improve', icon: 'improve', group: null, key: 'i' },
   { name: 'brain', path: '/brain', label: 'Brain', icon: 'brain', group: null, key: 'b' },
   // Packs and Create are flagship screens: on the rail once their feature is on (`feature`, lib/features.mjs).
