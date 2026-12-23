@@ -262,8 +262,8 @@ approvals, rules, questions, sign-in and limits are those of any session.
   unit and are never converted or ranked; a missing figure is written "Not reported".
 - **Pieces.** Files are chosen per path among the changes git lists on each copy, never from a path the page sends. A
   path comes from one result only, and the landing is all or nothing (`landings.mjs`), with Undo.
-- **The check** (`check-run.mjs`) runs a command the person typed, on each copy, one click each time: no shell, a clean
-  environment, ten minutes at most, its whole process tree stopped at the end. No agent and no schedule can start it.
+- **The check** (`check-run.mjs`) runs a command the person typed, on each copy, one click each time: no shell, the
+  person's environment without Cairn's token, ten minutes at most, its whole process tree stopped at the end. No agent and no schedule can start it.
 - **No conclusion from a few trials.** Past choices are counted per kind of task and pair of contenders. A two-sided
   sign test at 5 % must exclude chance before a habit is named (6 of 6, 8 of 9), and it is called the person's habit,
   never the better tool. Nothing in Cairn picks a tool from it.

@@ -127,7 +127,7 @@ side by side and keep one, or pieces of several.
 
 **Check them the same way.** Type the command you would run yourself (for example `npm ci && npm test`) and Cairn runs
 it on each copy, one after the other, with the time it took and what it printed. It runs code the agents just wrote,
-with your rights on this computer: nothing runs until you click, and each run takes a new click. Only programs with
+with your rights and your environment variables, as if you ran it in your terminal: nothing runs until you click, and each run takes a new click. Only programs with
 their arguments, joined by `&&`; no pipes or redirections. A copy starts without installed packages and `.env` files.
 
 **When one of them does not finish.** A tool that is not signed in says so with its sign-in button, and *Give it the
