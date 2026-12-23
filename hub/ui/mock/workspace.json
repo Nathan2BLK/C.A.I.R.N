@@ -514,7 +514,7 @@
      "contextUsed": 9600,
      "contextSize": 200000
     },
-    "live": false,
+    "live": true,
     "pending": 0,
     "question": null,
     "last": "A worktree is a second folder for the same repository, checked out on another branch.",

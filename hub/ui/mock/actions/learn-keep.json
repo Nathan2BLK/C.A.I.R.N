@@ -1,0 +1,28 @@
+{
+  "schema": "cairn.hub/1",
+  "resource": "actions/learn-keep",
+  "generatedAt": "@now(0m)",
+  "notes": [
+    "Sample data."
+  ],
+  "data": {
+    "preview": {
+      "plan": {
+        "brain": "own",
+        "shared": false,
+        "path": "Gotchas/Never edit the generated files by hand.md",
+        "also": [],
+        "text": "---\nschema_version: 1\nid: (given when it is written)\ntype: gotcha\ntitle: Never edit the generated files by hand\nsummary: Never edit the generated files by hand, run the generator.\nstatus: active\nkind: rule\nsource:\n  - session:claude-code/sample\n---\n\n# Never edit the generated files by hand\n\nNever edit the generated files by hand, run the generator.\n\n## Source\n\nSaid 3 times to Claude Code, Copilot. Kept today.\n"
+      },
+      "writes": [
+        "Gotchas/Never edit the generated files by hand.md"
+      ]
+    },
+    "result": {
+      "brain": "own",
+      "shared": false,
+      "path": "Gotchas/Never edit the generated files by hand.md",
+      "remind": true
+    }
+  }
+}

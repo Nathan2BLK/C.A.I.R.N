@@ -47,6 +47,7 @@ Generated from the output of `cairn help`, so it always matches the CLI it was b
 | [`preset`](#cairn-preset) | List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset |
 | [`compat`](#cairn-compat) | Say what becomes of your packs and brains with this Cairn, or with another version before you take it (read-only) |
 | [`policy`](#cairn-policy) | Show the organisation policy of the installed org packs and every violation of the current config |
+| [`guarantees`](#cairn-guarantees) | What Cairn promises, each one checked on this computer (read-only, offline, no model; exit 1 when a promise is broken). &lt;id> shows why, the limits and the tests behind one; journal lists every time Cairn itself went online |
 | [`team`](#cairn-team) | Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram |
 | [`hook`](#cairn-hook) | Process agent session lifecycle hooks (run by the agent tools; never fails) |
 | [`help`](#cairn-help) | Show this help, or one command's usage |
@@ -424,6 +425,15 @@ Show the organisation policy of the installed org packs and every violation of t
 
 ```text
 cairn policy [--json] [--home <dir>]
+```
+
+## cairn guarantees
+
+What Cairn promises, each one checked on this computer (read-only, offline, no model; exit 1 when a promise is broken). &lt;id> shows why, the limits and the tests behind one; journal lists every time Cairn itself went online.
+
+```text
+cairn guarantees [<id>] [--json] [--home <dir>] [--vault <dir>]
+cairn guarantees journal [on|off|clear] [--days N] [--json] [--home <dir>]
 ```
 
 ## cairn team

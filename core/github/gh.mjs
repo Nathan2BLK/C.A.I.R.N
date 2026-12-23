@@ -12,6 +12,7 @@ import { execFile } from 'node:child_process';
 import { parseJson } from '../fs/json.mjs';
 import { childEnv } from '../security/child-env.mjs';
 import { resolveExecutable } from '../security/executable.mjs';
+import { noteEgress } from '../guarantees/egress.mjs';
 
 export const GITHUB_HOST = 'github.com';
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -52,7 +53,7 @@ export function checkRepoName(name) {
   return value;
 }
 
-const MISSING = 'The GitHub CLI (gh) is not installed on this computer. It is optional: install it from https://cli.github.com so Cairn can make the repository for you, or make it yourself on GitHub.';
+export const MISSING = 'The GitHub CLI (gh) is not installed on this computer. It is optional: install it from https://cli.github.com so Cairn can make the repository for you, or make it yourself on GitHub.';
 const SIGNED_OUT = 'The GitHub CLI is installed but not signed in. Run gh auth login in a terminal (choose GitHub.com, HTTPS, and sign in with your browser), then try again.';
 
 function classify(error, stderr = '') {
@@ -77,6 +78,7 @@ function classify(error, stderr = '') {
 export function runGh(args, { run = execFile, locate = () => resolveExecutable('gh'), env = process.env, timeout = 30_000 } = {}) {
   const gh = locate();
   if (!gh) return Promise.reject(new GithubError('gh-missing', MISSING));
+  if (args[0] === 'api') noteEgress({ via: 'gh', verb: 'api', host: GITHUB_HOST }, { env });
   return new Promise((resolve, reject) => {
     run(gh, args, { timeout, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, env: ghEnv(env) }, (error, stdout, stderr) => {
       if (error) reject(classify(error, stderr));
@@ -104,6 +106,25 @@ export async function ghStatus(seams = {}) {
     // Installed, but GitHub could not be asked right now (offline, timeout): not "signed out".
     return { installed: true, signedIn: false, login: null, host: GITHUB_HOST, hint: error.message, unreachable: true };
   }
+}
+
+const FULL_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
+const REPOS_PAGE = 100;
+
+/**
+ * The repositories the signed-in account can use, last changed first, to choose one from: one read of
+ * GET /user/repos. Only what a list shows comes back: { repos: [{ name: 'owner/name', private, pushedAt,
+ * canPush, archived }], more } (`more`: GitHub holds older ones than these).
+ */
+export async function listRepos(seams = {}) {
+  const rows = parse(await runGh(apiArgs(`user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=${REPOS_PAGE}`), seams));
+  if (!Array.isArray(rows)) throw new GithubError('gh-failed', 'The GitHub CLI answered something Cairn could not read.');
+  const repos = rows.filter((row) => FULL_NAME.test(row?.full_name)).map((row) => ({
+    name: row.full_name, private: row.private === true,
+    pushedAt: Number.isNaN(Date.parse(row.pushed_at)) ? null : row.pushed_at,
+    canPush: row.permissions?.push === true && row.archived !== true, archived: row.archived === true,
+  }));
+  return { repos, more: rows.length >= REPOS_PAGE };
 }
 
 /** The repository `owner/name`, or null when it does not exist (or is not visible to this account). */

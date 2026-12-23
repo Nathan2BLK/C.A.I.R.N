@@ -57,6 +57,9 @@ export const MAINTENANCE_JOBS = Object.freeze({
     settings: { maxAgeDays: { default: 7, min: 1, max: 90, label: 'Flag a backup older than (days)' } } },
   'backup-run': { kind: 'backup-run', everyHours: 168, title: 'Back up the brain',
     detail: 'Pushes a copy of your brain to its private backup repository, with every check of a backup you start yourself: a note that looks like it holds a secret stops it. Skipped while backup is not set up.' },
+  // Off, no session is read for this: the job is asked on every pass (core/learn/learn.mjs).
+  'learn-sessions': { kind: 'learn-sessions', everyHours: 6, title: 'Learn from sessions',
+    detail: 'Reads the messages you typed to your AI tools on this computer, finds what sounds lasting (a preference, a correction, a decision, a trap) with fixed rules, and lists it in Control › Learning. Nothing is written in a brain until you say yes, and nothing leaves this computer.' },
   audit: { kind: 'audit', everyHours: 168, title: 'Run the audit',
     detail: 'Collects usage, then measures how your agents, skills and instructions are used and what they cost, so Improve has fresh findings. Changes none of your files.',
     settings: { days: { default: 30, min: 1, max: 365, label: 'Look back over (days)' } }, args: (settings) => ({ days: settings.days }) },
@@ -175,6 +178,7 @@ function summarize(id, result) {
   if (!result || typeof result !== 'object') return null;
   if (id === 'brains-pull') return `${result.updated ?? 0} updated, ${result.unchanged ?? 0} up to date, ${result.skipped?.length ?? 0} skipped`;
   if (id === 'brains-share') return result.brains?.length ? `${plural(result.shared ?? 0, 'brain')} shared, ${result.unchanged ?? 0} up to date, ${result.skipped?.length ?? 0} skipped` : 'no brain is shared from this computer';
+  if (id === 'learn-sessions') return result.on === false ? 'off: no session was read' : `${plural(result.messages ?? 0, 'message')} read, ${plural(result.found ?? 0, 'new proposal')}, ${result.waiting ?? 0} waiting for you`;
   if (id === 'brains-index') return `${plural(result.brains ?? 0, 'brain')}, ${plural(result.changed ?? 0, 'note')} changed`;
   if (id === 'usage-collect') return `${plural(result.added ?? 0, 'new usage row')}`;
   if (id === 'architecture-check') return `doctor: ${result.doctor ?? 'unknown'}; checks: ${plural(result.warnings ?? 0, 'warning')}`;

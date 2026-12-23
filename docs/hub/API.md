@@ -16,7 +16,7 @@ cairn hub [--port 4777] [--no-open] [--browser] [--home <dir>] [--vault <dir>]
 - Paths without an extension that are not files return `index.html`, so client-side routes work. A missing asset returns 404. Dot segments, backslashes, NUL bytes and links leading outside `hub/ui/` are refused.
 - Opens the default browser unless you pass `--no-open`. Ctrl+C stops the server and any running jobs.
 - The vault is resolved in this order: `--vault`, then `CAIRN_BRAIN`, then `vault` in the Cairn config, then the current directory.
-- The server makes no outbound network call of its own, with exceptions you trigger yourself: once you allow it (`usage-quota-access`), it reads the Copilot quota from `https://api.github.com/copilot_internal/user` on an explicit refresh or at most every 15 minutes (off by default; see [Copilot quota from GitHub](#copilot-quota-from-github-opt-in)); and `pack-add` or `pack-update` with a git source runs `git fetch` on the https address you typed, only when you press **Check the pack** or confirm (see [Packs from a repository](#packs-from-a-repository)); `pack-check` (Setup › Packs › **Check for updates**) runs `git ls-remote` on the address of each pack you added; `brain-remote` with `create: true` and `GET /api/github` start the GitHub CLI you already signed in (`gh api` to `github.com`, see [`GET /api/github`](#get-apigithub)); and `update-check` with `fetch: true` (Setup › Updates › **Check for updates**) runs `git fetch` on the upstream of the Cairn clone. Without `fetch`, `update-check` compares with the upstream as last fetched, and `update-apply` never fetches.
+- The server makes no outbound network call of its own, with exceptions you trigger yourself: once you allow it (`usage-quota-access`), it reads the Copilot quota from `https://api.github.com/copilot_internal/user` on an explicit refresh or at most every 15 minutes (off by default; see [Copilot quota from GitHub](#copilot-quota-from-github-opt-in)); and `pack-add` or `pack-update` with a git source runs `git fetch` on the https address you typed, only when you press **Check the pack** or confirm (see [Packs from a repository](#packs-from-a-repository)); `pack-check` (Setup › Packs › **Check for updates**) runs `git ls-remote` on the address of each pack you added; `brain-remote` with `create: true`, `GET /api/github` and `GET /api/github/repos` start the GitHub CLI of this computer (`gh api` to `github.com`, see [`GET /api/github`](#get-apigithub)), and `POST /api/github/signin` starts its own sign-in; and `update-check` with `fetch: true` (Setup › Updates › **Check for updates**) runs `git fetch` on the upstream of the Cairn clone. Without `fetch`, `update-check` compares with the upstream as last fetched, and `update-apply` never fetches.
 
 ## Packs from a repository
 
@@ -37,7 +37,7 @@ A private repository is read with your git credential manager: the hub never ask
 | Bind | `127.0.0.1` only |
 | Host check (DNS rebinding) | `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; otherwise 403 `bad_host` |
 | Every request (pages, files, `/docs`, the API) | One guard (`guardRequest` in `core/hub/server.mjs`). `Sec-Fetch-Site`, if present, must be `same-origin` or `none`, reads included (403 `bad_origin`); only a top-level navigation (`Sec-Fetch-Mode: navigate`) from elsewhere may open a page, never the API. On the API, `Origin`, if present, must be the hub origin (403 `bad_origin`). Each API route has a row in the server's route table saying whether it needs the token; a request matching no row is 404, or 405 when only the method differs |
-| Reads (`GET`) | No token, except reads that return what people wrote: `/api/brain/note`, `/api/brain/search`, `/api/brain/search/all`, `/api/agents/work/session`, `/api/agents/work/messages`, `/api/usage/session-titles`, `/api/schedules` and `/api/workspace/**` (403 `bad_token` without it). The UI sends the token on every call |
+| Reads (`GET`) | No token, except reads that return what people wrote: `/api/brain/note`, `/api/brain/search`, `/api/brain/search/all`, `/api/agents/work/session`, `/api/agents/work/messages`, `/api/usage/session-titles`, `/api/schedules`, `/api/learning` and `/api/workspace/**` (403 `bad_token` without it). The UI sends the token on every call |
 | Writes (`POST`, `PUT`) | `X-Cairn-Token` must equal the run token (403 `bad_token`); `Origin`, if present, must be the hub origin, and `Sec-Fetch-Site`, if present, must be `same-origin` or `none` (403 `bad_origin`); body must be a JSON object (400 `invalid_json`; a non-JSON `Content-Type` gets 415) of at most 64 KB (413 `body_too_large`) |
 | Headers on every response | `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `X-Frame-Options: DENY` |
 | Documentation (`/docs`) | Same headers and path rules (no dot segment, backslash or NUL; nothing outside `docs-site/dist`). The app's CSP above is unchanged; `/docs` responses get their own policy: `default-src 'self'; img-src 'self' data:; style-src 'self'; style-src-attr 'unsafe-hashes' <hashes>; script-src 'self' 'wasm-unsafe-eval' <hashes>; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. The hashes are the `sha256` of each inline script and inline style attribute of that page, computed when it is served (the site generator inlines a few). Never `'unsafe-inline'`. `'wasm-unsafe-eval'` lets the search compile its WebAssembly; it does not allow JavaScript `eval`. Other files under `/docs` get the same policy without hashes (the search runs in a worker, which takes its policy from its own response). Pages never receive the run token |
@@ -577,11 +577,31 @@ The running hub process: `version` (the code it runs), `installedVersion` (the c
 
 ### `GET /api/github`
 
-Needs `X-Cairn-Token` (it names your GitHub account). Which GitHub account the GitHub CLI on this computer is signed in to, read with `gh api --hostname github.com user` (the CLI found on `PATH`, current folder skipped, no shell, no prompt, 15 s limit; no token is read or returned): `gh` (`installed`, `signedIn`, `login`, `host`, `hint`: what to do next when it is missing or signed out; `unreachable` when GitHub could not be asked) and `links` (`newRepo`: GitHub's new-repository page with Private selected, `install`). Never an error for a missing or signed-out CLI: that is the answer. The guided setup uses it to offer **Make it for me…**.
+Needs `X-Cairn-Token` (it names your GitHub account). Which GitHub account the GitHub CLI on this computer is signed in to, read with `gh api --hostname github.com user` (the CLI found on `PATH`, current folder skipped, no shell, no prompt, 15 s limit; no token is read or returned): `gh` (`installed`, `signedIn`, `login`, `host`, `hint`: what to do next when it is missing or signed out; `unreachable` when GitHub could not be asked) and `links` (`newRepo`: GitHub's new-repository page with Private selected, `install`). Never an error for a missing or signed-out CLI: that is the answer. The guided setup, **Brain › Add** and a brain's Backup tab use it to offer **Make it for me…**.
+
+### `GET /api/github/repos`
+
+Needs `X-Cairn-Token`. The repositories that account can use, last changed first, for **Choose from my GitHub** when adding a brain: one read of `user/repos` through the GitHub CLI, made only when the person opens the list. `repos[]`: `name` (`owner/name`), `private`, `pushedAt`, `canPush`, `archived`; `more` is `true` when GitHub holds older ones than these 100. Not cached, logged or written. 409 `gh_missing` or `gh_signed_out`, 502 `gh_network`, `gh_timeout` or `gh_failed`.
+
+### `GET /api/github/signin`
+
+Needs `X-Cairn-Token`. The GitHub sign-in started from Cairn: `signin` is `null` or `{ state, url, code, message }`, `state` being `waiting`, `done`, `failed` or `cancelled`. While it waits, `code` is the one-time code the GitHub CLI printed and `url` GitHub's own page to type it on (always `https://github.com/login/device`). Both are kept in memory only and dropped when it ends.
+
+### `POST /api/github/signin`
+
+Starts it: Cairn runs `gh auth login --hostname github.com --git-protocol https --web` (fixed arguments, no shell). The GitHub CLI keeps the sign-in; Cairn never receives the token. The body is `{}`: any argument is refused (400). A second call joins the sign-in under way; it stops after 10 minutes or when the hub stops. 409 `gh_missing`, or `gh_env_token` when `GH_TOKEN` or `GITHUB_TOKEN` is set on the computer, since the GitHub CLI then uses that variable.
+
+### `POST /api/github/signin/cancel`
+
+Stops a sign-in under way. The body is `{}`.
 
 ### `GET /api/features`
 
 The feature switches (`core/features.mjs`): features that are finished but presented in a later version. `features[]`: `name`, `title`, `summary`, `target` (the version that brings it), `early` (turned on by the person, `preferences.earlyFeatures` in `config.json`, or by `CAIRN_FEATURES`) and `on`. A switched-off feature's own resources and actions answer 404 `feature_off` with `error.feature`; with `forecast-calendar` off, `usage.calendar` in the settings is kept but the forecast counts every day. An entry leaves the list in the release that brings its feature: from then on the feature is always there and has no switch. Change one with the `feature-set` action.
+
+### `GET /api/guarantees`
+
+Needs the token. What Cairn promises, each promise checked on this computer (`cairn guarantees --json`, kept for 15 seconds): `version`, `ok` (false when a promise is broken here), `summary` (a count per status), `totals` (`held`, `attention`, `broken`, `declared`, `unchecked`, `total`, `worst`) and `guarantees[]`: `id`, `title`, `promise`, `why`, `basis` (`checked-here`, `tests` or `declared`), `status` (`held`, `attention`, `broken`, `proven`, `declared` or `unchecked`), `evidence[]` (plain sentences; places and kinds, never a secret's value), `fix` (when there is something to do), `adjust`, `limits`, `proof[]` (`file`, `test`) and `said[]`. Read-only: nothing is written, nothing goes online and no model is called. See [What Cairn guarantees](../GUARANTEES.md).
 
 ### `GET /api/diagnostics`
 
@@ -590,6 +610,17 @@ The diagnostic journal (`~/.cairn/logs`, see [Troubleshooting](../TROUBLESHOOTIN
 ### `GET /api/schedules`
 
 The tasks the person scheduled ([how-to](../howto/schedule.md)). Needs the token: it returns prompts and what runs said. `paused`, `aiRunsPerDay`, `aiRunsToday`, `limits` (the ranges the form uses), `running` (`{ id, at, sessionId }` or `null`), and `tasks[]`: `id`, `name`, `kind` (`ai` or `script`), `enabled`, `cron`, `catchUp`, `ai` (`tool`, `text`, `level` = `read` or `edits`, `folder`, `agent`, `options`, `web`, `skipDirty`, `maxMinutes`, `maxBudgetUsd`) or `script` (`path`, `args`, `folder`, `sha256`, `maxMinutes`), `pausedWhy` (`failures`, `script-changed` or `null`), `failures`, `next[]` (the next three times) and `runs[]`, newest first, at most 20: `id`, `at`, `endedAt`, `trigger` (`schedule`, `catch-up`, `manual`), `status` (`running`, `done`, `failed`, `timeout`, `stopped`, `skipped`, `missed`, `interrupted`), `summary`, `error`, `refused` (requests refused), `costUsd` (or `null`), `sessionId`, `ms`. Stored in `~/.cairn/hub/schedules.json` and `schedules-state.json`; `notes` names a file or a task that cannot be used.
+
+### `GET /api/learning`
+
+What the person's sessions taught, for the Learning screen. Needs the token: it returns sentences the person typed. `on` and `everyHours` (the `learn-sessions` job), `lookedAt`, `last` (`messages`, `found`, `again`, `unreadable`, and `skipped`: how many messages were left out as `secret`, `pasted` or `instructions`), and:
+
+- `waiting[]`, most repeated first, at most 60, each at most 60 days: `id`, `kind` (`correction`, `preference`, `decision`, `gotcha`), `rule` (the fixed rule that found it), `text` (the sentence, never the message around it), `wording` and `title` (a first wording), `type`, `remind`, `firstAt`, `lastAt`, `times`, `sessions`, `tools`, `projects` (folder names) and `already` (a note of your brain that may say the same, or `null`).
+- `reminders[]`: the notes of your own brain that come back at the start of each session, or could: `note`, `title`, `text`, `project`, `state` (`on`; `changed` since you agreed, so held back; `elsewhere`: not agreed to on this computer; `off`; `missing`; `retired`; `reads-as-orders`), `again` (how often it was said once more after it was kept).
+- `doubts[]`: the notes a newer one seems to have overtaken, as `cairn brain garden` finds them (`out-of-date`): `path`, `title`, `quote`, `date`, `ageDays`, `newer`.
+- `kept` (`count`, `again`), `brains[]` a proposal can be kept in (`id`, `name`, `shared`) and `types`.
+
+Stored in `~/.cairn/learn/lessons.json`, readable by its owner only, on this computer only. No CLI command and no MCP tool reads or changes it: a tool cannot answer in the person's place.
 
 ### `GET /api/maintenance`
 
@@ -610,6 +641,7 @@ The background maintenance jobs and how the hub runs. `jobs[]`: `id`, `title`, `
 | `update-apply` | `cairn update --apply` (fast-forward, then install with backup); a background hub then restarts on the new version |
 | `brain-digest-weekly` | every 168 h by default: writes `Journal/Weekly digest YYYY-Www.md` into the main brain for the last complete ISO week (Monday to Sunday): notes created and updated that week by type, from their `created`/`updated` front matter, and the titles of the new decisions and gotchas (one labelled privacy red is counted, not named). Once per week: when the note exists nothing is written. Only into the main brain when it is a Cairn brain (schema 2); otherwise skipped with a reason. Through the brain's safe write path (secret guard, log line) |
 | `backup-watch` | every 24 h by default: reads the `cairn-backup` branch of the private brain backup remote (`cairn backup init`; `git ls-remote` and a depth-1 fetch for its date, the same remote `cairn backup run` pushes to) and sets `attention` when the last backup is older than `settings.maxAgeDays` (default 7, 1 to 90), when there is none, or when the remote cannot be read. Skipped with a reason when backup is not configured. Changes nothing |
+| `learn-sessions` | every 6 h by default: reads the messages the person typed to Claude Code, Copilot and Kiro on this computer since the last look (the last 14 days the first time) and puts what sounds lasting in the list of `GET /api/learning`. Fixed rules, no model. The switch is asked on every pass: off, no session file is opened |
 
 The scheduler checks once a minute, starts two minutes after the hub, runs one job at a time and never while another hub job runs; a job runs at most once per interval, also across restarts.
 
@@ -697,6 +729,11 @@ The body is `{ "preview"?: true, ...args }`. Unknown arguments return 400.
 | `schedule-stop` | `id` | stop the run of this task | file written |
 | `schedule-limits` | `paused`, `aiRunsPerDay` (1 to 48) | pause every task, or set how many scheduled AI runs a day are allowed | file written |
 | `maintenance-run` | `job` | job: run that maintenance job now (202, poll `/api/jobs/<id>`) | file written |
+| `learn-keep` | `id` (a proposal of `GET /api/learning`), `title` (100 characters at most), `text` (600 at most), `type` (`decision`, `gotcha`, `procedure`, `concept`, `reference`), `brain` (default `own`), `remind` (boolean, your own unshared brain only), `project` (one it was said in, or `null`) | keep a proposal as one note, through the same safe path as `cairn brain new`. The preview's `plan` holds `path`, `also` and `text`, the whole note (its id comes when it is written). Refused: hidden characters, a secret, text that reads like orders to an AI, a very similar note (409 `already_there`), a proposal already handled (404 `not_waiting`) | file written |
+| `learn-drop` | `ids` (100 at most) | never propose these again; only hashes of their words are kept | file written |
+| `learn-clear` | none | empty the list without deciding; works with the job off | file written |
+| `learn-remind` | `note` (a path in your own brain), `on` | bring a note's summary back at the start of each session, as it reads now, or stop | file written |
+| `note-still-true` | `note` | write today as the note's `verified` date | command, file written |
 | `service-autostart` | `enabled` (boolean) | turn start at sign-in on or off (`cairn service install`/`uninstall` without starting or stopping the hub). 409 `autostart_failed` with the reason | command, kind |
 | `hub-restart` | none | under `cairn service` only (else 409 `not_supervised`): the hub exits with code 75 and the supervisor starts it again with the same token | command |
 | `hub-stop` | none | stop this hub; under `cairn service`, the supervisor stops too | command |
@@ -751,6 +788,8 @@ Agent sessions driven through each tool's CLI ([how-to](../howto/workspace.md); 
 | `POST /api/workspace/sessions/<id>/answer` | `{ request, option }` | answers a permission request with one of the tool's options. A `permission.request` event carries `title` (Cairn's words), `pagesOnly` (true when the whole call is a web page to open or a web search), `command` (the tool's whole command or input, never cut), `agentNote` (the agent's own description, shown as written by the agent), `detail`, `risk` (`{ level, reason, actions }`, by Cairn's fixed rules) and `why` (what made Cairn ask or answer) |
 | `POST /api/workspace/sessions/<id>/settings` | `{ level?, confirm?, model?, option?: { id, value } }` | changes approvals (every tool; `level`: `ask`, `edits`, `plan`, `auto` or `full`. `full` needs `confirm: true`, else 400 `confirm_full_trust`, also when starting a session; it ends after an hour and `state.trustUntil` says when), the model, or one of the options the session's tool offers (`state.options`) while it runs; returns the summary. 400 `nothing_to_change` with none, 409 `unknown_option` (not offered in this session) or `option_fixed` (set when the session starts), 400 `invalid_option` (not one of its choices). The trail gets a `session.settings` or `session.options` event |
 | `GET`, `POST /api/workspace/rules` | `{ rules: { all: { <action>: "alone"\|"ask"\|"never" }, agents: { <agent>: { … } } } }` | the person's rules for agents: `{ rules, minutes }` (`minutes`: how long Full trust lasts). Actions: `outside`, `edit`, `run`, `online`, `install`, `delete`, `send`; one left out is decided by Cairn. 400 `invalid_rules` for an unknown action, answer or agent name. Stricter rules reach running sessions at once, looser ones the next time a level is chosen |
+| `GET /api/workspace/machine` | | `{ memory: { total, free, cairn }, limit, sleepAfter, sessions }`: the open sessions, each with its summary, `bytes` (its tool and the programs it started; null when the system does not say), `programs` and `canSleep`. Measured on request only |
+| `POST /api/workspace/sessions/<id>/sleep` | | closes the tool of a session that waits (`status: "asleep"`); the next `prompt` opens it again and answers `woken: true`. 409 `cannot_sleep` while it works, asks, runs in Full trust, or when its tool cannot reopen it |
 | `POST /api/workspace/sessions/<id>/interrupt` | | ends the current turn |
 | `POST /api/workspace/sessions/<id>/stop` | | stops the process tree; the history stays |
 | `POST /api/workspace/sessions/<id>/continue` | `{ text? }` | reopens an ended session in its tool (Claude Code `--resume`, ACP `session/load`) |
@@ -771,7 +810,7 @@ Agent sessions driven through each tool's CLI ([how-to](../howto/workspace.md); 
 
 Agent and model names start with a letter or digit (`--x` is refused). A session is continued only when the tool's session id matches `^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$`. At level `edits`, ACP edits are accepted without asking only for absolute paths that really lead inside the session folder (links and junctions followed) and never for `.git/`, `.claude/`, `.kiro/`, `.vscode/`, `.github/workflows/`, `.husky/`, `.mcp.json`, `.env*`, `package.json` and similar tool config files (`core/security/edit-scope.mjs`); those are asked. Agent processes, git and every other child get an environment without the hub token.
 
-Errors: 400 for a bad folder (relative, missing, the home folder or a folder that contains it, a drive root, Cairn's state), tool, level, agent, model or budget; 404 for an unknown session; 409 when the tool is not found, the session is not running or cannot continue; 429 past 8 live sessions.
+Errors: 400 for a bad folder (relative, missing, the home folder or a folder that contains it, a drive root, Cairn's state), tool, level, agent, model or budget; 404 for an unknown session; 409 when the tool is not found, the session is not running or cannot continue; 429 past the open sessions allowed (`workspace.openLimit` in the hub settings: 4, 8, 12 or 16; 8 at first).
 
 ## Tests
 

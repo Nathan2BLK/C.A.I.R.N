@@ -64,6 +64,7 @@ cairn audit                 # deterministic audit: budgets, unused agents and sk
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
 cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model
 cairn policy                # the organisation policy of the installed org packs, and every violation
+cairn guarantees            # what Cairn promises, each promise checked on this computer (read-only, offline, no model)
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
 cairn mcp serve             # the brain over MCP (the tools start it; see Agent and MCP tools)
@@ -94,6 +95,17 @@ cairn verify kiro --json  # one tool: copilot, vscode, kiro, claude-code or code
 VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
 
 `cairn verify` never starts a tool. `cairn verify --live claude-code` does: it runs `claude -p` once on the light-tier model and passes only when the transcript shows a real call to the cairn `brain_search` tool. It spends model credits, so without `--yes` it only prints the exact command, the model and the estimated cost (about $0.02 to $0.10 on Haiku, capped at $0.50) and exits 2; it never runs in CI. Failures are named (`not-signed-in`, `tool-not-called`, `timeout`...) with a fix, and the cost and tokens of the run are reported. Copilot CLI, VS Code and Kiro say *not supported yet*: Copilot CLI has a non-interactive mode, but its JSON events are not documented, so a tool call cannot be proven from them. Details: [Claude Code](/docs/use/tools/claude-code/).
+
+### Check what Cairn promises
+
+```powershell
+cairn guarantees                          # every promise, checked on this computer
+cairn guarantees work-repos-clean         # one promise: why it exists, its limits, what you can adjust, the tests behind it
+cairn guarantees journal                  # every time Cairn itself went online in the last 30 days (--days N)
+cairn guarantees journal off              # stop keeping that list (on turns it back on, clear empties it)
+```
+
+`cairn guarantees` reads only: it changes nothing, stays offline and calls no model. Each promise ends up in one state: **held** (looked, and it holds here), **to look at** (it holds for what Cairn does, and something on this computer deserves your eye: a file of your team changed since you approved it, a key left in a tool's settings by another program), **broken** (it does not hold here; the command exits 1 and says what to do), or **nothing to check yet**. Promises with nothing to look at on a computer name the tests that hold them, and a rule that is only an instruction to a model is listed as **words only**. In the app the same list is on **Control**, **Guarantees**. The whole list, with what each promise does not cover, is in [What Cairn guarantees](/docs/reference/guarantees/).
 
 ### What each tool really applies
 
@@ -240,6 +252,28 @@ cairn brain capture "..." --brain team --json                            # a reg
 - **Type**: only from `--type`, or from an explicit prefix at the start of the text: `TODO` makes a `work-item`, and `<Type>:` (for example `Decision:`, `Gotcha:`, `Procedure:`, `Reference:`, `Person:`, `Work-item:`) makes that type; the prefix is then left out of the title and summary. The output names the rule that matched (`starts with "Decision:"`), or says that none did and the note stays untyped. Nothing else is guessed.
 - **Where**: without `--type`, always the Inbox (`roles.inbox`, `Inbox` by default), even when a prefix gave the type: the Inbox is the raw layer, sorted later, never linted or indexed. There a note may have no type yet, a summary shorter than 40 characters or no source; each of these is listed (`relaxed`), never hidden. A name already taken in the Inbox gets a number (`Buy milk 2.md`). With `--type`, the note is filed in its type's folder and validated like `brain new`: a 40 to 200 character summary, a `--source` for decisions, gotchas, concepts, references, procedures and systems, and the duplicate check.
 - **Labels**: the zone's labels when the vault has zones, otherwise `restricted` / `orange`, `personal`. Text that looks like a secret is refused before anything is written or previewed.
+
+### Learn from what you tell your tools
+
+You correct a tool, it says sorry, and next week you say the same thing again. **Learning** (in Control) finds those sentences and offers to keep them.
+
+Turn on **Learn from my sessions**. Every six hours Cairn reads the messages **you typed** to Claude Code, Copilot and Kiro on this computer (the last 14 days the first time) and looks for what sounds lasting: a correction ("never edit the generated files by hand"), a preference, a decision, a trap. It uses fixed rules in English and French: no AI is asked, no token is spent and nothing leaves the computer. Messages with a password or a key in them, long or pasted ones, and those that read like orders to an AI are left out and counted on the screen.
+
+Each find waits for your answer:
+
+- **Keep…** shows the whole note as it will be written. Change the words, the title, the kind of note or the brain; your own brain is chosen unless you say otherwise, and a shared one says who will read it. The note names the sessions it came from.
+- **Drop**: never proposed again.
+- **Bring it back at the start of each session**: your tools then read the note's summary before they start, everywhere or in one project only. At most 12, inside the space the session start already uses. Only notes of your own unshared brain can come back, only with the text you agreed to on this computer: if anything changes the note, it waits for your yes again. The switch under **Comes back in every session** stops one at any time.
+
+Fixed rules miss things. On 100 test messages kept aside, about nine proposals in ten were right, and about half of the lasting sentences were found. A sentence they miss can still go in with [`cairn brain capture`](#capture-a-thought).
+
+If you still have to say something after it was kept, Learning says how often: the note is not doing its work, so word it better or bring it back at the start of sessions.
+
+The same screen lists the notes a newer note seems to have overtaken (see [`cairn brain garden`](#cairn-brain-garden)). **Still true** records that you checked it today.
+
+No Cairn command and no MCP tool can read this list or answer in your place, and a Workspace session seen touching `~/.cairn` stops and asks you, whatever its level. A tool you start outside Cairn with a free shell can still write any file of yours, this one included.
+
+The list is kept in `~/.cairn/learn`, on this computer only. Turn the switch off and no session is read any more; what waits stays until you answer or empty it.
 
 ### Seed a brain from your Claude memories
 
@@ -614,6 +648,8 @@ Old links (`#/brain?q=…`, `?note=…`) still open the notes of the brain shown
 ### `cairn brain sync`: save a brain to its remote
 
 A brain kept in a git repository is backed up only once it is pushed. The **Backup** tab of each brain's page (Brain screen, then the brain's tile) shows its backup: its remote, its branch, the notes not saved yet, the commits to push or pull, and the newest commit the remote has. **Commit and push…** previews the files, the earlier commits and the target, then commits and pushes; **Pull…** brings the remote's commits (when both sides have new ones, Cairn merges them note by note, see below); **Check the remote** only fetches. The same in a terminal:
+
+**GitHub without typing an address.** In **Brain › Add a brain › From GitHub**, press **Choose from my GitHub** to pick one of your repositories. In **Start a new one**, tick **Back it up to a private GitHub repository**: once the brain is made, Cairn shows the repository it would make and waits for your yes. A brain that has no backup yet offers the same in its **Backup** tab. All three use the GitHub CLI (`gh`); if you are signed out, **Sign in to GitHub** shows a code to type on GitHub's own page. If git cannot open a private repository afterwards, run `gh auth setup-git` once so that git uses the same sign-in.
 
 **No repository yet?** Step 4 of the guided setup sets one up. When the GitHub CLI (`gh`) is installed and signed in (`gh auth login`), **Make it for me…** previews, then makes a private, empty repository in your own account and ties the brain to it; Cairn never sees your token. Without `gh`, the step opens GitHub's new-repository page with the name and *Private* filled in. You still send the first backup yourself. See [A first brain, and its backup](/docs/use/tools/hub/#a-first-brain-and-its-backup).
 

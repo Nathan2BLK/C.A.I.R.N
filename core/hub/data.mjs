@@ -55,6 +55,7 @@ import { SCENARIO_CATALOG } from '../../hub/ui/lib/scenarios.mjs';
 import { plural } from '../plural.mjs';
 import { buildTimeline } from '../brain/timeline.mjs';
 import { readAdaptation } from '../brain/adapt.mjs';
+import { LEARN_JOB, learningView } from '../learn/learn.mjs';
 import { brainGraph } from '../brain/graph.mjs';
 import { PACK_ITEM_KINDS, packItem } from '../pack-item.mjs';
 import { applyPull, applyPush, fetchBrain } from '../brain/sync.mjs';
@@ -1280,6 +1281,15 @@ export class HubData {
     const item = packItem(record, kind, name);
     if (!item) throw new HubError(404, 'not_found', `Pack ${pack} has no ${kind}${name ? ` ${name}` : ''} to show`);
     return { notes: item.cut ? ['Long text: only the start is shown.'] : [], data: item };
+  }
+
+  // GET /api/learning: what the sessions taught, what comes back at the start of one, and the notes a newer one
+  // seems to have overtaken (core/learn/learn.mjs). It holds words the person typed: the route asks for the token.
+  async learning() {
+    const args = { vault: this.vault ?? null };
+    const view = await this.offThread('learning-view', args, () => learningView({ home: this.home, ...args }));
+    const { enabled, everyHours } = readMaintenanceConfig(this.home).jobs[LEARN_JOB];
+    return { notes: view.problem ? ['the list of proposals cannot be read; it starts empty'] : [], data: { on: enabled, everyHours, ...view } };
   }
 
   // GET /api/brain/graph?brain=: the brain explorer's map (core/brain/graph.mjs): every note the screen may show,

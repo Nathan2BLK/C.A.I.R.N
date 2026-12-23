@@ -940,4 +940,16 @@ button.kpi + .kpi, .kpi + button.kpi { border-left: 1px solid var(--line); }
 .sgn-code { display: flex; align-items: center; gap: var(--p-space-2); }
 .sgn-code code { font-size: var(--p-text-md); letter-spacing: 0.06em; }
 .sgn-acts { display: flex; flex-wrap: wrap; gap: var(--p-space-2); justify-content: flex-end; }
+/* GitHub in the Brains screens (components/github-connect.mjs). */
+.gh-connect { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--p-space-3); align-items: center; }
+.gh-connect p, .gh-panel > p { margin: 0; }
+.gh-panel { display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-3) var(--p-space-4); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }
+.gh-picker, .gh-repos, .gh-make { display: flex; flex-direction: column; gap: var(--p-space-2); align-items: stretch; }
+.gh-picker > .btn { align-self: flex-start; }
+.gh-repo-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.gh-repo { display: flex; align-items: center; gap: var(--p-space-2); width: 100%; min-height: 36px; padding: var(--p-space-1) var(--p-space-2); border: 0; border-radius: var(--p-radius-sm); background: none; color: var(--text); font: inherit; font-size: var(--p-text-sm); text-align: left; cursor: pointer; }
+.gh-repo:hover { background: var(--accent-soft); }
+.gh-repo:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gh-repo-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .gh-connect { grid-template-columns: 20px minmax(0, 1fr); } .gh-connect .sgn-acts { grid-column: 2; justify-content: flex-start; } }
 @media (max-width: 640px) { .sgn-row { grid-template-columns: 20px minmax(0, 1fr); } .sgn-acts { grid-column: 2; justify-content: flex-start; } }

@@ -19,6 +19,7 @@ export const PAGES = [
   { src: 'docs/BENCHMARK.md', slug: 'reference/brain-benchmark' },
   { src: 'docs/PERFORMANCE.md', slug: 'reference/hub-performance' },
   { src: 'docs/AUDIT.md', slug: 'reference/audit' },
+  { src: 'docs/GUARANTEES.md', slug: 'reference/guarantees' },
   { src: 'docs/THREAT-MODEL.md', slug: 'reference/threat-model' },
   { src: 'docs/SECURITY-STANDARDS.md', slug: 'reference/security-standards' },
   { src: 'docs/security/AUDIT-2026-12.md', slug: 'reference/security-audit-2026-12' },

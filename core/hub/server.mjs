@@ -22,7 +22,9 @@ import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
 import { readWhatsNew } from '../release/whats-new.mjs';
 import { HUB_SCHEMA, HubError, redactHome, toHubError } from './util.mjs';
 import { featureStates } from '../features.mjs';
-import { githubView } from './github.mjs';
+import { guaranteesView } from '../guarantees/check.mjs';
+import { GithubSignIn } from '../github/signin.mjs';
+import { githubReposView, githubSignInView, githubView } from './github.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
 import { LAUNCH_COOKIE, LAUNCH_PARAM, LOCKED_PAGE, cookieValue, launchKey, launchPage, launchUrl, sameLaunchKey } from './launch.mjs';
@@ -176,6 +178,7 @@ export function createHub({
   const workspace = createWorkspaceRoutes({ home, ...workspaceSeams });
   schedules = new TaskScheduler({ home, manager: () => workspace.manager, busy: () => jobs.list().some((job) => job.status === 'running'), ...(now ? { now } : {}), ...scheduleOptions });
   const context = { home, data, jobs, schedules, workspace, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen };
+  const githubSignIn = new GithubSignIn(brainRepos?.gh);
   const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
   let port = null;
 
@@ -252,6 +255,11 @@ export function createHub({
   const read = (resource, action) => async ({ params, match, res }) => envelope(res, resource, await action(params, match));
   const days = (params, fallback, max, min = 1) => intParam(params.get('days'), 'days', { min, max, fallback });
   const limit = (params, fallback) => intParam(params.get('limit'), 'limit', { min: 1, max: 50, fallback });
+  // Cairn starts gh's sign-in with its own fixed command: the request says only start or cancel.
+  const signInVerb = (verb) => async ({ req, res }) => {
+    if (Object.keys(await readBody(req) ?? {}).length) throw new HubError(400, 'bad_request', 'The GitHub sign-in takes no argument.');
+    return envelope(res, 'github/signin', githubSignInView(githubSignIn, verb));
+  };
   const workspaceRoute = ({ path, method, params, req, res }) => workspace.handle({ path, method, params, req, res, readBody, envelope });
 
   // Every API route and who may call it. A request that matches no row is 404 (405 when only the method
@@ -275,12 +283,17 @@ export function createHub({
     { method: 'GET', path: '/api/agents', auth: 'open', handle: read('agents', () => data.agents()) },
     { method: 'GET', path: '/api/author', auth: 'open', handle: read('author', () => authorView(home)) },
     // The feature switches (core/features.mjs): what this version shows, what waits for a later one.
+    { method: 'GET', path: '/api/guarantees', auth: 'token', handle: read('guarantees', () => guaranteesView({ home, vault })) },
     { method: 'GET', path: '/api/features', auth: 'open', handle: read('features', () => ({ notes: [], data: { features: featureStates({ home }) } })) },
     { method: 'GET', path: '/api/agents/work', auth: 'open', handle: read('agents/work', (params) => data.work(days(params, 30, 90), toolParam(params.get('tool'), { all: true }))) },
     { method: 'GET', path: '/api/agents/work/session', auth: 'token', handle: read('agents/work/session', (params) => data.workSession(toolParam(params.get('tool')), params.get('id') ?? '')) },
     { method: 'GET', path: '/api/agents/work/messages', auth: 'token', handle: read('agents/work/messages', (params) => data.workMessages(toolParam(params.get('tool')), params.get('id') ?? '')) },
     // The GitHub account the GitHub CLI is signed in to (read by `gh api user`; no token passes through Cairn).
     { method: 'GET', path: '/api/github', auth: 'token', handle: read('github', () => githubView({ seams: brainRepos?.gh })) },
+    { method: 'GET', path: '/api/github/repos', auth: 'token', handle: read('github/repos', () => githubReposView({ seams: brainRepos?.gh })) },
+    { method: 'GET', path: '/api/github/signin', auth: 'token', handle: read('github/signin', () => githubSignInView(githubSignIn)) },
+    { method: 'POST', path: '/api/github/signin', auth: 'token', handle: signInVerb('start') },
+    { method: 'POST', path: '/api/github/signin/cancel', auth: 'token', handle: signInVerb('cancel') },
     { method: 'GET', path: '/api/brain/context', auth: 'open', handle: read('brain/context', () => data.brainContext()) },
     { method: 'GET', path: '/api/brain/search', auth: 'token', handle: read('brain/search', (params) => data.brainSearch({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 10), brain: params.get('brain') ?? '' })) },
     { method: 'GET', path: '/api/brain/search/all', auth: 'token', handle: read('brain/search/all', (params) => data.brainSearchAll({ q: params.get('q') ?? '', type: params.get('type') ?? '', limit: limit(params, 20) })) },
@@ -296,6 +309,8 @@ export function createHub({
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
     // Scheduled tasks hold what the person wrote and what the runs answered: the read needs the token.
     { method: 'GET', path: '/api/schedules', auth: 'token', handle: read('schedules', () => { const { notes, ...view } = schedules.view(); return { notes, data: view }; }) },
+    // Words the person typed to their tools, waiting for a yes: the read needs the token.
+    { method: 'GET', path: '/api/learning', auth: 'token', handle: read('learning', () => data.learning()) },
     // The diagnostic journal: on or off, size, and the problems it recorded (codes and counts only).
     { method: 'GET', path: '/api/diagnostics', auth: 'open', handle: read('diagnostics', () => ({ notes: [], data: { path: logsDir(home), ...logStatus(home), summary: summarizeJournal(home) } })) },
     { method: 'GET', path: '/api/jobs', auth: 'open', handle: read('jobs', () => ({ notes: [], data: { jobs: jobs.list() } })) },
@@ -482,6 +497,7 @@ export function createHub({
   async function close() {
     schedules.stop();
     workspace.stopAll();
+    githubSignIn.stop();
     maintenance.stop();
     jobs.stop();
     await new Promise((resolvePromise) => {

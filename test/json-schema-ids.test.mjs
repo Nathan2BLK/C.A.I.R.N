@@ -52,6 +52,8 @@ const RUNS = {
   'new list': ['new', 'list', '--json'],
   'new guide': ['new', 'guide', '--json'],
   'compat': ['compat', '--json'],
+  'guarantees': ['guarantees', '--json'],
+  'guarantees journal': ['guarantees', 'journal', '--json'],
   'recipe list': ['recipe', 'list', '--json'],
   'pack migrate': ['pack', 'migrate', 'test/fixtures/packs/example-org', '--json'],
   'logs': ['logs', '--json'],

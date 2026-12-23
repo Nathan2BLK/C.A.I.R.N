@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { childEnv } from './child-env.mjs';
 import { requireExecutable } from './executable.mjs';
+import { noteGitEgress } from '../guarantees/egress.mjs';
 
 // No hooks folder: git looks for <hooksPath>/<hook> and finds nothing. On POSIX /dev/null is a device, never
 // a folder. On Windows "/dev/null" means <drive>:\dev\null, a folder any local user may create on C:\, so
@@ -220,6 +221,7 @@ function plan(cwd, args, { env, symlinks = true, hooks = false, check = true } =
  */
 export function git(cwd, args, { timeout = 120_000, input, encoding = 'utf8', maxBuffer = 64 * 1024 * 1024, ...rest } = {}) {
   const { file, argv, cwd: workdir, env } = plan(cwd, args, rest);
+  noteGitEgress(cwd ?? repoOfArgs(args), args);
   return execFileSync(file, argv, {
     cwd: workdir, env, input, encoding: encoding === 'buffer' ? undefined : encoding,
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true, timeout, maxBuffer,
@@ -231,6 +233,7 @@ export function gitAsync(cwd, args, { timeout = 60_000, maxBuffer = 64 * 1024 * 
   let planned;
   try { planned = plan(cwd, args, rest); } catch (error) { return Promise.reject(error); }
   const { file, argv, cwd: workdir, env } = planned;
+  noteGitEgress(cwd ?? repoOfArgs(args), args);
   return new Promise((resolvePromise, reject) => {
     execFile(file, argv, { cwd: workdir, env, encoding: 'utf8', windowsHide: true, timeout, maxBuffer }, (error, stdout, stderr) => {
       if (error) reject(Object.assign(error, { stdout, stderr }));

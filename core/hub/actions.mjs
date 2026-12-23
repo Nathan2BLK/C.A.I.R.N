@@ -31,6 +31,7 @@ import { applyBrainRemote, applyBrainRepoCreate, brainRemotePlan, brainRepoCreat
 import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
+import { LEARN_ACTIONS, runLearnAction } from './learn-actions.mjs';
 import { runScheduleAction, SCHEDULE_ACTIONS } from './schedule-actions.mjs';
 import { MAINTENANCE_IDS, maintenanceManaged, writeMaintenanceJob } from './maintenance.mjs';
 import { APP_CHECK_REQUESTED, APP_MANAGED_MESSAGE, appManaged, requestAppUpdateCheck } from '../install/update.mjs';
@@ -166,7 +167,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-modules', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-modules', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, ...LEARN_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -707,6 +708,7 @@ export async function runAction(name, body, hub) {
     return { status: 200, notes: [restart ? 'the hub restarts in a few seconds; this page reloads by itself' : 'the hub stops in a moment'], data: { action: name, preview: false, result: { [restart ? 'restarting' : 'stopping']: true } } };
   }
   if (SCHEDULE_ACTIONS.includes(name)) return runScheduleAction(name, body, hub, preview);
+  if (LEARN_ACTIONS.includes(name)) return runLearnAction(name, body, hub, preview);
   if (name === 'maintenance-set') {
     checkKeys(name, body, ['job', 'enabled', 'everyHours', 'cron', 'settings']);
     const job = requireString(body, 'job');
