@@ -230,7 +230,7 @@ export function buildMerge(path, theirsRef, { git = safeGit, subject = null } = 
 export function mergeBrain(path, theirsRef = '@{upstream}', { git = safeGit, subject = null } = {}) {
   const run = () => {
     const merge = buildMerge(path, theirsRef, { git, subject });
-    git(path, ['merge', '--ff-only', '--quiet', merge.commit]);
+    git(path, ['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', merge.commit]);
     return { ...merge, before: merge.ours };
   };
   // Cairn's own writes wait (and a brain made by a newer Cairn is refused). A folder without _brain has no lock.

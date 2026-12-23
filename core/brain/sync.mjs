@@ -30,6 +30,9 @@ const trimmed = (git) => (cwd, args, options) => String(git(cwd, args, options))
 
 /** The last line git wrote, without any login a URL may carry. */
 export function gitError(error) {
+  // Git's own last line is only "Aborting": what matters is which files it refused to replace.
+  const files = [...String(error?.stderr ?? '').matchAll(/would be overwritten by merge:\n((?:\t.*\n?)+)/g)].flatMap((match) => match[1].split('\n').map((line) => line.trim()).filter(Boolean));
+  if (files.length) return `${files.length === 1 ? 'your file' : 'your files'} would be overwritten by what comes in, so nothing changed: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ', …' : ''} (rename or save yours first)`;
   const text = String(error?.stderr || error?.message || error).trim().split('\n').filter(Boolean).at(-1) ?? 'git failed';
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/gi, '$1');
 }
@@ -540,7 +543,8 @@ function bringUpstream(brain, run, git) {
   const [behind, ahead] = run(brain.path, ['rev-list', '--left-right', '--count', '@{upstream}...HEAD']).split(/\s+/).map(Number);
   if (!behind) return { behind, merge: null };
   if (!ahead) {
-    run(brain.path, ['merge', '--ff-only', '--quiet', '@{upstream}']);
+    // A file this computer ignores is never replaced by one of the same name that comes in: git stops instead.
+    run(brain.path, ['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', '@{upstream}']);
     return { behind, merge: null };
   }
   if (brain.format === 'foreign') throw new Error(`diverged: ${ahead} local and ${behind} remote commits in a brain Cairn does not write to; merge them in a terminal`);
@@ -560,8 +564,12 @@ function message(raw, brain) {
  * Private (privacy-red) notes: see PRIVATE_NOTES. `keepPrivateLocal: true` applies the 'local' rule
  * to this push only (the person picked "Push without my private notes"). `visibility` is a test seam:
  * (url) => { visibility }, the anonymous remote check by default (only run when a red note is outgoing).
+ *
+ * `unattended: true` is a push nobody looks at (collaboration.mjs): a red note never leaves, whatever the
+ * brain, its card or its .gitattributes say about encryption, since anyone who writes in the brain can change
+ * those. `leaveOut` names files this push leaves alone.
  */
-export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null } = {}) {
+export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null, unattended = false, leaveOut = [] } = {}) {
   const state = brainGitState(brain.path, { git });
   const id = brain.id;
   const commitMessage = message(asked, brain);
@@ -574,13 +582,14 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
   if (!state.hasRemote) return block('this brain has no remote yet: add one (git remote add origin <url>) to back it up');
   if (state.detached) return block('the brain is not on a branch (detached HEAD)');
   if (state.conflicts) return block('the brain has unresolved merge conflicts');
+  const left = new Set(leaveOut);
   const allFiles = (state.changeCount > MAX_LISTED
     ? parseStatus(optional(() => git(brain.path, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])) ?? '')
-    : state.changes);
+    : state.changes).filter((change) => !left.has(change.path));
   if (!allFiles.length && !state.ahead && state.upstream) return block(state.behind ? `nothing to push; the remote has ${commits(state.behind)} this brain does not have: pull` : 'nothing to push: the remote already has everything');
   // The registry line wins over the brain's own card (the main vault has only its card).
   const askedRule = brain.privateNotes ?? brain.card?.privateNotes;
-  const rule = keepPrivateLocal ? 'local' : PRIVATE_NOTES.includes(askedRule) ? askedRule : 'auto';
+  const rule = keepPrivateLocal || unattended ? 'local' : PRIVATE_NOTES.includes(askedRule) ? askedRule : 'auto';
   const declared = brain.encryption ?? brain.card?.encryption;
   const label = declared && declared !== 'none' ? declared : null;
   const detected = detectEncryption(brain.path);
@@ -612,7 +621,7 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
   // A git-crypt label is checked against .gitattributes; sops, age and other labels cannot be checked per file and are trusted.
   const cryptCovered = red.length && (label === 'git-crypt' || detected === 'git-crypt') ? gitCryptFiles(brain.path, red, git) : new Set();
   const trustLabel = Boolean(label) && label !== 'git-crypt';
-  const encryptedOnRemote = (file) => trustLabel || cryptCovered.has(file) || ENCRYPTED_FILE.test(file);
+  const encryptedOnRemote = (file) => !unattended && (trustLabel || cryptCovered.has(file) || ENCRYPTED_FILE.test(file));
   let remote = null;
   const remoteCheck = () => {
     if (remote) return remote;
@@ -683,15 +692,26 @@ export function pushPlan(brain, { message: asked, git = runGit, keepPrivateLocal
 }
 
 /** Commit everything the plan listed and push it. Re-checks first: anything new since the preview is checked too. */
-export function applyPush(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null } = {}) {
-  const plan = pushPlan(brain, { message: asked, git, keepPrivateLocal, visibility });
+export function applyPush(brain, { message: asked, git = runGit, keepPrivateLocal = false, visibility = null, unattended = false, leaveOut = [] } = {}) {
+  const options = { message: asked, git, keepPrivateLocal, visibility, unattended, leaveOut };
+  const plan = pushPlan(brain, options);
   if (plan.blocked) throw Object.assign(new Error(`Refused: ${plan.blocked}.`), { code: 'refused', plan });
   const run = trimmed(git);
   const kept = plan.privateNotes?.keptLocal ?? [];
   let committed = null;
   let merge = null;
   try {
-    if (plan.files.length) {
+    if (plan.files.length && unattended) {
+      // Only the files that were checked: one that appears meanwhile waits for the next run.
+      const names = [...new Set(plan.files.flatMap((change) => [change.path, ...(change.from ? [change.from] : [])]))];
+      const only = ['--pathspec-from-file=-', '--pathspec-file-nul'];
+      const input = `${names.join('\0')}\0`;
+      run(brain.path, ['--literal-pathspecs', 'add', '-A', ...only], { input });
+      run(brain.path, ['--literal-pathspecs', 'commit', '--quiet', '--only', '-m', plan.message, ...only], { input });
+      committed = run(brain.path, ['rev-parse', 'HEAD']);
+      const saved = pushPlan(brain, options);
+      if (saved.problems.length) throw Object.assign(new Error(`Refused: ${saved.blocked}`), { code: 'refused' });
+    } else if (plan.files.length) {
       run(brain.path, ['add', '-A', '--', '.', ...kept.map((file) => `:(exclude,literal)${file}`)]);
       // A kept note that was staged before (by hand) is unstaged, so it cannot slip into this commit.
       if (kept.length) optional(() => run(brain.path, ['rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...kept.filter((file) => !isTracked(brain.path, file, git))]));
@@ -705,7 +725,7 @@ export function applyPush(brain, { message: asked, git = runGit, keepPrivateLoca
         if (brought.merge) {
           merge = addMerge(merge, brought.merge);
           // The merged notes are checked like any other before they leave.
-          const again = pushPlan(brain, { message: asked, git, keepPrivateLocal, visibility });
+          const again = pushPlan(brain, options);
           if (again.problems.length) throw Object.assign(new Error(`Refused: ${again.blocked}`), { code: 'refused' });
         }
         try {
@@ -724,7 +744,7 @@ export function applyPush(brain, { message: asked, git = runGit, keepPrivateLoca
   }
   // New private notes kept on this computer stop showing as changes.
   const untrackedKept = kept.filter((file) => !isTracked(brain.path, file, git));
-  if (untrackedKept.length) optional(() => keepOutOfGit(brain.path, untrackedKept, { git }));
+  if (untrackedKept.length && !unattended) optional(() => keepOutOfGit(brain.path, untrackedKept, { git }));
   return { id: plan.id, committed, files: plan.files.length, commits: plan.commits.length + (committed ? 1 : 0), target: plan.target, keptLocal: kept, merge, state: brainGitState(brain.path, { git }) };
 }
 
@@ -751,6 +771,18 @@ export function applyPull(brain, { git = runGit } = {}) {
   try {
     const { behind, merge } = bringUpstream(brain, run, git);
     return { id: brain.id, pulled: behind, merge, state: brainGitState(brain.path, { git }) };
+  } catch (error) {
+    throw Object.assign(new Error(`Not pulled: ${gitError(error)}.`), { code: 'pull_failed' });
+  }
+}
+
+/**
+ * Bring the remote's commits while files wait here on purpose (private notes, files left out of a push). Git
+ * refuses when one of them would be touched, and nothing changes then.
+ */
+export function receive(brain, { git = runGit } = {}) {
+  try {
+    return bringUpstream(brain, trimmed(git), git);
   } catch (error) {
     throw Object.assign(new Error(`Not pulled: ${gitError(error)}.`), { code: 'pull_failed' });
   }
