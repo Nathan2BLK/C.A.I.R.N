@@ -7,7 +7,7 @@
 // Levels: ask, edits and plan as before; `auto` (Assisted): low risk goes ahead, the rest asks; `full` (Full
 // trust): everything goes ahead for a limited time. The person's "ask me" and "never" hold at every level.
 // These are limits on what is approved, not a sandbox: what a tool allows by its own settings never asks Cairn.
-import { commandRefusal } from '../security/command-scope.mjs';
+import { commandRefusal, secretFile } from '../security/command-scope.mjs';
 import { editRefusal } from '../security/edit-scope.mjs';
 import { isInside, pathApi, realPathOf } from '../security/real-path.mjs';
 import { hasStrictRule, ruleFor, strictest } from '../../hub/ui/lib/autonomy-rules.mjs';
@@ -15,13 +15,17 @@ import { hasStrictRule, ruleFor, strictest } from '../../hub/ui/lib/autonomy-rul
 /** How long Full trust lasts before Cairn goes back to the level before it. */
 export const FULL_TRUST_MINUTES = 60;
 
-// What a command does, read from the whole text: a word found anywhere counts, so quoting or chaining hides nothing.
+// What a command does, read from the whole text and again without its quotes: a word found anywhere counts, so
+// quoting or chaining does not hide it. A command built from pieces can still hide what it does.
 const COMMAND_SIGNS = [
-  ['send', /\bgit(?:\.exe)?\b[^\n;|&]*\bpush\b|\b(?:npm|pnpm|yarn|cargo|gem|poetry|twine|vsce)\b[^\n;|&]*\b(?:publish|upload|push)\b|\bdocker\b[^\n;|&]*\bpush\b|\bgh\b[^\n;|&]*\b(?:create|merge|comment|edit|close|review|upload|api)\b|\b(?:scp|sftp|rsync|ftp|sendmail|mailx?|nc|ncat|netcat|ssh)\b|\bsend-mailmessage\b|\bcurl\b[^\n;|&]*\s(?:-d|-F|-T|--data\S*|--form\S*|--upload-file|--json|-X\s*(?:POST|PUT|PATCH|DELETE)|--request)|\bwget\b[^\n;|&]*--(?:post|body|method)|\b(?:invoke-webrequest|invoke-restmethod|iwr|irm)\b[^\n;|&]*-(?:method|body|infile)|\b(?:deploy|terraform\s+apply|kubectl\s+(?:apply|delete)|aws|gcloud|az)\b/i, 'It sends or publishes something outside this computer.'],
-  ['delete', /(?:^|[\s;|&('"`/\\])(?:rm|rmdir|rd|del|erase|unlink|shred|remove-item|ri|clear-content|format|mkfs\S*|dd|truncate)(?:\.exe)?(?=[\s"'`)]|$)|\s-delete\b|\bgit\b[^\n;|&]*\b(?:clean|reset|restore|stash|rebase|filter-branch|gc|prune)\b|\bgit\b[^\n;|&]*\bcheckout\s+(?:--|\.)|\bgit\b[^\n;|&]*\bbranch\b[^\n;|&]*\s-(?:D|d|-delete)|\bdrop\s+(?:table|database)\b|\brmtree\b|\brmSync\b/i, 'It deletes files or throws changes away.'],
+  ['send', /\bgit(?:\.exe)?\b[^\n;|&]*\bpush\b|\b(?:npm|pnpm|yarn|cargo|gem|poetry|twine|vsce)\b[^\n;|&]*\b(?:publish|upload|push)\b|\bdocker\b[^\n;|&]*\bpush\b|\bgh\b[^\n;|&]*\b(?:create|merge|comment|edit|close|reopen|ready|review|upload|api|run|set|delete|sync|fork)\b|(?<![.\w-])(?:scp|sftp|rsync|ftp|sendmail|mailx?|nc|ncat|netcat|ssh)\b|\bsend-mailmessage\b|\bhttps?\b\s+(?:post|put|patch|delete)\b|\bwget\b[^\n;|&]*--(?:post|body|method)|\b(?:invoke-webrequest|invoke-restmethod|iwr|irm)\b[^\n;|&]*-(?:method|body|infile)|\b(?:deploy|terraform\s+apply|kubectl\s+(?:apply|delete)|aws|gcloud|az|vercel|netlify|flyctl|heroku|wrangler|firebase)\b/i, 'It sends or publishes something outside this computer.'],
+  ['delete', /(?:^|[\s;|&('"`/\\])(?:rm|rmdir|rd|del|erase|unlink|shred|remove-item|ri|clear-content|format|mkfs\S*|dd|truncate)(?:\.exe)?(?=[\s"'`)]|$)|\s-delete\b|\bgit\b[^\n;|&]*\b(?:clean|reset|restore|stash|rebase|filter-branch|gc|prune)\b|\bgit\b[^\n;|&]*\bcheckout\s+(?!-b\b|[\w./-]+\s*(?:$|[\n;|&]))|\bgit\b[^\n;|&]*\bswitch\b[^\n;|&]*\s(?:-f|--force|--discard)|\b(?:rimraf|del-cli)\b|\bgit\b[^\n;|&]*\bbranch\b[^\n;|&]*\s-(?:D|d|-delete)|\bdrop\s+(?:table|database)\b|\brmtree\b|\brmSync\b/i, 'It deletes files or throws changes away.'],
   ['install', /\b(?:npm|pnpm|yarn|bun)\b[^\n;|&]*\b(?:install|i|add|ci|update|upgrade|link|dlx|create|exec)\b|\b(?:pip3?|pipx|uv|conda|brew|apt|apt-get|dnf|yum|pacman|winget|choco|scoop|gem|cargo|go|dotnet|code|install-module|install-package|msiexec|dpkg)\b[^\n;|&]*\b(?:install|add|get|sync)\b|\b(?:npx|uvx|bunx)\b|\binstall-(?:module|package)\b|\bmsiexec\b/i, 'It installs or downloads a program.'],
   ['online', /\b(?:curl|wget|invoke-webrequest|invoke-restmethod|iwr|irm|start-bitstransfer|telnet|ping|nslookup|dig)\b|\bhttps?:\/\/|\bgit\b[^\n;|&]*\b(?:clone|fetch|pull|submodule|ls-remote)\b/i, 'It goes online.'],
 ];
+// Case matters here: `-f` fails quietly, `-F` sends a form.
+const CURL_SENDS = /\bcurl(?:\.exe)?\b[^\n;|&]*\s(?:-[A-Za-z]*[dFT]|--(?:data|form|json|upload-file|url-query)|-[A-Za-z]*X\s*["']?(?!GET\b|HEAD\b)\w|--request[\s=]+["']?(?!GET\b|HEAD\b)\w)/;
+const ELSEWHERE = /(?:^|[\s"'=:,(])(?:~|\/(?!dev\/null\b|[a-z?]{1,2}(?:\s|$))|[A-Za-z]:[\\/]|\.\.(?:[\\/]|\s|$)|\$\{?HOME\b|\$env:|%\w+%)/i;
 const RIGHTS = /(?:^|[\s;|&('"`/\\])(?:sudo|doas|su|runas|chmod|chown|icacls|takeown|setx|reg|regedit|schtasks|crontab|systemctl|launchctl|set-executionpolicy)(?:\.exe)?(?=[\s"'`)]|$)/i;
 
 // Tools of a connected service, by the words of their name. An unknown word is never read as harmless.
@@ -44,6 +48,20 @@ const RANK = { low: 0, medium: 1, high: 2 };
 
 /** Questions an agent puts to the person, and plans it wants approved: nobody answers for them. */
 const FOR_THE_PERSON = new Set(['AskUserQuestion', 'ExitPlanMode']);
+
+const unquoted = (text) => text.replace(/["'`^\\]/g, '');
+const signsOf = (text) => COMMAND_SIGNS.filter(([action, pattern]) => pattern.test(text) || pattern.test(unquoted(text)) || (action === 'send' && CURL_SENDS.test(text)));
+
+/** A tool named "query" or "get" can still write: what its input asks for counts too. */
+function inputSigns(input) {
+  const text = String(input ?? '');
+  const signs = new Set();
+  if (/\b(?:delete\s+from|drop\s+(?:table|database|schema|view|index|column|user|role)|truncate\s+(?:table\s+)?\w+)\b/i.test(text)) signs.add('delete');
+  if (/\b(?:insert\s+into|update\s+\S+\s+set|merge\s+into|alter\s+(?:table|database|user|role)|create\s+(?:or\s+replace\s+)?(?:table|database|schema|function|view|trigger|user|role)|grant\s+\w+)\b|(?:^|["\s])mutation\b[^"]*\{/i.test(text)) signs.add('edit');
+  if (/"method"\s*:\s*"(?:post|put|patch|delete)"/i.test(text)) signs.add('send');
+  if (/\bhttps?:\/\//i.test(text)) signs.add('online');
+  return signs;
+}
 
 function insideRead(cwd, paths, seams) {
   if (!paths.length) return false;
@@ -69,20 +87,24 @@ export function assess({ kind, name = null, title = null, paths = [], command = 
     if (refusal === null) found = result(['run'], 'low', 'Everyday work inside the session folder.');
     else {
       const text = String(command ?? '');
-      const signs = COMMAND_SIGNS.filter(([, pattern]) => pattern.test(text));
-      const rights = RIGHTS.test(text);
+      const signs = signsOf(text);
+      const rights = RIGHTS.test(text) || RIGHTS.test(unquoted(text));
+      const elsewhere = ELSEWHERE.test(text.split(cwd).join('.').replace(/\b[a-z][\w+.-]*:\/\/\S*/gi, ''));
       const level = rights ? 'high' : signs.reduce((worst, [action]) => (RANK[RISK[action]] > RANK[worst] ? RISK[action] : worst), 'medium');
       const reason = rights ? 'It changes rights or settings of this computer.' : signs[0]?.[2] ?? (text ? `Not a command Cairn knows as ordinary work: ${refusal}.` : 'The tool did not say which command.');
-      found = result(['run', ...signs.map(([action]) => action)], level, reason, { known: false });
+      found = result(['run', ...signs.map(([action]) => action), ...(elsewhere ? ['outside'] : [])], level, reason, { known: false, rights });
     }
   } else if (kind === 'edit' || kind === 'move') {
     const refusal = paths.length ? paths.map((path) => editRefusal(cwd, path, seams)).find(Boolean) ?? null : 'the tool did not say which file';
     found = kind === 'edit' && !refusal ? result(['edit'], 'low', 'It changes a file inside the session folder.') : result(['edit'], 'medium', kind === 'move' ? 'It moves or renames files.' : `It changes a file that is not ordinary work: ${refusal}.`);
   } else if (kind === 'delete') found = result(['delete'], 'high', 'It deletes files.');
-  else if (kind === 'read' || kind === 'search') found = insideRead(cwd, paths, seams) ? result([], 'low', 'It reads inside the session folder.') : result(['outside'], 'medium', SAY.outside);
+  else if (kind === 'read' || kind === 'search') {
+    if (!insideRead(cwd, paths, seams)) found = result(['outside'], 'medium', SAY.outside);
+    else found = paths.some(secretFile) ? result([], 'medium', 'It reads a file that may hold a password or a key.') : result([], 'low', 'It reads inside the session folder.');
+  }
   else if (kind === 'fetch') {
     // With a command it is a command that goes online, and it can also send: the address alone does not say so.
-    const signs = COMMAND_SIGNS.filter(([action, pattern]) => action !== 'online' && command && pattern.test(command));
+    const signs = signsOf(command ?? '').filter(([action]) => action !== 'online');
     if (!command) found = result(['online'], 'medium', SAY.online);
     else found = result(['run', 'online', ...signs.map(([action]) => action)], signs.length ? 'high' : 'medium', signs[0]?.[2] ?? 'It is a command that goes online.', { known: false });
   }
@@ -91,10 +113,13 @@ export function assess({ kind, name = null, title = null, paths = [], command = 
     // the agent's words, so it can raise the risk and never lower it.
     const tool = words(/^mcp__.+?__(.+)$/.exec(name ?? '')?.[1] ?? name);
     const said = [...tool, ...words(title)];
-    const actions = SERVICE_SIGNS.filter(([, list]) => said.some((word) => list.has(word))).map(([action]) => action);
+    const sent = inputSigns(input);
+    const actions = SERVICE_SIGNS.filter(([action, list]) => sent.has(action) || said.some((word) => list.has(word))).map(([action]) => action);
     const draft = tool.includes('draft') && !tool.includes('send');
     const list = draft ? actions.filter((action) => action !== 'send') : actions;
     if (list.length) found = result(list, list.reduce((worst, action) => (RANK[RISK[action]] > RANK[worst] ? RISK[action] : worst), 'medium'), list[0] === 'edit' ? 'It changes something in a connected service.' : list[0] === 'run' ? 'It runs something in a connected service.' : SAY[list[0]], { known: Boolean(name) });
+    // An address chosen by the agent: a page can be read that way, and so can something private be given away.
+    else if (sent.has('online')) found = result(['online'], 'medium', SAY.online);
     else if (kind === 'mcp' && SERVICE_READS.has(tool[0])) found = result(['outside'], 'low', 'It reads from a service you connected.');
     // Only a title says it reads: a rule of the person may let it go, the Assisted level alone does not.
     else if (!name && said.some((word) => SERVICE_READS.has(word))) found = result(['outside'], 'medium', SAY.outside, { known: false });
@@ -112,8 +137,10 @@ function touchesCairn(cwd, cairnHome, { paths, text }) {
   const flat = (value) => String(value).replace(/\\+/g, '/').toLowerCase();
   const home = flat(cairnHome).replace(/\/$/, '');
   const own = flat(cwd).replace(/\/$/, '');
-  const left = flat(text).split(own).join(' ');
-  if (left.includes(home) || /(?:^|[^\w.-])\.cairn(?![\w-])/.test(left)) return true;
+  // Once as written, once without the quotes that could cut the name in two.
+  for (const left of [text, unquoted(String(text))].map((one) => flat(one).split(own).join(' '))) {
+    if (left.includes(home) || /(?:^|[^\w.-])\.cairn(?![\w-])/.test(left)) return true;
+  }
   return paths.some((path) => { const at = flat(path); return (at === home || at.startsWith(`${home}/`)) && !(at === own || at.startsWith(`${own}/`)); });
 }
 
@@ -133,7 +160,7 @@ export function decide({ level, risk, rules, agents = [] }) {
   if (!risk.known && hasStrictRule(rules, ['delete', 'send', 'install', 'online', 'edit', 'outside'])) return { answer: 'ask', rule: null, why: 'Cairn cannot tell whether this does something your rules hold back.' };
   if (level === 'full') return { answer: 'allow', rule: null, why: 'Full trust.' };
   if (risk.level === 'low') return { answer: 'allow', rule: null, why: 'Low risk.' };
-  if (worst === 'alone' && risk.actions.every((action) => ruleFor(rules, action, agents) === 'alone') && !risk.exposed) return { answer: 'allow', rule: 'alone', why: 'Your rules let this go ahead.' };
+  if (worst === 'alone' && risk.actions.every((action) => ruleFor(rules, action, agents) === 'alone') && !risk.exposed && !risk.rights) return { answer: 'allow', rule: 'alone', why: 'Your rules let this go ahead.' };
   return { answer: 'ask', rule: null, why: null };
 }
 

@@ -61,6 +61,9 @@ export function splitCommand(text, { platform = process.platform } = {}) {
 const only = (words, pattern) => words.every((word) => pattern.test(word));
 const flagsOf = (words) => words.filter((word) => word.startsWith('-'));
 const SAFE_SCRIPT = /^(?:test|tests|build|lint|check|typecheck|type-check|format|fmt|coverage|unit)(?:[:_-](?!.*(?:deploy|publish|release|push|prod|clean|reset))[\w:-]+)?$/i;
+// These runners take options that write anywhere they are told, install, or send a report away: those are asked.
+const RUNNER_ASKED = /^(?:-o\b|-o.|--(?:out|init|install|non-interactive|pa|basetemp|junit|report-log|result-log|migrate|upload|ui|api|host|open|serve))/i;
+const runnerOk = (args) => !flagsOf(args).some((flag) => RUNNER_ASKED.test(flag));
 const RUNNERS = new Set(['tsc', 'eslint', 'prettier', 'biome', 'vitest', 'jest', 'mocha', 'ava', 'stylelint', 'svelte-check', 'vue-tsc']);
 const ANY = () => true;
 
@@ -111,13 +114,20 @@ const PROGRAMS = {
   git: gitCommand,
   npm: packageScript(false), pnpm: packageScript(true), yarn: packageScript(true), bun: packageScript(false),
   node: (a) => (a[0] === '--test' && !flagsOf(a.slice(1)).some((flag) => !/^--test-(?:name-pattern|only|reporter|concurrency|timeout)(?:=[\w.-]+)?$/.test(flag))) || (/^(?:--check|-c)$/.test(a[0]) && a.length === 2) || (a.length === 1 && /^(?:-v|--version)$/.test(a[0])),
-  pytest: ANY, mypy: (a) => !flagsOf(a).some((flag) => /^--(?:install|non-interactive)/.test(flag)), ruff: sub('check', 'format'), black: ANY,
-  cargo: sub('test', 'build', 'check', 'clippy', 'fmt'), go: sub('test', 'build', 'vet', 'fmt'), dotnet: sub('build', 'test', 'format'),
+  pytest: runnerOk, mypy: runnerOk, ruff: (a) => sub('check', 'format')(a) && runnerOk(a), black: ANY,
+  cargo: sub('test', 'build', 'check', 'clippy', 'fmt'),
+  go: (a) => sub('test', 'build', 'vet', 'fmt')(a) && !flagsOf(a).some((flag) => /^--?(?:o$|o=|ldflags|gcflags|asmflags|gccgoflags|overlay|modfile)/i.test(flag)),
+  // An MSBuild property can hold a whole command (PreBuildEvent), so none is let through.
+  dotnet: (a) => sub('build', 'test', 'format')(a) && only(flagsOf(a), /^(?:-c|--configuration|--no-restore|--no-build|--nologo|-v|--verbosity|--filter|-f|--framework|--verify-no-changes)(?:=[\w.-]+)?$/) && !a.some((word) => /^[/@]/.test(word)),
   mvn: (a) => a.length > 0 && only(a, /^(?:test|compile|verify|package|-q|-B|-o)$/), mvnw: (a) => a.length > 0 && only(a, /^(?:test|compile|verify|package|-q|-B|-o)$/),
   gradle: (a) => a.length > 0 && only(a, /^(?:test|build|check|--quiet|-q|--offline)$/), gradlew: (a) => a.length > 0 && only(a, /^(?:test|build|check|--quiet|-q|--offline)$/),
   make: (a) => a.length > 0 && only(a, /^(?:test|build|lint|check|format|fmt)$/),
 };
-for (const name of ['python', 'python3', 'py']) PROGRAMS[name] = (a) => (a[0] === '-m' && ['pytest', 'unittest', 'mypy'].includes(a[1])) || (a.length === 1 && a[0] === '--version');
+for (const name of ['python', 'python3', 'py']) PROGRAMS[name] = (a) => (a[0] === '-m' && ['pytest', 'unittest', 'mypy'].includes(a[1]) && runnerOk(a.slice(2))) || (a.length === 1 && a[0] === '--version');
+
+/** File names that usually hold a password, a key or a token. By name only, so it is a reminder and not a guarantee. */
+const SECRET_FILE = /(?:^|[\\/:])(?:\.env(?!\.(?:example|sample|template|dist)$)[\w.-]*|\.netrc|_netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.\w+)?|secrets?\.\w+|[\w.-]+\.(?:pem|key|pfx|p12|jks|keystore|kdbx))$/i;
+export const secretFile = (path) => SECRET_FILE.test(String(path ?? '')) || /(?:^|[\\/:])\.(?:[*?[]|e[*?[]|en[*?[])/i.test(String(path ?? ''));
 
 const ENV_WORD = /^(?:CI=(?:1|true)|NODE_ENV=test|(?:FORCE_COLOR|NO_COLOR)=[01])$/;
 
@@ -189,6 +199,7 @@ export function commandRefusal(cwd, text, { platform = process.platform, realpat
     if (!wrapper && !/^[A-Za-z][\w-]*(?:\.exe|\.cmd)?$/.test(program)) return 'a program or script Cairn does not know';
     const name = wrapper ? wrapper[1] : program.replace(/\.(?:exe|cmd)$/i, '').toLowerCase();
     for (const word of args) { const why = pathRefusal(word, dirs, cwd, context); if (why) return why; }
+    if (args.some((word) => pathParts(word, platform).some(secretFile))) return 'a file that may hold a password or a key';
     if (name === 'cd' || name === 'set-location') {
       if (args.length !== 1 || args[0].startsWith('-')) return 'a change of folder Cairn cannot follow';
       // The change may fail and the next command still run: every later path must be fine from both folders.
@@ -205,6 +216,7 @@ export function commandRefusal(cwd, text, { platform = process.platform, realpat
     if (name === 'npx') {
       const tool = args[0] === '--no-install' ? args[1] : args[0];
       if (!RUNNERS.has(tool) || !dirs.every((dir) => exists(api.join(dir, 'node_modules', '.bin', tool)))) return 'a tool that is not installed in this project';
+      if (!runnerOk(args)) return `this use of \`${tool}\` is asked`;
       continue;
     }
     if (!Object.hasOwn(PROGRAMS, name)) return `\`${name}\` is not one of the commands Cairn lets through`;

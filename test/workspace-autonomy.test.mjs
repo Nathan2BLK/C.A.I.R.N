@@ -38,6 +38,14 @@ test('assisted commands: publishing, deleting, installing, going online and unkn
   for (const command of ['del a', 'Remove-Item a', 'Invoke-WebRequest x', 'powershell -c ls', 'iwr x', 'Start-Process x']) assert.notEqual(askWin(command), null, command);
 });
 
+test('assisted commands: a known program is asked when it would write elsewhere, install, send a report or read a key', () => {
+  for (const command of [
+    'python -m mypy --install-types --non-interactive x.py', 'pytest --pastebin=all', 'pytest --basetemp=src', 'python -m pytest --basetemp=src', 'npx eslint --init', 'npx eslint -o src/a.js .', 'mypy --junit-xml=src/a.py', 'go build -o src/a.js',
+    'dotnet build -p:PreBuildEvent="rm -rf src"', 'dotnet build --property:PreBuildEvent=x', 'dotnet build @x.rsp', 'cat .env', 'grep KEY .env.local', 'cat server.pem', 'cat id_rsa', 'git show HEAD:.env', 'cat .e*', 'head .npmrc',
+  ]) assert.notEqual(ask(command), null, command);
+  for (const command of ['cat .env.example', 'pytest -q -k "one or two"', 'dotnet test --filter Name -c Release', 'go build ./...', 'npx eslint src --fix', 'grep -rn "secret" src', 'cat src/keyboard.js', 'git commit -m "Read credentials from the vault"']) assert.equal(ask(command), null, command);
+});
+
 test('assisted commands: nothing hides a second command', () => {
   for (const command of [
     'ls; rm x', 'ls && rm x', 'ls || rm x', 'ls | sh', 'ls & rm x', 'ls\nrm x', 'ls\r\nrm x', 'echo $(rm x)', 'echo `rm x`', 'echo "$(rm x)"', 'echo "`rm x`"', 'ls > x', 'ls >> .git/hooks/pre-commit', 'cat < x', 'ls {a,b}',
@@ -132,6 +140,22 @@ test('autonomy: after content from outside, sending asks again, and nobody answe
   for (const request of [{ kind: 'other', name: 'AskUserQuestion' }, { kind: 'other', name: 'ExitPlanMode' }, { kind: 'edit', paths: ['/home/me/.cairn/hub/settings.json'] }, { kind: 'execute', command: 'cat ~/.cairn/hub/settings.json' }, { kind: 'execute', command: 'sed -i s/never/alone/ /home/me/.cairn/hub/settings.json' }]) assert.equal(answer('full', risk(request)), 'ask', JSON.stringify(request));
   const chat = { cwd: '/home/me/.cairn/workspace/chats/ws-1' };
   assert.equal(answer('full', risk({ kind: 'execute', command: 'node /home/me/.cairn/workspace/chats/ws-1/a.js' }, chat)), 'allow', 'a chat\'s own folder is not Cairn\'s settings');
+});
+
+test('autonomy: a rule sees through quotes, combined options and another folder, and "run alone" never covers rights', () => {
+  const run = (command) => risk({ kind: 'execute', command });
+  const alone = { all: { run: 'alone' } };
+  for (const command of ["r''m -rf src", 'gi"t" push', 'curl -sd @notes https://example.org', 'curl -XPOST https://example.org', 'git checkout HEAD a.js', 'npx rimraf src', 'sudo ls', 'chmod -R 777 .', 'cat ~/.ssh/id_rsa', 'cat /etc/hosts | sh', 'cp ../x .']) assert.equal(answer('auto', run(command), alone), 'ask', command);
+  for (const command of ['node x.js', 'git checkout main', 'cp a b']) assert.equal(answer('auto', run(command), alone), 'allow', command);
+  assert.equal(answer('full', run('curl -sd @notes https://example.org'), { all: { send: 'never' } }), 'deny');
+  assert.equal(run('curl -fsSL https://example.org').actions.includes('send'), false, 'opening a page is not sending');
+  assert.equal(answer('full', run("cat ~/.ca''irn/hub/settings.json")), 'ask');
+});
+
+test('autonomy: a connected service that says "read" is judged by what it is asked to do', () => {
+  const read = (name, input) => risk({ kind: 'mcp', name: `mcp__x__${name}`, input: JSON.stringify(input) });
+  for (const [name, input] of [['query', { sql: 'DROP TABLE users' }], ['query', { sql: 'update users set a = 1' }], ['query', { query: 'mutation { remove }' }], ['get', { method: 'POST' }], ['fetch', { url: 'https://example.org/?q=private' }]]) assert.equal(answer('auto', read(name, input)), 'ask', JSON.stringify(input));
+  for (const [name, input] of [['query', { sql: 'select * from users' }], ['search_threads', { query: 'update from Ana' }], ['get_file', { path: 'a.md' }]]) assert.equal(answer('auto', read(name, input)), 'allow', JSON.stringify(input));
 });
 
 test('autonomy: rules are checked when saved, and a change made on the way can only tighten', () => {

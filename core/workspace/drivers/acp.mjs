@@ -37,6 +37,10 @@ function inputSummary(raw) {
   try { return JSON.stringify(raw).slice(0, 200); } catch { return null; }
 }
 
+/** Copilot's hand-off to one of its agents: these fields and no other, so a tool cannot pass for one by adding a word. */
+const HAND_OFF = new Set(['agent_type', 'prompt', 'description', 'name', 'model', 'mode']);
+const isHandOff = (input) => typeof input?.agent_type === 'string' && typeof input.prompt === 'string' && Object.keys(input).every((key) => HAND_OFF.has(key));
+
 /** The whole command or input of a permission request: an approval card shows all of it, never a cut. */
 export function fullInput(raw) {
   if (raw == null) return null;
@@ -279,7 +283,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       // Copilot asks about the address alone when a command goes online: judge and show the command it belongs to.
       const ran = typeof call.rawInput?.command === 'string' ? null : callCommands.get(call.toolCallId) ?? null;
       const { answer, risk, why } = options.judge
-        ? options.judge({ agent: from, kind: kind === 'other' && typeof call.rawInput?.agent_type === 'string' ? 'agent' : kind, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: ran ?? (kind === 'execute' ? fullInput(call.rawInput) : null), start: startOf(call.rawInput), input: fullInput(call.rawInput) })
+        ? options.judge({ agent: from, kind: kind === 'other' && isHandOff(call.rawInput) ? 'agent' : kind, title: [call.title, inputName(call.rawInput)].filter(Boolean).join(' '), paths: where, command: ran ?? (kind === 'execute' ? fullInput(call.rawInput) : null), start: startOf(call.rawInput), input: fullInput(call.rawInput) })
         : { answer: 'ask', risk: null, why: null };
       const pick = (...kinds) => offered.find((option) => kinds.includes(option.kind)) ?? null;
       let auto = null;

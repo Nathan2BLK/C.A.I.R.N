@@ -54,7 +54,9 @@ Each request shows its **risk** (low, medium, high) and the reason. Cairn works 
 action really does: no AI judges it, and what the agent says about itself never lowers it.
 
 - **Assisted**: edits and ordinary commands in the folder, and reads from a service you connected, go ahead. Deleting,
-  installing, going online, sending mail, publishing and anything Cairn does not recognise come to you.
+  installing, going online, sending mail, publishing, reading a file that looks like a key or a password, changing
+  the instructions agents follow (`CLAUDE.md`, `AGENTS.md`...) and anything Cairn does not recognise come to you.
+  Tests and builds go ahead, and they run the project's own code, which the agent may just have written.
 - **Full trust**: nothing is asked. Cairn warns you first, a line at the top shows the time left, and **Ask me again**
   or **Stop** ends it at once. It lasts one hour at most, for this session only.
 - **Your rules** (Approvals chip, or Customize): for each kind of action, *Alone*, *Ask me* or *Never*, for every
