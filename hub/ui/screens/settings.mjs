@@ -105,7 +105,7 @@ function Preview({ s }) {
   </div>`;
 }
 
-const ALL_SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['early', 'Early features'], ['support', 'Help and support'], ['background', 'Background jobs']];
+const ALL_SECTIONS = [['appearance', 'Appearance'], ['home', 'Home'], ['forecast', 'Usage forecast'], ['privacy', 'Privacy and data'], ['early', 'Early features'], ['support', 'Help and support'], ['background', 'Running in the background']];
 
 // Finished features that wait for a later version (core/features.mjs): each can be turned on now.
 function EarlyFeatures({ list, mock }) {
@@ -230,6 +230,10 @@ export function SettingsScreen({ route } = {}) {
             <${Setting} title="Side bar" body="Icons only gives the screens more room; each icon still says its name when you point at it.">
               <${Segmented} label="Side bar" value=${look.rail} onChange=${(v) => saveLook({ rail: v })}
                 options=${[{ value: 'labels', label: 'Icons and names' }, { value: 'icons', label: 'Icons only' }]} />
+            </${Setting}>
+            <${Setting} title="Previews" body="Rest the pointer on an agent, a pack, a brain or a screen to see what is in it without opening it. Space does the same from the keyboard, and right-click lists what you can do.">
+              <${Segmented} label="Previews" value=${look.previews} onChange=${(v) => saveLook({ previews: v })}
+                options=${[{ value: 'hover', label: 'When I point' }, { value: 'key', label: 'Only with Space' }]} />
             </${Setting}>
             <${Setting} title="Show commands" body="Each card can show the terminal command that gives the same answer, to copy. Off keeps the hub quiet.">
               <${Switch} label="Show commands" checked=${!!s.showCommands} onChange=${(v) => save({ showCommands: v })} word=${['Shown', 'Hidden']} />

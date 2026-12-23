@@ -30,6 +30,7 @@ import { adoptPlan, applyAdopt } from '../brain/adopt.mjs';
 import { HubError } from './util.mjs';
 import { assertNotOption, git as safeGit } from '../security/git.mjs';
 import { overlaps, samePlace } from '../security/real-path.mjs';
+import { exampleFolder } from './example-path.mjs';
 
 const KINDS = ['own', 'team', 'pod', 'provider'];
 const ACCESS = ['read', 'write'];
@@ -306,7 +307,7 @@ function folderPath(raw) {
   const given = raw.trim().replace(/^"(.*)"$/, '$1');
   if (given.length > MAX_PATH) bad('invalid_arguments', `path is limited to ${MAX_PATH} characters`);
   if (given.includes('\0')) bad('invalid_arguments', 'path contains a NUL character');
-  if (!isAbsolute(given)) bad('not_absolute', `Use the full path, for example C:\\Users\\you\\Documents\\life-brain (got "${given}")`);
+  if (!isAbsolute(given)) bad('not_absolute', `Use the full path, for example ${exampleFolder('Documents/life-brain')} (got "${given}")`);
   return resolve(given);
 }
 

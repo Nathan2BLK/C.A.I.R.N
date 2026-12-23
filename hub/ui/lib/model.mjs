@@ -227,13 +227,13 @@ export function overviewModel(d, { install = null, now = new Date(), ticks = {},
   const others = Object.entries(week.units || {}).filter(([u]) => u !== unit).map(([u, v]) => ({ unit: u, label: unitLabel(u), total: v.total, exact: !!v.exact }));
   const gates = (d.quality && d.quality.gates) || {};
   // The API sends the cost goal change as a ratio (-0.628 = 62.8% fewer credits per session); the hub shows percent.
-  const g1 = { status: (gates.g1 && (gates.g1.status || gates.g1.verdict)) || 'insufficient data', pct: gates.g1 && typeof gates.g1.pct === 'number' && Number.isFinite(gates.g1.pct) ? gates.g1.pct * 100 : null, target: G1_TARGET, coverage: gates.g1 && gates.g1.coverage };
-  const g2 = { status: (gates.g2 && (gates.g2.status || gates.g2.verdict)) || 'insufficient data', before: gates.g2 && gates.g2.before, regressions: ((gates.g2 && gates.g2.regressions) || []).map((r) => (typeof r === 'string' ? { id: r, title: scenarioTitle(r) } : { id: r.id, title: scenarioTitle(r.id, r.title) })) };
+  const g1 = { status: (gates.g1 && (gates.g1.unclear ? 'unclear' : gates.g1.status || gates.g1.verdict)) || 'insufficient data', pct: gates.g1 && typeof gates.g1.pct === 'number' && Number.isFinite(gates.g1.pct) ? gates.g1.pct * 100 : null, target: G1_TARGET, coverage: gates.g1 && gates.g1.coverage };
+  const g2 = { status: (gates.g2 && (gates.g2.unclear ? 'unclear' : gates.g2.status || gates.g2.verdict)) || 'insufficient data', before: gates.g2 && gates.g2.before, regressions: ((gates.g2 && gates.g2.regressions) || []).map((r) => (typeof r === 'string' ? { id: r, title: scenarioTitle(r) } : { id: r.id, title: scenarioTitle(r.id, r.title) })) };
   const replay = (d.quality && d.quality.replay) || null;
   // The quality tile says why, not only "Not met": "97.5% · 2 checks got worse".
   g2.reason = g2.status === 'not met'
     ? (g2.regressions.length ? `${plural(g2.regressions.length, 'check')} got worse` : replay && replay.fail ? `${plural(replay.fail, 'check')} failing` : 'Worse than before Cairn')
-    : g2.status === 'met' ? 'As good as before, or better' : replay ? 'Compare before and after to judge' : 'Not run yet';
+    : g2.status === 'unclear' ? 'No clear change' : g2.status === 'met' ? 'As good as before, or better' : replay ? 'Compare before and after to judge' : 'Not run yet';
   const pending = (d.proposals && d.proposals.pending) || 0;
 
   let alerts = (d.alerts || []).map(alertModel);
@@ -300,7 +300,7 @@ export function improvementsEmpty(auditError = null) {
   if (auditError && auditError.code === 'audit_unreadable') {
     return { unreadable: true, title: 'The last audit file is unreadable', body: 'An audit ran, but its file cannot be read (it may have been cut short). Run the audit again to replace it; the coach drafts its changes from the new one.', action: 'Run the audit again' };
   }
-  return { unreadable: false, title: 'This fills after your first audit', body: 'The coach turns what the audit finds into small changes to your personal pack. Each one waits here with its evidence until you accept or reject it. An audit reads your sessions on this laptop and costs no credits.', action: 'Run audit' };
+  return { unreadable: false, title: 'This fills after your first audit', body: 'The audit lists here what could work better; you then ask the coach to draft a small change to your personal pack, and accept or reject it. An audit reads your sessions on this laptop and costs no credits.', action: 'Run audit' };
 }
 
 /** An improvement link whose proposal is gone (404): show "no longer exists", never a Retry that cannot work. */
@@ -638,6 +638,13 @@ export function previewModel(name, data = {}, context = {}) {
       more: Math.max(0, changed.length - 40), command: 'cairn install --apply', reversible: changed.length > 0, undo: changed.length > 0 ? UNDO.backup : null, followUp: null, blocked: null, job: false,
     };
   }
+  if (name === 'schedule-set' || name === 'schedule-delete') {
+    const changes = (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify', lines: [] }));
+    const base = { changes, command: null, followUp: null, notes: [], blocked: null, job: false };
+    return name === 'schedule-delete'
+      ? { ...base, summary: 'Deletes this task and the list of its runs. The sessions it had in the Workspace stay there.', reversible: false, undo: null }
+      : { ...base, summary: data.scriptChanged ? 'The script is not the one you approved: its content changed. Read it first. Turning the task on accepts it as it is now.' : 'The script is the one you approved. It runs again at its next time.', reversible: true, undo: 'Turn the task off again at any time.' };
+  }
   const writes = data.writes || [];
   return {
     summary: writes.length ? `Runs ${data.command || name}. It writes only the ${writes.length === 1 ? 'file' : 'files'} listed below.` : `Runs ${data.command || name}. Nothing is written.`,
@@ -660,6 +667,7 @@ export function resultToast(name, data = {}) {
   }
   if (name === 'pack-agent' && r && r.agent) return { tone: 'ok', title: `${r.agent} is ${r.enabled ? 'on' : 'off'} in the ${r.pack} pack`, body: r.install ? 'Your tools were updated. A backup was kept.' : r.unchanged ? 'Nothing changed.' : 'Your tools follow when the pack is on.' };
   if (name === 'repair-file' && r && r.file) return repairToast(r);
+  if (name === 'schedule-set') return { tone: 'ok', title: r.enabled ? 'The task is on' : 'The task is off' };
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
   if (name === 'update-check' && r && (r.current || r.message)) {
     const u = updateModel({ status: 'done', result: r }); return { tone: u.tone === 'info' ? 'info' : u.tone, title: u.title, body: u.body };

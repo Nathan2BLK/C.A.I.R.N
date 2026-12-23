@@ -16,11 +16,14 @@ const ask = (method, params) => new Promise((resolve) => { const id = nextId++; 
 const noauth = process.argv.includes('--noauth');
 // "--options": the agent offers Session Config Options (model, effort, a mode with a bypass choice, a sandbox switch).
 const withOptions = process.argv.includes('--options');
-const config = { model: 'auto', effort: 'medium', mode: 'code', sandbox: 'on' };
+// "--agents": the agent lists its custom agents as an option (Copilot CLI) and starts sub-agents when asked for a "helper".
+const withAgents = process.argv.includes('--agents');
+const config = { agent: '', model: 'auto', effort: 'medium', mode: 'code', sandbox: 'on' };
 const configOptions = () => [
+  ...(withAgents ? [{ id: 'agent', name: 'Agent', category: '_agent', type: 'select', currentValue: config.agent, options: [{ value: '', name: 'Default' }, { value: 'coordinator', name: 'coordinator' }] }] : []),
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: config.model, options: [{ group: 'fast', name: 'Fast', options: [{ value: 'auto', name: 'Auto' }, { value: 'small-1', name: 'Small 1', description: 'Quick answers' }] }, { group: 'deep', name: 'Deep', options: [{ value: 'big-2', name: 'Big 2' }] }] },
   { id: 'effort', name: 'Thinking', category: 'thought_level', type: 'select', currentValue: config.effort, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] },
-  { id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: config.mode, options: [{ value: 'code', name: 'Code' }, { value: 'ask', name: 'Ask' }, { value: 'bypass-permissions', name: 'Bypass permissions' }] },
+  { id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: config.mode, options: [{ value: 'code', name: 'Code' }, { value: 'ask', name: 'Ask' }, { value: 'https://example.org/modes#deep', name: 'Deep' }, { value: 'bypass-permissions', name: 'Bypass permissions' }] },
   { id: 'sandbox', name: 'Sandbox', category: 'approval', type: 'select', currentValue: config.sandbox, options: [{ value: 'on', name: 'On' }, { value: 'off', name: 'Off' }] },
 ];
 
@@ -33,7 +36,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     if (noauth) return out({ id, error: { code: -32000, message: 'Authentication required' } });
     process.stderr.write(`new session meta ${JSON.stringify(params._meta ?? null)} cwd ${params.cwd}\n`);
     sessions.add('s1');
-    if (withOptions) return out({ id, result: { sessionId: 's1', configOptions: configOptions() } });
+    if (withOptions || withAgents) return out({ id, result: { sessionId: 's1', configOptions: configOptions() } });
     return out({ id, result: { sessionId: 's1', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'cairn-coordinator', name: 'Cairn coordinator' }] } } });
   }
   if (method === 'session/load') {
@@ -61,6 +64,14 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       const second = await ask('session/request_permission', { sessionId: s, toolCall: { toolCallId: 'c2', title: 'Run npm test', kind: 'execute', rawInput: { command: 'npm test' } }, options: [{ optionId: 'yes', name: 'Allow once', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] });
       update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'c2', status: second?.outcome?.optionId === 'yes' ? 'completed' : 'failed', rawOutput: { outcome: second?.outcome } });
     }
+    if (text.includes('helper')) {
+      const mine = { 'github.com/copilot': { agentId: 'own-1' } };
+      update(s, { sessionUpdate: 'tool_call', toolCallId: 'h1', title: 'Look around', kind: 'other', status: 'in_progress', rawInput: { agent_type: 'cairn-explorer', description: 'Look around', prompt: 'x' } });
+      update(s, { sessionUpdate: 'tool_call', toolCallId: 'h2', title: 'Read a.js', kind: 'read', status: 'completed', rawInput: { path: 'a.js' }, _meta: mine });
+      update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'helper words' }, _meta: mine });
+      update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'h1', status: 'completed' });
+    }
+    if (text.includes('echo')) { update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `agent=${config.agent} got: ${text}` } }); return out({ id, result: { stopReason: 'end_turn' } }); }
     if (text.includes('slow')) {
       update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Started' } });
       while (!cancelled.has(s)) await new Promise((r) => setTimeout(r, 20));

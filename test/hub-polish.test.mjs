@@ -114,3 +114,35 @@ test('shared page anatomy: every screen uses PageHeader, no figure carries role=
   assert.equal(mock('brain-context.json').data.notes, mock('overview.json').data.brain.notes, 'one note count everywhere');
   assert.equal(mock('brain-health.json').data.notes.visible, mock('overview.json').data.brain.notes, 'brain health shows the same count');
 });
+
+test('screens where <main> scrolls: their pinned panels sit under the top bar without adding its height', () => {
+  const app = readFileSync(join(ui, 'app.mjs'), 'utf8');
+  const listed = app.match(/const PANE_SCREENS = new Set\(\[([^\]]*)\]\)/);
+  assert.ok(listed, 'app.mjs lists the screens where <main> scrolls');
+  const panes = [...listed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.ok(panes.includes('settings') && panes.includes('whats-new'));
+  const base = readFileSync(join(ui, 'styles/base.css'), 'utf8');
+  assert.match(base, /\.app\.is-pane \{[^}]*overflow: hidden/);
+  assert.match(base, /\.app\.is-pane > main \{[^}]*overflow-y: auto/);
+  for (const screen of panes) {
+    const css = readFileSync(join(ui, 'styles/screens', `${screen}.css`), 'utf8');
+    for (const [rule] of css.matchAll(/[^{}]+\{[^}]*(?:position: sticky|scroll-margin-top)[^}]*\}/g)) {
+      assert.doesNotMatch(rule, /(?:\btop|scroll-margin-top): calc\(var\(--topbar-h\)/, `${screen}.css: the top bar is outside the scrolling area`);
+    }
+  }
+  // A grid column only as tall as its panel leaves a pinned panel nowhere to stay: it scrolled away with the page.
+  assert.match(readFileSync(join(ui, 'styles/screens/settings.css'), 'utf8'), /\.settings-side \{ align-self: stretch; \}/);
+});
+
+test('a low or narrow window keeps the last rail entry, the Workspace header and a requested draft in view', () => {
+  const css = (p) => readFileSync(join(ui, p), 'utf8');
+  const shell = css('styles/components.css');
+  assert.match(shell, /@media \(max-height: 860px\) \{\s*\.rail \{/, 'the rail tightens before its last entries leave the window');
+  assert.match(shell, /@media \(max-height: 740px\) \{ \.rail-label \{ display: none; \} \}/);
+  assert.match(css('styles/screens/workspace.css'), /\.ws-pagehead \{[^}]*flex-direction: row;/, 'one header line: the height of the shell counts on it');
+  // Improve: "Review" opens a draft under the findings, so it is brought up, also when it was already the open one.
+  assert.match(css('components/improve-found.mjs'), /onClick=\$\{onReview\}><span>Review/);
+  assert.match(css('screens/improvements.mjs'), /onReview=\$\{showDetail\}/);
+  // The preview card is placed again once its last line is known: it ran off the bottom of the window on Team.
+  assert.match(css('components/thing-layer.mjs'), /\[el, info\.key, lit\]/);
+});

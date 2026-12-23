@@ -6,6 +6,7 @@ import { writeFileAtomic } from '../fs/atomic.mjs';
 import { HubError } from './util.mjs';
 import { isInside } from '../security/real-path.mjs';
 import { git as safeGit } from '../security/git.mjs';
+import { exampleFolder } from './example-path.mjs';
 
 const MAX_PATH = 1024;
 const bad = (code, message) => { throw new HubError(400, code, message); };
@@ -22,7 +23,7 @@ export function inspectVaultFolder(raw, { home } = {}) {
   const given = raw.trim().replace(/^"(.*)"$/, '$1');
   if (given.length > MAX_PATH) bad('invalid_arguments', `path is limited to ${MAX_PATH} characters`);
   if (given.includes('\0')) bad('invalid_arguments', 'path contains a NUL character');
-  if (!isAbsolute(given)) bad('not_absolute', `Use the full path, for example ${process.platform === 'win32' ? 'C:\\Users\\you\\Documents\\brain' : process.platform === 'darwin' ? '/Users/you/Documents/brain' : '/home/you/Documents/brain'} (got "${given}")`);
+  if (!isAbsolute(given)) bad('not_absolute', `Use the full path, for example ${exampleFolder()} (got "${given}")`);
   const path = resolve(given);
   if (!existsSync(path)) bad('not_found', `No folder at ${path}. Create it first, or check the spelling.`);
   if (!statSync(path).isDirectory()) bad('not_a_folder', `${path} is a file, not a folder.`);
@@ -143,7 +144,7 @@ export async function vaultRepoPlan(body, { home, env = process.env, git, userHo
   if (access?.empty) notes.push('The repository is empty: the team writes the first notes, and you push them when you choose.');
   if (repo.fromSsh) notes.push('The SSH address was turned into its https form: git signs in with your credential manager, not an SSH key.');
   notes.push('Git signs in with the account already set up on this computer (your git credential manager). Cairn never asks for, reads or stores a password or token.');
-  if (keepPulled) notes.push('"Pull connected brains" is turned on (every 6 hours): it fast-forwards the brain, never when it has changes you have not pushed. Turn it off in Settings › Background jobs.');
+  if (keepPulled) notes.push('"Pull connected brains" is turned on (every 6 hours): it fast-forwards the brain, never when it has changes you have not pushed. Turn it off in Scheduled.');
   if (env.CAIRN_BRAIN) notes.push(`CAIRN_BRAIN is set (${env.CAIRN_BRAIN}); it wins over the config when the hub or the CLI starts. Remove it to use this brain everywhere.`);
   const writes = [
     ...(target.reuse ? [] : [`${target.path} (a git clone of ${repo.url})`]),

@@ -134,16 +134,47 @@ function writeChannel(repo, manifest, dir, asset) {
   }
 }
 
-function publish(repo, manifestPath, asset) {
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+
+/**
+ * Puts `next` on the channel unless it already offers that version or a newer one. Two builds can write
+ * at the same moment: an upload with --clobber deletes the asset then sends it, so the other build can
+ * find it missing (which looks like an empty channel) or be refused ("already exists"). So an empty read
+ * is read again, and each write is checked, then tried again from a fresh read.
+ */
+export async function offer({ read, write, next, tries = 6, wait = (attempt) => pause(attempt * 2000 + Math.random() * 2000) }) {
+  let before = null;
+  let failure = null;
+  for (let attempt = 1; attempt <= tries; attempt += 1) {
+    let current = read();
+    if (!current) { await wait(attempt); current = read(); }
+    if (!shouldReplace(current, next)) {
+      return attempt > 1 && current.version === next.version ? { replaced: true, before } : { replaced: false, before: current };
+    }
+    if (attempt === 1) before = current;
+    try {
+      write(next);
+      failure = null;
+      if (!shouldReplace(read(), next)) return { replaced: true, before };
+    } catch (error) { failure = error; }
+    if (attempt < tries) await wait(attempt);
+  }
+  throw failure ?? new Error(`the preview channel does not show ${next.version} after ${tries} tries`);
+}
+
+async function publish(repo, manifestPath, asset) {
   if (!ASSETS.includes(asset)) throw new Error(`--asset must be one of ${ASSETS.join(', ')}`);
   const next = parseJson(readFileSync(manifestPath, 'utf8'));
   if (!parseVersion(next.version)) throw new Error(`${manifestPath} has no version`);
   const dir = mkdtempSync(join(tmpdir(), 'cairn-preview-'));
   try {
-    const current = readChannel(repo, dir, asset);
-    if (!shouldReplace(current, next)) return `kept ${asset} ${current.version} (not lower than ${next.version})`;
-    writeChannel(repo, next, dir, asset);
-    return `preview channel ${asset} now offers ${next.version}${current?.version ? ` (was ${current.version})` : ''}`;
+    const { replaced, before } = await offer({
+      read: () => readChannel(repo, dir, asset),
+      write: (manifest) => writeChannel(repo, manifest, dir, asset),
+      next,
+    });
+    if (!replaced) return `kept ${asset} ${before.version} (not lower than ${next.version})`;
+    return `preview channel ${asset} now offers ${next.version}${before?.version ? ` (was ${before.version})` : ''}`;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -160,7 +191,7 @@ function repair(repo) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-function main(argv) {
+async function main(argv) {
   const [command, ...rest] = argv;
   const option = (name) => { const at = rest.indexOf(name); return at === -1 ? null : rest[at + 1]; };
   switch (command) {
@@ -178,5 +209,5 @@ function main(argv) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { process.stdout.write(`${main(process.argv.slice(2))}\n`); } catch (error) { console.error(error.message); process.exit(1); }
+  try { process.stdout.write(`${await main(process.argv.slice(2))}\n`); } catch (error) { console.error(error.message); process.exit(1); }
 }

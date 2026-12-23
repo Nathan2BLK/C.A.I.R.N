@@ -1,7 +1,7 @@
 // The agent CLIs the workspace can drive, how to find them and what each supports.
 // Listed by name, none first (owner's decision 2026-12-15: users have no known hierarchy of tools).
 import { execFile } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { runProcess } from '../engines/detect.mjs';
@@ -35,8 +35,8 @@ export const WORKSPACE_TOOLS = Object.freeze([
   {
     id: 'copilot', name: 'GitHub Copilot CLI', protocol: 'acp', commands: ['copilot'], presenceId: 'copilot', skip: VSCODE_SHIM,
     args: ['--acp', '--stdio'], versionArgs: ['--version'], versionPattern: /(\d+)\.(\d+)\.(\d+)/,
-    supports: { resume: false, interrupt: true, cost: false, subAgents: false, models: false, approvals: true },
-    install: 'Install GitHub Copilot CLI (`npm install -g @github/copilot`, or winget), then run `copilot` once to sign in.',
+    supports: { resume: true, interrupt: true, cost: false, subAgents: true, models: true, approvals: true },
+    install: 'Install GitHub Copilot CLI (`npm install -g @github/copilot`), then run `copilot` once to sign in.',
     unit: 'premium-requests',
     note: 'Agent Client Protocol support in Copilot CLI is a public preview.',
   },
@@ -60,9 +60,15 @@ export const WORKSPACE_TOOLS = Object.freeze([
 export const toolById = (id) => WORKSPACE_TOOLS.find((tool) => tool.id === id) ?? null;
 
 /** The Cairn agent to start as by default, when Cairn's adapter is installed in that tool. */
-export function defaultAgent(tool, { home = homedir(), exists = existsSync } = {}) {
+export function defaultAgent(tool, { home = homedir(), exists = existsSync, readText = (path) => readFileSync(path, 'utf8') } = {}) {
   if (tool.id === 'claude-code') return exists(join(home, '.claude', 'skills', 'cairn', '.claude-plugin', 'plugin.json')) || exists(join(home, '.claude', 'skills', 'cairn')) ? 'cairn:coordinator' : null;
   if (tool.id === 'kiro') return exists(join(home, '.kiro', 'agents', 'cairn-coordinator.json')) ? 'cairn-coordinator' : null;
+  if (tool.id === 'copilot') {
+    // "coordinator" is a common name: only the file Cairn's adapter wrote counts, not one of the person's own.
+    const file = join(home, '.copilot', 'agents', 'coordinator.agent.md');
+    if (!exists(file)) return null;
+    try { return readText(file).includes('cairn:managed-file') ? 'coordinator' : null; } catch { return null; }
+  }
   return null;
 }
 
@@ -103,20 +109,24 @@ function parseVersion(tool, text) {
   return match ? match.slice(1, 4).join('.') : null;
 }
 
-const versionCache = new Map(); // path -> { mtimeMs, version }
+const versionCache = new Map(); // path -> { mtimeMs, version, until? } (until: a CLI that gave no answer is asked again after this)
+const VERSION_RETRY_MS = 10 * 60_000;
 
-/** Ask one CLI for its version without blocking (6 s cap); cached while the program file is unchanged. */
-export function probeVersion(row, { exec = execFile, stat = statSync, env = process.env } = {}) {
+/**
+ * Ask one CLI for its version without blocking (6 s cap); cached while the program file is unchanged. A CLI that
+ * does not answer is left alone for ten minutes: the Workspace asks every few seconds and would wait each time.
+ */
+export function probeVersion(row, { exec = execFile, stat = statSync, env = process.env, clock = Date.now } = {}) {
   const tool = toolById(row.id);
   if (!row.launch || !tool?.versionArgs) return Promise.resolve(null);
   let mtimeMs = 0;
   try { mtimeMs = stat(row.launch.path).mtimeMs; } catch { /* keep 0 */ }
   const cached = versionCache.get(row.launch.path);
-  if (cached && cached.mtimeMs === mtimeMs) return Promise.resolve(cached.version);
+  if (cached && cached.mtimeMs === mtimeMs && !(cached.until <= clock())) return Promise.resolve(cached.version);
   return new Promise((resolvePromise) => {
     exec(row.launch.file, [...row.launch.prefix, ...tool.versionArgs], { timeout: 6000, windowsHide: true, encoding: 'utf8', env: childEnv(env) }, (error, stdout, stderr) => {
       const version = parseVersion(tool, `${stdout ?? ''} ${stderr ?? ''}`);
-      if (version || !error) versionCache.set(row.launch.path, { mtimeMs, version });
+      versionCache.set(row.launch.path, { mtimeMs, version, ...(version || !error ? {} : { until: clock() + VERSION_RETRY_MS }) });
       resolvePromise(version);
     });
   });

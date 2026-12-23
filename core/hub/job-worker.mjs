@@ -20,7 +20,7 @@ import { collectUsage } from '../usage/collect.mjs';
 import { crewSessions, kiroCrewHome, readKiroCrew } from '../usage/kiro-crew.mjs';
 import { summarizeSessions, writeSessionsSummary } from './usage.mjs';
 import { scanBrain } from './brain.mjs';
-import { digestBrainWeekly, indexBrains, pullBrains, watchBackup } from './maintenance-work.mjs';
+import { backUpBrain, digestBrainWeekly, indexBrains, pullBrains, watchBackup } from './maintenance-work.mjs';
 import { runInstall } from '../install/install.mjs';
 import { applyUpdate, checkUpdate, installInFreshProcess } from '../install/update.mjs';
 import { plural } from '../plural.mjs';
@@ -109,6 +109,7 @@ async function run({ kind, args, context }) {
   if (kind === 'brains-index') return indexBrains({ vault: context.vault, log });
   if (kind === 'brain-digest-weekly') return digestBrainWeekly({ vault: context.vault, now, log });
   if (kind === 'backup-watch') return watchBackup({ home, now, maxAgeDays: args?.settings?.maxAgeDays, log });
+  if (kind === 'backup-run') return backUpBrain({ home, vault: context.vault ?? undefined, log });
   if (kind === 'architecture-check') {
     const report = doctorReport({ home, vault: context.vault ?? undefined });
     const checks = await runChecks({ home, packs: installPackNames({ home }), adapters: [...INSTALL_ADAPTERS] });

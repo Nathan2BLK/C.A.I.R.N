@@ -11,6 +11,7 @@ import { Dialog } from './overlay.mjs';
 import { Badge } from './badge.mjs';
 import { Button, CommandHint, Segmented } from './controls.mjs';
 import { Icon, Waymark } from './icons.mjs';
+import { PLATFORM, examplePath } from '../lib/platform.mjs';
 
 // GitHub (any git address) first: most brains already live in a repository.
 // The same three ways, in the same words, as the "Add a brain" card on the Brains screen (B4).
@@ -170,7 +171,7 @@ export function BrainAddDialog({ open, mode: startMode = 'clone', url: startUrl 
           : 'A pinned copy Cairn never edits or pushes; it updates when you ask.'}</p>` : html`
       <label class="field-label" for="brain-add-path">Folder</label>
       <input id="brain-add-path" class="input code" type="text" value=${form.path} spellcheck="false" autocomplete="off" maxlength="1024"
-        placeholder=${mode === 'create' ? 'C:\\Users\\you\\Documents\\life-brain' : 'C:\\Users\\you\\Documents\\team-brain'} onInput=${set('path')} aria-describedby="brain-add-path-help" />
+        placeholder=${examplePath(PLATFORM, mode === 'create' ? 'Documents/life-brain' : 'Documents/team-brain')} onInput=${set('path')} aria-describedby="brain-add-path-help" />
       <p id="brain-add-path-help" class="faint small">${mode === 'create'
         ? 'The full path of an empty folder, or of one to create (its parent must exist). Not inside your main vault.'
         : 'The full path of a brain already on this computer, for example a git clone: a Cairn brain, an Obsidian vault, or a folder of Markdown pages in another format.'}</p>`}

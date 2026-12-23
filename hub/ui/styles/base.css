@@ -103,6 +103,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--line-route) transparent; }
 [data-theme="light"] .app::before { border-right-color: transparent; }
 .app > .topbar { grid-area: top; }
 .app > main { grid-area: main; min-width: 0; }
+/* <main> scrolls instead of the document (PANE_SCREENS in app.mjs says where and why). */
+.app.is-pane { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.app.is-pane > main { overflow-y: auto; overscroll-behavior: contain; will-change: transform; }
+@media print { .app.is-pane { height: auto; overflow: visible; } .app.is-pane > main { overflow: visible; } }
 
 .page {
   width: 100%;

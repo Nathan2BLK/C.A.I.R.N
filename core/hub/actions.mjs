@@ -31,6 +31,7 @@ import { applyBrainRemote, applyBrainRepoCreate, brainRemotePlan, brainRepoCreat
 import { looksLikeRepo } from '../brain/github-brain.mjs';
 import { writeSettings } from './settings.mjs';
 import { GITHUB_API_HOST, GITHUB_QUOTA_PATH } from '../usage/github-quota.mjs';
+import { runScheduleAction, SCHEDULE_ACTIONS } from './schedule-actions.mjs';
 import { MAINTENANCE_IDS, maintenanceManaged, writeMaintenanceJob } from './maintenance.mjs';
 import { APP_CHECK_REQUESTED, APP_MANAGED_MESSAGE, appManaged, requestAppUpdateCheck } from '../install/update.mjs';
 import { autostartEnabled, autostartPlan, disableAutostart, enableAutostart } from '../service/autostart.mjs';
@@ -165,7 +166,7 @@ function checkKeys(name, body, allowed) {
   if (body.preview !== undefined && typeof body.preview !== 'boolean') bad('preview must be true or false');
 }
 
-export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
+export const ACTION_NAMES = [...Object.keys(JOBS), 'doctor', 'proposal-accept', 'proposal-reject', 'proposal-revert', 'pack-enable', 'pack-disable', 'pack-agent', 'pack-add', 'pack-update', 'pack-remove', 'pack-check', 'install', 'update-check', 'update-apply', 'config-vault', 'brain-use', 'brain-add', 'brain-remove', 'brains-folder', 'brain-sync', 'brain-remote', 'brain-settings', 'brain-relink', 'brain-adopt', 'brain-adaptation', 'usage-quota-access', 'usage-quota-refresh', 'team-model', 'hub-stop', 'hub-restart', 'maintenance-set', 'maintenance-run', ...SCHEDULE_ACTIONS, 'service-autostart', 'verify', 'uninstall', 'doctor-fix', 'support-report', 'support-open', 'diagnostics-set', 'tool-ignore', 'repair-file', 'feature-set', ...AUTHOR_ACTIONS];
 
 // The CLI line that does the same, shown beside the preview.
 function packCommand({ op, source, id, ref, sha256, org, yes }) {
@@ -680,13 +681,14 @@ export async function runAction(name, body, hub) {
     exitSoon(hub, restart ? 75 : 0);
     return { status: 200, notes: [restart ? 'the hub restarts in a few seconds; this page reloads by itself' : 'the hub stops in a moment'], data: { action: name, preview: false, result: { [restart ? 'restarting' : 'stopping']: true } } };
   }
+  if (SCHEDULE_ACTIONS.includes(name)) return runScheduleAction(name, body, hub, preview);
   if (name === 'maintenance-set') {
-    checkKeys(name, body, ['job', 'enabled', 'everyHours', 'settings']);
+    checkKeys(name, body, ['job', 'enabled', 'everyHours', 'cron', 'settings']);
     const job = requireString(body, 'job');
     if (!MAINTENANCE_IDS.includes(job)) bad(`job must be one of ${MAINTENANCE_IDS.join(', ')}`);
     if (body.enabled === true && maintenanceManaged(job)) throw new HubError(409, 'update_managed', `Refused: ${APP_MANAGED_MESSAGE}`);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, writes: [inHome(home, 'hub/maintenance.json')] } };
-    const saved = writeMaintenanceJob(home, job, { enabled: body.enabled, everyHours: body.everyHours, settings: body.settings });
+    const saved = writeMaintenanceJob(home, job, { enabled: body.enabled, everyHours: body.everyHours, cron: body.cron, settings: body.settings });
     return { status: 200, notes: [], data: { action: name, preview: false, result: { job, ...saved } } };
   }
   if (name === 'maintenance-run') {

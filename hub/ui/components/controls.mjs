@@ -2,6 +2,7 @@
 import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { Icon } from './icons.mjs';
 import { toast } from './toast.mjs';
+import { snapToStop } from '../lib/things.mjs';
 import { follow } from '../lib/wait.mjs';
 
 /**
@@ -172,13 +173,39 @@ export function Checkbox({ checked, onChange, label, hint, disabled = false, loc
 /**
  * <Slider value min max step onChange label display? /> a range with an accent fill and a slab thumb.
  * The fill is drawn from data-fill (0..100 in steps of 5) matched in components.css: no inline style.
+ * `stops` ([{ value, label }]) are values worth landing on: a tick each, and a dragged thumb is pulled onto the one
+ * it comes near (the arrow keys still reach every step). The label of the stop it rests on shows after the value.
  */
-export function Slider({ value, min = 0, max = 100, step = 1, onChange, label, display, className = '' }) {
+export function Slider({ value, min = 0, max = 100, step = 1, onChange, label, display, stops = null, className = '' }) {
+  const dragging = useRef(false);
+  const at = stops ? stops.find((s) => Math.abs(s.value - Number(value)) < step / 2) : null;
   const pct = max > min ? Math.round((((Number(value) - min) / (max - min)) * 100) / 5) * 5 : 0;
   return html`<div class=${`slider ${className}`}>
-    <input type="range" class="range" min=${min} max=${max} step=${step} value=${value} aria-label=${label} data-fill=${String(Math.max(0, Math.min(100, pct)))}
-      onInput=${(e) => onChange && onChange(Number(e.currentTarget.value))} />
+    <span class="slider-rail">
+      ${stops ? html`<svg class="slider-stops" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+        ${stops.map((s) => { const x = max > min ? ((s.value - min) / (max - min)) * 100 : 0; return html`<line key=${s.value} class=${s === at ? 'is-on' : ''} x1=${x} x2=${x} y1="15" y2="20" />`; })}
+      </svg>` : null}
+      <input type="range" class="range" min=${min} max=${max} step=${stops ? 'any' : step} value=${value} aria-label=${label} data-fill=${String(Math.max(0, Math.min(100, pct)))}
+        aria-valuetext=${at ? `${display ?? value}, ${at.label}` : display}
+        onPointerDown=${() => { dragging.current = true; }} onPointerUp=${() => { dragging.current = false; }} onPointerCancel=${() => { dragging.current = false; }}
+        onKeyDown=${(e) => {
+          if (!stops || !['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp'].includes(e.key)) return;
+          e.preventDefault();
+          const next = Math.max(min, Math.min(max, Number(value) + (e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -step : step)));
+          if (onChange) onChange(next);
+        }}
+        onInput=${(e) => {
+          let v = Number(e.currentTarget.value);
+          if (stops) {
+            const on = dragging.current ? snapToStop(v, stops, { min, max }) : v;
+            v = on === v ? Math.round((v - min) / step) * step + min : on;
+            e.currentTarget.value = String(v);
+          }
+          if (onChange) onChange(v);
+        }} />
+    </span>
     ${display !== undefined ? html`<output class="slider-value num">${display}</output>` : null}
+    ${stops ? html`<span class=${`slider-note ${at ? 'is-on' : ''}`}>${at ? at.label : ''}</span>` : null}
   </div>`;
 }
 

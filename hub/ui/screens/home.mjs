@@ -149,7 +149,7 @@ function Readouts({ m, meters, summary, loadingUsage, saved }) {
     <${Readout} label="Sessions" to=${href('usage')} figure=${fmtInt(sessions)}
       foot=${sessions ? `in ${summary ? '14' : '7'} days, in ${m.usageTools}` : `None recorded yet. Sessions in ${m.usageTools} appear after Collect usage.`} />
     <${Readout} label="Cost goal" to=${href('quality')} figure=${m.g1.pct !== null ? `${m.g1.pct <= 0 ? '\u2212' : '+'}${fmtPct(Math.abs(m.g1.pct) / 100, 1)}` : '–'}
-      verdict=${m.g1.pct !== null ? { tone: g1Tone, word: m.g1.status === 'met' ? 'Met' : m.g1.status === 'not met' ? 'Not met' : 'Not enough data' } : null}
+      verdict=${m.g1.pct !== null ? { tone: g1Tone, word: (VERDICT[m.g1.status] || VERDICT['insufficient data']).word } : null}
       foot=${m.g1.pct !== null ? `${costWord(m)} per session vs before Cairn \u00b7 goal \u2212${fmtPct(Math.abs(m.g1.target) / 100, 0)}` : 'Compare before and after on Quality to measure it.'} />
     <${Readout} label="Quality goal" to=${href('quality')} figure=${m.replay ? fmtPct(m.replay.passRate, 1) : '–'}
       verdict=${m.replay ? { tone: g2Tone, word: m.g2.reason } : null}
@@ -248,9 +248,9 @@ function routineDrawer(r) {
       <div class="hm-routine-switch">
         <h3 class="hm-routine-h">Turn it on or off</h3>
         <p class="muted small">${r.state === 'paused' ? 'This one is paused until you sign in again. ' : ''}${r.job || a
-          ? 'Each background job has a switch and a schedule in Settings › Background jobs. Turning one off stops it after the current run.'
+          ? 'Each of these jobs has a switch and a schedule in Scheduled. Turning one off stops it after the current run.'
           : 'This routine runs outside Cairn; change it where it is scheduled.'}</p>
-        ${r.job || a ? html`<a class="btn btn-secondary" href=${href('settings', 'background')}>Open Background jobs</a>` : null}
+        ${r.job || a ? html`<a class="btn btn-secondary" href=${href('scheduled')}>Open Scheduled</a>` : null}
       </div>
       ${r.command ? html`<${CommandHint} cmd=${r.command} />` : null}
     </div>`,
@@ -265,13 +265,13 @@ function RoutinesCard({ m, env }) {
   const title = log.source === 'maintenance' ? 'Routines and maintenance' : 'Today’s routines';
   return html`<${Card} id="routines" title=${title} generatedAt=${env.generatedAt} staleAfter=${60} className="hm-routines"
     actions=${log.total ? html`<span class="hm-card-meta">${log.done} of ${log.total} done</span>` : null}
-    footer=${log.source === 'maintenance' && log.off ? html`<a class="card-link" href=${href('settings')}>${plural(log.off, 'more job')} ${log.off === 1 ? 'is' : 'are'} off. Turn them on in Settings</a>` : null}>
+    footer=${log.source === 'maintenance' && log.off ? html`<a class="card-link" href=${href('scheduled')}>${plural(log.off, 'more job')} ${log.off === 1 ? 'is' : 'are'} off. Turn them on in Scheduled</a>` : null}>
     ${!fromServer && maint.status === 'loading' ? html`<${Skeleton} lines=${4} label="Loading routines" />`
       : log.rows.length === 0
         ? html`<div class="hm-routines-empty">
           <${EmptyState} icon="clock" stones=${0} title="No routine runs yet"
             body="Routines are the jobs Cairn runs for you on a schedule: pull your brains, reindex them, collect usage, check the setup. Each one is off until you turn it on. Once one runs, it appears here as a trail: done behind you, next ahead."
-            action=${{ label: 'Choose routines in Settings', href: href('settings') }} />
+            action=${{ label: 'Choose routines in Scheduled', href: href('scheduled') }} />
         </div>`
         : html`<${Waylog} rows=${log.rows} label=${title} onSelect=${routineDrawer} />`}
   </${Card}>`;

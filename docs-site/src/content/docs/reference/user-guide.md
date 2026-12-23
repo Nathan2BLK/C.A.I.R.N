@@ -222,7 +222,7 @@ cairn brief --json        # schema cairn.brief/1; the hub serves the same as GET
 | Last baseline | the latest `baseline-*.json` | a gate `not met`, a check that got worse, or older than 30 days |
 | Usage this week | the usage ledger, last 7 days, per tool in its own unit (never added, never money) | the ledger was not collected for a day, or has unreadable rows |
 | Updates | the last cached update check of the hub's background job (and the pack update check); never fetched by the brief | a Cairn or pack update is available |
-| Background jobs | the hub's maintenance state | a job failed on its last run |
+| Background jobs | the hub's maintenance state (Cairn's own jobs in Scheduled) | a job failed on its last run |
 
 Each section has a `status`: `ok`, `attention` or `none`. `none` means there is nothing to read yet, and its text starts with *No data* and says why; no section is ever left out. Under the desktop app, Cairn updates come with the app, and the Updates section says so.
 
@@ -973,6 +973,21 @@ cairn changelog --last 3
 - **Text size**: Small, Default or Large scales the whole hub, text and spacing together.
 - **Corners**: Sharp, Stone (Cairn's own) or Round.
 - **Side bar**: icons with their names, or icons only for more room (each icon still says its name when you point at it).
+- **Previews**: *On hover* shows a card when the pointer rests on a thing, *Space only* keeps the screen still until you ask.
+
+### Look at a thing, or act on it, without leaving the screen
+
+Packs, agents (in the lists and on the Team map), brains, improvements, sessions, the hand-offs and requests of a trace in Team › Work, and the side bar's screens answer the same gestures:
+
+- **Rest the pointer** on one: a card says what it is and what state it is in. Move away and it closes. Hovering never changes anything.
+- **Space** keeps the card open (on a map or a trace, where Space picks what has the focus, rest the pointer first); the up and down arrows walk to the next one, Escape closes it.
+- **Right-click** (or Shift F10) lists what you can do with it. Whatever writes a file opens its preview first, and each action also has its place on the screen. Shift and right-click opens the system's own menu.
+
+**Keep and compare.** Pull a card away with the pointer, press P while it is open, or click its pin: it stays on a shelf at the foot of the window while you go from screen to screen (four at most, until you clear it or close Cairn). With two of a kind, **Compare** shows them side by side; a filled mark is something only that one has. While a card is open, the things that go with it on the screen are outlined.
+
+In Usage, drag across the per-day charts to add days up, for every tool at once, and open the sessions started on those days. From the keyboard, focus a chart and hold Shift with the arrows; Escape shows every day again.
+
+In Usage, **Set a goal per session** has a slider that catches on three marks: half of today, 30% less, and same as today.
 
 **Reset to defaults…** asks you to press and hold the button for about a second (the mouse, Enter or Space), so it cannot happen by a slip.
 

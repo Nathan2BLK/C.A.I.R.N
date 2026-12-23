@@ -15,6 +15,7 @@ import { createDocsHandler, DEFAULT_DOCS_DIR, DOCS_PREFIX } from './docs.mjs';
 import { runDoctorFixJob } from './doctor-fix-job.mjs';
 import { JobManager } from './jobs.mjs';
 import { MaintenanceScheduler } from './maintenance.mjs';
+import { TaskScheduler } from '../schedule/scheduler.mjs';
 import { createWorkspaceRoutes } from './workspace-routes.mjs';
 import { currentVersion } from '../version.mjs';
 import { CHANGELOG_PATH, markSeen } from '../release/changelog.mjs';
@@ -129,7 +130,7 @@ export function createHub({
   home, vault = null, host = HUB_HOST, uiDir = DEFAULT_UI_DIR, docsDir = DEFAULT_DOCS_DIR, changelogPath = CHANGELOG_PATH, roots = defaultRoots(), ledgerPath, scenariosDir,
   adapters = [...INSTALL_ADAPTERS], budgetAdapters = [...BUDGET_ADAPTERS],
   runners, checkUpdate: update = checkUpdate, applyUpdate: applyGitUpdate = applyUpdate, now, token: givenToken, githubQuota,
-  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen, workspace: workspaceSeams = {},
+  lifecycle = {}, maintenance: maintenanceOptions = {}, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen, workspace: workspaceSeams = {}, schedules: scheduleOptions = {},
 } = {}) {
   const token = givenToken ?? randomBytes(32).toString('base64url');
   if (host !== HUB_HOST) throw new Error(`Refused: the hub binds ${HUB_HOST} only (asked for ${host})`);
@@ -151,6 +152,7 @@ export function createHub({
     version: currentVersion(),
   };
   let maintenance = null;
+  let schedules = null;
   const jobs = new JobManager({
     context: { home, vault, roots, ledgerPath: data.ledgerPath, scenariosDir, now: now ? now().toISOString() : null },
     // doctorFixRun (tests): the doctor-fix job runs inline with that spawn seam instead of in a worker.
@@ -163,16 +165,18 @@ export function createHub({
     },
   });
   maintenance = new MaintenanceScheduler({
-    home, jobs, ...maintenanceOptions,
+    home, jobs, busy: () => Boolean(schedules?.current), ...maintenanceOptions,
     onUpdateApplied: () => {
       data.invalidate('installSnapshot', 'doctor', 'checks');
       if (life.supervised && life.requestExit) setTimeout(() => life.requestExit(75), 500).unref?.();
     },
   });
-  const context = { home, data, jobs, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen };
-  const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
-  // Workspace: agent sessions driven through the tools' CLIs (docs/workspace/DESIGN.md). Nothing starts until asked.
+  // Workspace: agent sessions driven through the tools' CLIs (docs/workspace/DESIGN.md). Nothing starts until asked,
+  // or until a scheduled task the person saved is due (core/schedule, docs/howto/schedule.md).
   const workspace = createWorkspaceRoutes({ home, ...workspaceSeams });
+  schedules = new TaskScheduler({ home, manager: () => workspace.manager, busy: () => jobs.list().some((job) => job.status === 'running'), ...(now ? { now } : {}), ...scheduleOptions });
+  const context = { home, data, jobs, schedules, workspace, adapters, checkUpdate: update, applyUpdate: applyGitUpdate, life, maintenance, autostart, brainRepos, doctorFixRun, supportSeams, supportOpen };
+  const handleDocs = createDocsHandler({ docsDir, mime: MIME, HubError });
   let port = null;
 
   const origins = () => [`http://${HUB_HOST}:${port}`, `http://localhost:${port}`];
@@ -290,6 +294,8 @@ export function createHub({
     { method: 'GET', path: '/api/brain/graph', auth: 'open', handle: read('brain/graph', (params) => { requireFeature('brain-map', { home }); return data.brainGraph({ brain: params.get('brain') ?? '' }); }) },
     { method: 'GET', path: '/api/health', auth: 'open', handle: read('health', () => ({ notes: [], data: { version: life.version, installedVersion: currentVersion(), bootId: life.bootId, startedAt: life.startedAt, pid: process.pid, supervised: life.supervised } })) },
     { method: 'GET', path: '/api/maintenance', auth: 'open', handle: read('maintenance', () => maintenanceView(context)) },
+    // Scheduled tasks hold what the person wrote and what the runs answered: the read needs the token.
+    { method: 'GET', path: '/api/schedules', auth: 'token', handle: read('schedules', () => { const { notes, ...view } = schedules.view(); return { notes, data: view }; }) },
     // The diagnostic journal: on or off, size, and the problems it recorded (codes and counts only).
     { method: 'GET', path: '/api/diagnostics', auth: 'open', handle: read('diagnostics', () => ({ notes: [], data: { path: logsDir(home), ...logStatus(home), summary: summarizeJournal(home) } })) },
     { method: 'GET', path: '/api/jobs', auth: 'open', handle: read('jobs', () => ({ notes: [], data: { jobs: jobs.list() } })) },
@@ -474,6 +480,7 @@ export function createHub({
   }
 
   async function close() {
+    schedules.stop();
     workspace.stopAll();
     maintenance.stop();
     jobs.stop();
@@ -485,7 +492,7 @@ export function createHub({
 
   registerRoutes([...routes.map(routeLabel), ...ACTION_NAMES.map((name) => `/api/actions/${name}`)]);
   const routeTable = routes.map(({ method, path, auth }) => ({ method, path: typeof path === 'string' ? path : path.source, auth }));
-  return { server, data, jobs, maintenance, life, token, workspace, routes: routeTable, listen, close, warm: () => data.warm(), address: () => server.address(),
+  return { server, data, jobs, maintenance, schedules, life, token, workspace, routes: routeTable, listen, close, warm: () => data.warm(), address: () => server.address(),
     /** The address that opens the screens with access (the launch key once, then a cookie). */
     launchUrl: () => launchUrl(`http://${HUB_HOST}:${port}/`, token) };
 }

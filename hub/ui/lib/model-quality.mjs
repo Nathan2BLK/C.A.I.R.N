@@ -4,7 +4,8 @@
 // Plain words: G1 is the "cost goal" (credits per session down 30% or more versus before Cairn), G2 the
 // "quality goal" (the behaviour checks replayed on your sessions do not get worse). Verdicts: met, not met,
 // insufficient data (shown as "Not enough data", neutral, never red).
-import { explainFinding, plainFinding, scenarioTitle, SCENARIO_CATALOG, unitMeta } from './format.mjs';
+import { budgetPart, explainFinding, harnessLabel, plainFinding, plural, scenarioTitle, SCENARIO_CATALOG, unitMeta } from './format.mjs';
+import { rangeWords, startHint } from './model-compare.mjs';
 
 // The scenario catalog and the plain finding sentences live in format.mjs (shared with Home and Improvements).
 export { plainFinding, scenarioTitle, SCENARIO_CATALOG };
@@ -30,23 +31,30 @@ export const ASSERT_LABEL = {
   user_asked: 'Acted without being asked',
 };
 
+// A rule followed 25 times out of 27 is not the same news as one followed half the time: above this share it
+// reads "Mostly followed" (amber), below it "Often missed" (red).
+export const MOSTLY = 0.75;
+const failMeta = (rate) => (rate !== null && rate >= MOSTLY ? { word: 'Mostly followed', tone: 'warn', order: 1 } : { word: 'Often missed', tone: 'error', order: 0 });
+
 export const STATUS_META = {
-  pass: { word: 'Pass', tone: 'ok', order: 3 },
-  fail: { word: 'Fail', tone: 'error', order: 0 },
-  invalid: { word: 'Invalid', tone: 'warn', order: 1 },
-  'no-evidence': { word: 'No evidence', tone: 'neutral', order: 2 },
-  manual: { word: 'Manual', tone: 'neutral', order: 4 },
+  pass: { word: 'Followed', tone: 'ok', order: 3 },
+  fail: { word: 'Often missed', tone: 'error', order: 0 },
+  invalid: { word: 'Invalid', tone: 'warn', order: 2 },
+  'no-evidence': { word: 'Not seen yet', tone: 'neutral', order: 4 },
+  manual: { word: 'By hand', tone: 'neutral', order: 5 },
 };
 
 export const VERDICT_META = {
   met: { word: 'Met', tone: 'ok' },
   'not met': { word: 'Not met', tone: 'warn' },
   'insufficient data': { word: 'Not enough data', tone: 'neutral' },
+  // A gate with `unclear: true`: enough sessions, but the difference is within what chance explains.
+  unclear: { word: 'No clear change', tone: 'neutral' },
 };
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const pct1 = (r) => (r === null || r === undefined ? '–' : `${(r * 100).toFixed(1)}%`);
-const verdictOf = (g) => (g && (g.verdict || g.status)) || 'insufficient data';
+const verdictOf = (g) => (g && (g.unclear ? 'unclear' : g.verdict || g.status)) || 'insufficient data';
 
 /* ---------- Goals ---------- */
 
@@ -63,6 +71,13 @@ function g1Reason(g, main) {
   const low = cov ? ['before', 'after'].filter((w) => cov[w] && cov[w].ratio !== null && cov[w].ratio !== undefined && cov[w].ratio < 0.8) : [];
   if (verdictOf(g) === 'insufficient data' && low.length) {
     return `Usage was recorded for too few sessions ${low.join(' and ')} Cairn (needs 80%). Collect usage, then compare again.`;
+  }
+  if (verdictOf(g) === 'unclear' && main) {
+    const range = rangeWords(main.low, main.high);
+    return `${range ? `For sessions of the same size, the real change is probably ${range}. ` : ''}Too wide to call the goal met or missed; more sessions will narrow it.`;
+  }
+  if (verdictOf(g) === 'insufficient data' && main && /similar size/.test(main.reason || '')) {
+    return 'The sessions before and after are too different in length to compare. More sessions of each length will settle it.';
   }
   if (verdictOf(g) === 'insufficient data' && main && main.reason) {
     if (/needs (\d+) session/.test(main.reason)) {
@@ -84,6 +99,10 @@ function g2Reason(g) {
     return /needs (\d+) transcript/.test(g.reason || '')
       ? `Needs at least ${g.minSessions || MIN_SESSIONS} recorded sessions, with at least one checked case, in each window. This is normal in the first weeks.`
       : g.reason || 'Not enough recorded sessions in one of the windows yet.';
+  }
+  if (v === 'unclear') {
+    const cases = regs.length ? ` ${plural(regs.length, 'check')} passed a little less often, on too few cases to tell a real slip from chance.` : '';
+    return `The share of checks passed went from ${pct1(before)} to ${pct1(after)}: a gap this small can be chance.${cases}`;
   }
   if (v === 'not met') {
     const names = regs.map((r) => `“${scenarioTitle(r.id)}”`);
@@ -111,6 +130,8 @@ export function unitReason(u, min = MIN_SESSIONS) {
       : `Needs ${min} sessions before Cairn; has ${s(before)}.`;
   }
   if (after < min) return `Needs ${min} sessions since Cairn; has ${s(after)} so far.`;
+  if (u.unclear) return `Probably ${rangeWords(u.low, u.high)} for sessions of the same size.`;
+  if (/similar size/.test(u.reason || '')) return 'The sessions before and after are too different in length to compare.';
   if (/before credits per session is 0/.test(u.reason || '')) return 'Nothing was spent in this unit before Cairn, so there is nothing to compare with.';
   return u.reason || null;
 }
@@ -150,10 +171,13 @@ export function goalsModel(q) {
   const g2in = gates && gates.g2;
   const min = (g1in && g1in.minSessions) || MIN_SESSIONS;
   const units = ((g1in && g1in.units) || []).map((u) => ({ ...u, meta: unitMeta(u.unit), pctPercent: num(u.pct) === null ? null : u.pct * 100, why: unitReason(u, min) }));
-  const main = units.find((u) => u.unit === 'nano_aiu' && u.pctPercent !== null) || units.find((u) => u.pctPercent !== null) || units[0] || null;
+  // The tool that settles the goal first, then one measured without a clear answer.
+  const main = units.find((u) => u.pctPercent !== null && !u.unclear && u.verdict === verdictOf(g1in))
+    || units.find((u) => u.unit === 'nano_aiu' && u.pctPercent !== null) || units.find((u) => u.pctPercent !== null) || units[0] || null;
   const g1 = {
     verdict: gates ? verdictOf(g1in) : 'insufficient data',
     pct: main ? main.pctPercent : null,
+    range: main && num(main.low) !== null && num(main.high) !== null ? { low: main.low, high: main.high } : null,
     unit: main ? main.unit : null,
     exact: main ? main.meta.exact : true,
     units,
@@ -168,7 +192,7 @@ export function goalsModel(q) {
     before: num(g2in && g2in.beforePassRate),
     after: num(g2in && g2in.afterPassRate),
     current,
-    regressions: ((g2in && g2in.regressions) || []).map((r) => ({ id: r.id, title: scenarioTitle(r.id), reason: r.reason, before: num(r.old && r.old.passRate), after: num(r.new && r.new.passRate) })),
+    regressions: ((g2in && g2in.regressions) || []).map((r) => ({ id: r.id, title: scenarioTitle(r.id), reason: r.reason, before: num(r.old && r.old.passRate), after: num(r.new && r.new.passRate), chance: r.significant === false })),
     lostEvidence: ((g2in && g2in.lostEvidence) || []).map((id) => ({ id, title: scenarioTitle(id) })),
     reason: gates ? g2Reason(g2in) : g2Reason(null),
   };
@@ -200,7 +224,7 @@ export function scenariosModel(q, audit = null, proposals = []) {
   if (!r) return null;
   const findings = (audit && audit.findings) || [];
   const items = (r.scenarios || []).map((s) => {
-    const meta = STATUS_META[s.status] || { word: s.status, tone: 'neutral', order: 5 };
+    const meta = s.status === 'fail' ? failMeta(num(s.passRate)) : STATUS_META[s.status] || { word: s.status, tone: 'neutral', order: 5 };
     const finding = findings.find((f) => f.check === 'replay' && f.subject === s.id);
     let failing = Array.isArray(s.failures) ? failingSessions(s.failures) : [];
     let failingSource = failing.length ? 'replay' : null;
@@ -256,9 +280,11 @@ export function baselineModel(q) {
   if (!b) return null;
   const d = b.deltas || {};
   const rows = [];
+  // A unit with too few sessions on one side has no percentage worth showing (1 session against 41).
+  const thin = new Set(((b.gates && b.gates.g1 && b.gates.g1.units) || []).filter((u) => Math.min(num(u.beforeSessions) ?? 0, num(u.afterSessions) ?? 0) < ((b.gates.g1.minSessions) || MIN_SESSIONS)).map((u) => u.unit));
   for (const [unit, v] of Object.entries(d.credits || {})) {
     const meta = unitMeta(unit);
-    if (v && v.perSession) rows.push({ id: `credits-${unit}`, label: `Credits per session`, unit, unitLabel: meta.label, exact: meta.exact, before: num(v.perSession.before), after: num(v.perSession.after), pct: num(v.perSession.pct), better: 'lower', kind: 'credits' });
+    if (v && v.perSession) rows.push({ id: `credits-${unit}`, label: `Credits per session`, unit, unitLabel: meta.label, exact: meta.exact, before: num(v.perSession.before), after: num(v.perSession.after), pct: thin.has(unit) ? null : num(v.perSession.pct), few: thin.has(unit), better: 'lower', kind: 'credits' });
   }
   rows.sort((a, b) => Number(b.exact) - Number(a.exact));
   const add = (id, key, label, hint, better, kind = 'number') => {
@@ -276,6 +302,7 @@ export function baselineModel(q) {
 
 /** Direction of a change for display: { word, tone } with tone ok | warn | neutral (never colour alone). */
 export function changeTone(row) {
+  if (row.few) return { word: 'too few sessions', tone: 'neutral', icon: null };
   if (row.pct === null || row.pct === undefined) return { word: row.before === null || row.before === undefined ? 'nothing before' : 'not comparable', tone: 'neutral', icon: null };
   if (Math.abs(row.pct) < 0.005) return { word: 'about the same', tone: 'neutral', icon: null };
   const up = row.pct > 0;
@@ -304,10 +331,13 @@ export function splitWindows(split, now = new Date()) {
   };
 }
 
-/** Default split date: the after window of the last baseline, else 14 days ago. */
+/** Default split date: the after window of the last baseline, else the first coordinator session, else 14 days ago. */
 export function defaultSplit(q, now = new Date()) {
   const from = q && q.baseline && q.baseline.windows && q.baseline.windows.after && q.baseline.windows.after.from;
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(from || '')) ? from : addDays(ymd(now), -14);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(from || ''))) return from;
+  // No comparison yet: the first day the record shows the coordinator at work, when something came before it.
+  const hint = startHint(q && q.starts);
+  return hint && hint.before ? hint.day : addDays(ymd(now), -14);
 }
 
 /* ---------- Audit ---------- */
@@ -315,7 +345,7 @@ export function defaultSplit(q, now = new Date()) {
 export const CHECK_META = {
   replay: { label: 'Behaviour checks', about: 'Checks from the latest replay that did not pass.' },
   cost: { label: 'Cost', about: 'The heaviest sessions, and sessions missing from the usage ledger.' },
-  budgets: { label: 'Size budgets', about: 'Instructions, agents and skills near or over their word limit. Always-loaded text is paid for on every turn.' },
+  budgets: { label: 'Size budgets', about: 'Instructions, agents and skills near or over their word limit: longer text costs more each time it loads.' },
   unused: { label: 'Unused parts', about: 'Agents and skills installed but not used in the window.' },
   steering: { label: 'Kiro loading', about: 'Kiro role files loaded on every turn although they should load on demand.' },
   duplicates: { label: 'Duplicate text', about: 'The same text in two places; one copy can go.' },
@@ -323,6 +353,21 @@ export const CHECK_META = {
 };
 const CHECK_ORDER = ['replay', 'cost', 'budgets', 'unused', 'steering', 'duplicates', 'drift'];
 export const SEVERITY_META = { warn: { word: 'Warning', tone: 'warn', order: 0 }, info: { word: 'Note', tone: 'info', order: 1 } };
+
+// The same agent or skill is measured once per tool it is installed in: one line, the largest figure, the
+// tools named. The order (worst first) is kept.
+function mergeBudgets(list) {
+  const parts = new Map();
+  for (const f of [...list].sort((a, b) => a.order - b.order || b.percent - a.percent)) {
+    const known = parts.get(f.part);
+    if (!known) parts.set(f.part, { ...f, tools: [f.tool] });
+    else {
+      if (!known.tools.includes(f.tool)) known.tools.push(f.tool);
+      known.proposal = known.proposal || f.proposal;
+    }
+  }
+  return [...parts.values()].map((f) => ({ ...f, subject: `in ${f.tools.map((t) => (t ? harnessLabel(t) : 'your tools')).join(', ')}` }));
+}
 
 /**
  * auditModel(audit, proposals) -> { generated, days, counts, groups[], notRun[] } | null
@@ -337,12 +382,14 @@ export function auditModel(a, proposals = []) {
   const names = [...new Set([...CHECK_ORDER.filter((c) => checks.has(c)), ...checks.keys()])];
   const groups = names.map((check) => {
     const meta = CHECK_META[check] || { label: check, about: '' };
-    const list = findings.filter((f) => f.check === check).map((f) => {
+    let list = findings.filter((f) => f.check === check).map((f) => {
       const sev = SEVERITY_META[f.severity] || { word: f.severity, tone: 'neutral', order: 2 };
       const ex = explainFinding(f);
       const proposal = proposals.find((p) => p.evidence && p.evidence.findingId === f.id) || null;
-      return { id: f.id, rule: f.rule, rank: (f.evidence && typeof f.evidence.rank === 'number') ? f.evidence.rank : 999, severity: f.severity, word: sev.word, tone: sev.tone, order: sev.order, title: ex.title, text: ex.text && ex.text !== ex.title ? ex.text : (f.message !== ex.title ? f.message : ''), subject: ex.subject || f.subject, proposal: proposal ? { id: proposal.id, status: proposal.status } : null };
+      return { id: f.id, rule: f.rule, rank: (f.evidence && typeof f.evidence.rank === 'number') ? f.evidence.rank : 999, severity: f.severity, word: sev.word, tone: sev.tone, order: sev.order, title: ex.title, text: ex.text && ex.text !== ex.title ? ex.text : (f.message !== ex.title ? f.message : ''), subject: ex.subject || f.subject, proposal: proposal ? { id: proposal.id, status: proposal.status } : null,
+        ...(check === 'budgets' && f.evidence && f.evidence.target ? { part: budgetPart(f.evidence.target).key, tool: f.evidence.harness, percent: f.evidence.percent || 0 } : {}) };
     }).sort((x, y) => x.order - y.order || x.rank - y.rank || String(x.subject).localeCompare(String(y.subject)));
+    if (check === 'budgets' && list.length && list.every((f) => f.part)) list = mergeBudgets(list);
     const c = checks.get(check);
     return {
       check, label: meta.label, about: meta.about,

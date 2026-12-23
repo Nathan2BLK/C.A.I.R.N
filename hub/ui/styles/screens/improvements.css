@@ -3,7 +3,7 @@
 .facts-grid > div { grid-template-columns: 1fr; gap: 2px; }
 .facts-grid dt { font-size: var(--p-text-xs); }
 .inbox { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: var(--grid-gap); align-items: start; }
-.inbox-list { position: sticky; top: calc(var(--topbar-h) + var(--p-space-4)); display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); max-height: calc(100vh - var(--topbar-h) - 48px); overflow: auto; }
+.inbox-list { position: sticky; top: var(--p-space-4); display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-3); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); max-height: calc(100vh - var(--topbar-h) - 48px); overflow: auto; }
 .inbox-filter { padding: 4px 4px 0; }
 .inbox-items { display: flex; flex-direction: column; gap: 4px; }
 .inbox-item { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: var(--p-radius-md); color: inherit; text-decoration: none; border: 1px solid transparent; transition: background-color var(--p-dur-1), border-color var(--p-dur-1); }
@@ -16,7 +16,7 @@
 .inbox-item.status-rejected .inbox-title, .inbox-item.status-reverted .inbox-title { color: var(--text-2); font-weight: 500; }
 .inbox-meta { font-size: var(--p-text-2xs); }
 .inbox-hint { padding: 0 6px 4px; display: flex; gap: 4px; align-items: center; }
-.detail { min-width: 0; display: flex; flex-direction: column; gap: var(--p-space-4); padding: var(--p-space-6) var(--p-space-8) var(--p-space-6); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); }
+.detail { scroll-margin-top: var(--p-space-4); min-width: 0; display: flex; flex-direction: column; gap: var(--p-space-4); padding: var(--p-space-6) var(--p-space-8) var(--p-space-6); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); box-shadow: var(--shadow-1); }
 .detail.detail-empty { padding: var(--p-space-4); }
 .detail-top { display: flex; flex-direction: column; gap: var(--p-space-3); padding-bottom: var(--p-space-5); border-bottom: 1px solid var(--line); }
 .detail-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -127,3 +127,17 @@
 .im-stone.is-dropping { animation: im-stone-drop var(--dur-settle) var(--ease-settle) both; animation-duration: calc(var(--dur-settle) * 1.8); }
 @keyframes im-stone-drop { 0% { opacity: 0; transform: translateY(-26px) rotate(-8deg); } 55% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .im-stone.is-dropping { animation: none; } }
+
+/* What Cairn found: one row per failing check, its rate first, then what can be done elsewhere. */
+.im-found { display: flex; flex-direction: column; gap: var(--grid-gap); margin-bottom: var(--grid-gap); }
+.im-found .card-body { display: flex; flex-direction: column; gap: var(--p-space-3); }
+.im-checks, .im-else { display: flex; flex-direction: column; }
+.im-check { display: grid; grid-template-columns: 4.5ch minmax(0, 1fr) auto; gap: var(--p-space-4); align-items: center; padding: var(--p-space-3) 0; border-top: 1px solid var(--line); }
+.im-check-rate { font-family: var(--font-display); font-size: var(--p-text-lg); font-weight: 600; text-align: right; }
+.im-check-title { font-weight: 600; }
+.im-check-act { display: flex; align-items: center; gap: var(--p-space-2); flex-wrap: wrap; justify-content: flex-end; }
+.im-clean { display: flex; align-items: center; gap: 8px; font-size: var(--p-text-sm); }
+.im-else { border-top: 1px solid var(--line); padding-top: var(--p-space-3); gap: 6px; font-size: var(--p-text-sm); color: var(--text-2); }
+.im-else li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.im-compose { display: flex; flex-direction: column; gap: var(--p-space-3); padding: var(--p-space-4); background: var(--surface-2); border-radius: var(--p-radius-md); }
+@media (max-width: 720px) { .im-check { grid-template-columns: 4.5ch minmax(0, 1fr); } .im-check-act { grid-column: 2; justify-content: flex-start; } }
