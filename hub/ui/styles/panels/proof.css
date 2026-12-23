@@ -1,1 +1,5 @@
 /* Styles of the Control panel "proof" (panels/proof.mjs). Prefix every class with cp-proof-. */
+.cp-proof-row.cp-proof-row { grid-template-columns: minmax(0, 1fr) auto; }
+.cp-proof-page { display: flex; flex-direction: column; gap: var(--p-space-4); max-width: 880px; }
+.cp-proof-body { display: flex; flex-direction: column; gap: var(--p-space-3); padding-block: var(--p-space-4); }
+.cp-proof-limits { margin: 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--p-text-sm); display: flex; flex-direction: column; gap: var(--p-space-1); }

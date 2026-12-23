@@ -610,6 +610,27 @@ export function proofSummary(state) {
   return proof ? { turn: proof.turn, verdict: proof.verdict, text: short(proofLine(proof), 240) } : null;
 }
 
+// A session in one of these states is at work again: its last finished answer is no longer the news.
+const AT_WORK = ['starting', 'working', 'needs-you'];
+
+/**
+ * The last answers of many sessions, counted by verdict: `sessions` are the rows of GET /api/workspace, each with
+ * its `proof` (proofSummary). A session at work again, or whose last answer claims nothing, is left out.
+ * `rows` are the ones that are not proved, contradicted first, then the most recent.
+ */
+export function proofTally(sessions) {
+  const count = { proved: 0, unverified: 0, contradicted: 0 };
+  const rows = [];
+  for (const s of Array.isArray(sessions) ? sessions : []) {
+    const verdict = s && s.proof ? s.proof.verdict : null;
+    if (!VERDICTS.includes(verdict) || AT_WORK.includes(s.status)) continue;
+    count[verdict] += 1;
+    if (verdict !== 'proved') rows.push({ id: s.id, verdict, text: String(s.proof.text || ''), at: String(s.updatedAt || s.startedAt || ''), session: s });
+  }
+  rows.sort((a, b) => (a.verdict === b.verdict ? b.at.localeCompare(a.at) : a.verdict === 'contradicted' ? -1 : 1));
+  return { count, total: count.proved + count.unverified + count.contradicted, rows };
+}
+
 /**
  * The proof of a session as `cairn workspace proof --json` and the hub print it. `turn`: which turn (default: the
  * last finished one). `verdict` is `none` when that turn claims nothing; `turns` lists every turn that has a proof.

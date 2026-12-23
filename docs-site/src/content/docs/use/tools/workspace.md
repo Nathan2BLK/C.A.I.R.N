@@ -199,6 +199,10 @@ One line shows the verdict and the reason; open it to read each claim with the a
 contradiction opens by itself, and the session's row in the list says *Last answer contradicted* (or *not
 verified*) until a later turn settles it.
 
+On the Control screen, the **Proof of done** tile counts the last answers of your sessions (proved, not
+verified, contradicted) and lists the doubtful ones, each leading to its session. A contradicted answer also
+shows under **Needs you**; a *not verified* one does not, because it is common and asks nothing urgent.
+
 What it reads in the answer: tests pass, the build passes, lint is clean, types check, committed, pushed, and a
 plain "done" after files changed. A sentence about what *should* pass, or what you should run, claims nothing.
 English and French are read.

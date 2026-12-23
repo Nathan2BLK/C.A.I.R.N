@@ -14,7 +14,7 @@ import { formatProof, runWorkspace } from '../cli/commands/workspace.mjs';
 import { createWorkspaceRoutes } from '../core/hub/workspace-routes.mjs';
 import { withProofs } from '../hub/ui/components/ws-proof.mjs';
 import { conversationBlocks } from '../hub/ui/lib/model-workspace.mjs';
-import { CHECK_KINDS, PROOF_SCHEMA, VERDICTS, checkKind, proofLine, proofSummary, readClaims, readLine, readTestSummary, sessionChecks, sessionProof, turnProof } from '../hub/ui/lib/proof.mjs';
+import { CHECK_KINDS, PROOF_SCHEMA, VERDICTS, checkKind, proofLine, proofSummary, readClaims, readLine, readTestSummary, proofTally, sessionChecks, sessionProof, turnProof } from '../hub/ui/lib/proof.mjs';
 import { reduceEvents, sessionSummary } from '../hub/ui/lib/workspace-events.mjs';
 
 // ---- a session written as a short script ----
@@ -367,6 +367,26 @@ test('proof: the conversation shows one card under the last words of each finish
 });
 
 // ---- what the drivers keep for the proof ----
+
+test('proof: the tally counts last answers by verdict, leaves out sessions at work again, and lists the doubtful first', () => {
+  const row = (id, verdict, more = {}) => ({ id, status: 'idle', updatedAt: `2026-01-0${id.length}T10:00:00Z`, proof: verdict ? { turn: 1, verdict, text: `${verdict} ${id}` } : null, ...more });
+  const tally = proofTally([
+    row('a', 'proved'), row('bb', 'unverified'), row('ccc', 'contradicted'), row('dddd', 'unverified'),
+    row('e', null), row('f', 'contradicted', { status: 'working' }), row('g', 'unverified', { status: 'needs-you' }),
+    row('h', 'certain'), null,
+  ]);
+  assert.deepEqual(tally.count, { proved: 1, unverified: 2, contradicted: 1 });
+  assert.equal(tally.total, 4);
+  assert.deepEqual(tally.rows.map((r) => [r.id, r.verdict]), [['ccc', 'contradicted'], ['dddd', 'unverified'], ['bb', 'unverified']], 'contradicted first, then the most recent');
+  assert.equal(tally.rows[0].text, 'contradicted ccc');
+  assert.deepEqual(proofTally(undefined), { count: { proved: 0, unverified: 0, contradicted: 0 }, total: 0, rows: [] });
+  // The Control panel only counts and links: it reads the sessions and sets nothing.
+  const panel = readFileSync(new URL('../hub/ui/panels/proof.mjs', import.meta.url), 'utf8');
+  assert.match(panel, /id: 'proof'/);
+  assert.match(panel, /proofTally\(/);
+  assert.doesNotMatch(panel, /workspaceRequest\([^)]*,/, 'no request with a body: the panel never writes');
+  assert.match(panel, /verdict === 'contradicted'/, 'only a contradicted answer raises a line on Control');
+});
 
 test('proof: the session keeps the end of a long output and the exit status the tool gives', () => {
   const long = `${'a'.repeat(5000)}\n# pass 3\n# fail 0\n`;
