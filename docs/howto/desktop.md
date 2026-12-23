@@ -14,7 +14,8 @@ Until the installer is code-signed, Windows may show *Windows protected your PC*
 
 ## What it does
 
-- **First start**: Cairn starts in the background and opens in the window. The first steps (install the team in your tools, connect your brain) are on the Home screen.
+- **First start**: Cairn starts in the background and opens in the window. When it is in none of your AI tools yet, the [guided setup](hub.md#the-first-time-the-guided-setup) opens by itself and takes you through your tools, the install, your brain and a first session; **Settings › Help and support › Guided setup** opens it again.
+- **Workspace window**: on the **Sessions** screen, **Open the Workspace** opens a window with only your sessions ([Workspace](workspace.md)). Closing it stops nothing.
 - **The `cairn` command**: the app adds `cairn` and `brain` to your user PATH (`%LOCALAPPDATA%\Cairn\bin`), for your terminal and for the tool configurations Cairn writes (the brain tools of Copilot, VS Code, Kiro and Claude Code run `cairn mcp serve`). Open a new terminal after the first start.
 - **Close the window**: Cairn keeps running in the tray. Click the tray icon or the Start menu entry to open it again. A second launch never starts a second Cairn.
 - **Tray menu**: *Open Cairn*, *Restart Cairn*, *Start when I sign in*, *Check for updates…*, *Tell me about new versions*, *Preview versions (test builds)*, *Older versions…*, *Quit Cairn* (stops Cairn, then the app).

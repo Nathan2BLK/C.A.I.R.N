@@ -104,7 +104,7 @@ function Install({ m, sm, ctx }) {
     <div class="wl-card">
       <h3>What gets installed</h3>
       <ul class="wl-packs">${packs.map((p) => html`<li key=${p.name}><${Waymark} kind="ok" size=${14} /><span><strong>${p.title}</strong>${p.adds.length ? html` <span class="muted">adds ${p.adds.join(', ')}</span>` : null}</span></li>`)}</ul>
-      <p class="faint small">Packs are sets of agents and skills. More of them, and your own, are on <a href=${href('setup', 'packs')}>Setup › Packs</a> whenever you want.</p>
+      <p class="faint small">Packs are sets of agents and skills. More of them, and your own, are on <a href=${href('packs')}>Packs</a> whenever you want.</p>
       <div class="wl-acts">
         ${m.noTool ? html`<${Button} variant="secondary" icon="arrowLeft" onClick=${() => goTo('tools')}>Back to your tools</${Button}>`
           : html`<${Button} variant=${done ? 'secondary' : 'primary'} icon="pack" onClick=${() => ctx.openInstall()}>${done ? 'Preview again…' : 'Preview the install…'}</${Button}>`}

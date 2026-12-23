@@ -10,15 +10,19 @@ You talk to the **coordinator**. It owns the conversation, classifies the reques
 | Role | Does | Edits files? |
 |---|---|---|
 | coordinator | Clarifies, picks the smallest workflow, dispatches, enforces gates, reports | Only tiny, low-risk work |
+| researcher | Answers questions that need external or current facts, with sources | No |
 | planner | Ordered plan; discovery mode maps an unfamiliar repository | No |
 | developer | Code and tests in the named writable target; isolated, cleanup and diagram modes | Yes |
 | qa | Independent review and tests; evaluation mode runs eval commands | No |
 | committer | Stages and commits only approved files | No (git only) |
 | docs-keeper | Updates only the docs a change affected | Docs |
 | brain-keeper | Recalls and curates durable knowledge through the brain tools | Brain |
-| coach | Proposes evidence-based improvements to definitions; reports first | Only after confirmation |
+| coach | Improves definitions from evidence, and helps you create agents, skills, packs and brains | Only after confirmation |
+| presenter, designer | Decks and visual design (opt-in `creative` pack) | Yes |
 
 ## Modes
+
+Agents can be turned off per pack, except the coordinator, the coach and the steps of a mode (planner, developer, qa). Packs can add modes.
 
 Every request is exactly one mode, and a mode is not a pipeline: a stage is added only when the evidence or the acceptance check needs it.
 
@@ -56,6 +60,7 @@ sequenceDiagram
 
 ## Rules the coordinator follows
 
+- It keeps only tiny work: one file, about 20 lines or fewer, at most 5 read, search or run calls. Behavior, tests and reading several files go to a specialist.
 - Briefs stay under about 300 words: objective, scope, acceptance, constraints, evidence, required return.
 - Independent slices run in parallel, at most four at a time, never on the same file.
 - The developer and qa repair loop stops after two iterations and goes back to planning.
