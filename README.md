@@ -106,7 +106,7 @@ The table below shows what else is on the left rail. Some of it is newer than th
 | **Improve** | See which behaviour checks you are failing and have the coach draft a fix. Nothing changes until you accept. |
 | **Packs** | Turn packs on or off, switch single agents off, open every part of a pack and read its card: what it needs and can do. |
 | **Create** | Make your own agents, skills, modes, rules, brain templates and packs, with the coach or a form. |
-| **Sessions** | The [Workspace](docs/howto/workspace.md): run Claude Code, Copilot CLI, Kiro CLI or Codex sessions, answer their questions, see which agent works, change tool mid-conversation. One page holds every question waiting, work is sorted by project, and Creations shows what the sessions made. |
+| **Sessions** | The [Workspace](docs/howto/workspace.md): run Claude Code, Copilot CLI, Kiro CLI or Codex sessions, answer their questions, see which agent works, change tool mid-conversation. One page holds every question waiting, work is sorted by project, and Creations shows what the sessions made. Each session works in your folder or on a separate copy, and you choose how much agents do alone. |
 | **Scheduled** | Have an AI task or a script of yours run at the times you choose, within limits made for unattended work. |
 | **Feedback** | Report a bug or an idea: the text is cleaned on your computer and opens as a GitHub issue that you send yourself. |
 
