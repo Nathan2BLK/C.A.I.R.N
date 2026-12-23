@@ -32,10 +32,16 @@ export const TOOL_NAMES = { 'claude-code': 'Claude Code', copilot: 'Copilot CLI'
 export const toolName = (id) => TOOL_NAMES[id] || id || 'Unknown tool';
 
 export const LEVELS = [
-  { value: 'ask', label: 'Ask me', hint: 'Every action that needs approval comes to you.' },
+  { value: 'ask', label: 'Controlled', hint: 'Every action that needs approval comes to you.' },
   { value: 'edits', label: 'Accept edits', hint: 'File edits inside the folder go ahead; commands and the rest still ask you.' },
+  { value: 'auto', label: 'Assisted', hint: 'Low-risk work goes ahead alone; Cairn asks you for the rest and says why.' },
+  { value: 'full', label: 'Full trust', hint: 'The agents do everything without asking, for 1 hour. Risky.' },
   { value: 'plan', label: 'Plan only', hint: 'The agent reads and plans; edits and commands are refused.' },
 ];
+/** A level to start another session with: Full trust is given to one session, never carried over. */
+export const carriedLevel = (value) => (value === 'full' ? 'ask' : value);
+/** Whole minutes until `until`, or null when there is none. */
+export const minutesLeft = (until, now = new Date()) => (until && Number.isFinite(Date.parse(until)) ? Math.max(0, Math.ceil((Date.parse(until) - now.getTime()) / 60000)) : null);
 export const levelLabel = (value) => (LEVELS.find((l) => l.value === value) || LEVELS[0]).label;
 
 const usd = (n) => (n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`);
@@ -116,8 +122,10 @@ export function agentLine(agent) {
 /** Who answered a permission question, in words. */
 export function outcomeWords(item, tool) {
   const who = item.by === 'cairn' ? 'Cairn' : item.by === 'tool' ? toolName(tool) : 'You';
-  if (item.outcome === 'allowed') return `${item.by === 'tool' ? 'Allowed' : `Allowed by ${who === 'You' ? 'you' : who}`}`;
-  if (item.outcome === 'denied') return `Denied by ${who === 'You' ? 'you' : who}`;
+  // Cairn answered in the person's place: say on what ground.
+  const why = item.by === 'cairn' && item.why ? ` (${item.why.replace(/\.$/, '')})` : '';
+  if (item.outcome === 'allowed') return `${item.by === 'tool' ? 'Allowed' : `Allowed by ${who === 'You' ? 'you' : who}`}${why}`;
+  if (item.outcome === 'denied') return `Denied by ${who === 'You' ? 'you' : who}${why}`;
   if (item.outcome === 'cancelled') return 'Withdrawn: the turn ended before an answer';
   return 'Waiting for your answer';
 }
@@ -252,10 +260,10 @@ export const sessionName = (s) => s?.toolTitle || s?.title || 'New session';
  * One plain sentence saying what sending the first message will do, for the new-session draft.
  * @param {{ tools: Array<{ id, name }>, compare: boolean, level: string, agent: string|null, model: string|null, folder: string }} draft
  */
-export function draftSentence({ tools = [], compare = false, level = 'ask', agent = null, model = null, folder = '' } = {}) {
+export function draftSentence({ tools = [], compare = false, level = 'ask', agent = null, model = null, folder = '', place = 'folder' } = {}) {
   const names = tools.map((t) => t.name || toolName(t.id));
   if (!names.length) return 'Pick a tool to start.';
-  const where = folder ? `in ${folderName(folder)}` : 'without a project folder';
+  const where = !folder ? 'without a project folder' : place === 'copy' && !compare ? `on a separate copy of ${folderName(folder)}` : `in ${folderName(folder)}`;
   if (compare) {
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     return `${list} each get the same task ${where}, side by side, in Plan only: they read and plan, nothing is edited.`;
@@ -263,15 +271,21 @@ export function draftSentence({ tools = [], compare = false, level = 'ask', agen
   const who = agent ? `as ${agent}` : "with the tool's own agent";
   const modelName = model && model !== 'default' ? model : null;
   const how = level === 'plan' ? 'reads and plans; edits and commands are refused'
-    : level === 'edits' ? 'edits files in the folder without asking; commands still ask you'
-      : 'asks you before anything that needs approval';
+    : level === 'edits' ? `edits files ${place === 'copy' && folder ? 'on the copy' : 'in the folder'} without asking; commands still ask you`
+      : level === 'auto' ? 'does low-risk work alone; the rest asks you'
+        : level === 'full' ? 'acts without asking you, for 1 hour'
+          : 'asks you before anything that needs approval';
   return `${names[0]} starts ${where} ${who}${modelName ? ` on ${modelName}` : ''}, and ${how}.`;
 }
 
 // ---------- The conversation, at the level of detail the person chose ----------
 
 /** Where a session works, in words: "No folder" for a chat started without one. */
-export const folderLabel = (s) => (s?.scratch ? 'No folder' : folderName(s?.cwd) || 'No folder');
+// A session on a separate copy is named after the person's folder (`source`), never after the copy's own path.
+export const folderLabel = (s) => (s?.scratch ? 'No folder' : folderName(s?.source || s?.cwd) || 'No folder');
+
+/** The words for where a session works, when it is not simply its folder. */
+export const placeWord = (s) => (s?.place === 'copy' ? 'On a separate copy' : null);
 
 const WORK_WORDS = {
   read: (n) => `read ${plural(n, 'file')}`,
@@ -381,9 +395,11 @@ const newestFirst = (a, b) => String(b.updatedAt || b.startedAt || '').localeCom
 /**
  * Sessions in the groups the list shows. Pinned ones come first in their own group; a session that needs the
  * person is never hidden in a later group: with `folder` or `tool` grouping, "Needs you" still leads.
+ * `folder` groups by project: with `projects` (the hub's list) two folders of the same name stay apart, and the group
+ * carries its `project`.
  * @param {'state'|'folder'|'tool'} groupBy
  */
-export function groupSessionsBy(sessions = [], groupBy = 'state', pinned = []) {
+export function groupSessionsBy(sessions = [], groupBy = 'state', pinned = [], projects = []) {
   const pins = new Set(pinned);
   const out = [];
   const pinnedRows = sessions.filter((s) => pins.has(s.id)).sort(newestFirst);
@@ -393,16 +409,17 @@ export function groupSessionsBy(sessions = [], groupBy = 'state', pinned = []) {
   const needs = rest.filter((s) => s.status === 'needs-you').sort(newestFirst);
   if (needs.length) out.push({ id: 'needs', label: 'Needs you', rows: needs });
   const others = rest.filter((s) => s.status !== 'needs-you');
-  const keyOf = (s) => (groupBy === 'tool' ? toolName(s.tool) : s.scratch ? 'Chats' : folderName(s.cwd) || 'Chats');
+  const keyOf = (s) => (groupBy === 'tool' ? toolName(s.tool) : s.scratch ? 'Chats' : folderName(s.source || s.cwd) || 'Chats');
   const groups = new Map();
+  const known = new Map(groupBy === 'folder' ? projects.map((p) => [p.id, p]) : []);
   for (const s of [...others].sort(newestFirst)) {
-    const key = keyOf(s);
+    const key = known.get(s.project) ?? keyOf(s);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   }
   // Chats (no folder) first, then by the most recent session of each group.
   const entries = [...groups.entries()].sort((a, b) => Number(b[0] === 'Chats') - Number(a[0] === 'Chats'));
-  for (const [label, rows] of entries) out.push({ id: `g-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, rows });
+  for (const [label, rows] of entries) out.push(typeof label === 'object' ? { id: label.id, label: label.name, project: label, rows } : { id: `g-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, rows });
   return out;
 }
 

@@ -1,8 +1,9 @@
 import { createRequire } from 'node:module';
 
 import { watchBrainVault } from '../brain/retrieval.mjs';
-import { brainTools, callBrainTool } from './tools.mjs';
+import { brainTools, callBrainTool, redactOutput } from './tools.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { RECIPE_TOOL, callRecipeTool, recipeTool } from '../recipes/mcp.mjs';
 
 const SUPPORTED_PROTOCOLS = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const WRITE_TOOLS = new Set(['brain_new', 'brain_capture', 'brain_append', 'brain_link', 'brain_log', 'brain_handoff_write']);
@@ -81,9 +82,12 @@ async function handleRequest(request, vault) {
     });
   }
   if (method === 'ping') return response(id, {});
-  if (method === 'tools/list') return response(id, { tools: brainTools });
+  if (method === 'tools/list') return response(id, { tools: [...brainTools, recipeTool()].filter(Boolean) });
   if (method === 'tools/call') {
     const name = params?.name;
+    if (name === RECIPE_TOOL && recipeTool()) {
+      try { return response(id, toolResult(redactOutput(callRecipeTool(params?.arguments ?? {})))); } catch (cause) { return response(id, toolError(name, cause)); }
+    }
     if (typeof name !== 'string' || !brainTools.some((candidate) => candidate.name === name)) {
       return response(id, {
         content: [{ type: 'text', text: 'Unknown tool.' }], isError: true,

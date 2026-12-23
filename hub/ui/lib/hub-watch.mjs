@@ -9,13 +9,22 @@ export function healthDecision(known, health) {
   return 'keep';
 }
 
+/** Whether this window would get the screens (the page then carries the hub token), not the locked notice. */
+async function mayOpen(fetchImpl) {
+  try {
+    const res = await fetchImpl('/', { cache: 'no-store' });
+    return res.ok && /name="cairn-token" content="[^"]+"/.test(await res.text());
+  } catch { return false; }
+}
+
 let checkNow = null;
 /** Look again shortly (after asking for a restart), instead of at the next 30 s tick. */
 export function watchSoon(ms = 1_500) { checkNow?.(ms); }
 
-export function startHubWatch({ isLive = () => true, onAway = () => {}, onBack = () => {}, reload = () => location.reload(), fetchImpl = (...args) => fetch(...args), every = 30_000, retry = 2_000 } = {}) {
+export function startHubWatch({ isLive = () => true, onAway = () => {}, onBack = () => {}, onLocked = () => {}, reload = () => location.reload(), fetchImpl = (...args) => fetch(...args), every = 30_000, retry = 2_000 } = {}) {
   let known = null;
   let away = false;
+  let locked = false;
   let timer = null;
   const check = async () => {
     if (!isLive() || document.hidden) return schedule(every);
@@ -25,7 +34,13 @@ export function startHubWatch({ isLive = () => true, onAway = () => {}, onBack =
       if (res.ok) health = (await res.json()).data;
     } catch { /* away */ }
     const decision = healthDecision(known, health);
-    if (decision === 'reload') { reload(); return undefined; }
+    if (decision === 'reload') {
+      // A Cairn started anew has a new key, and the page it gives without access is only a notice: the window
+      // would lose its screen. Wait until this window may open it (the app hands the key over), then reload.
+      if (await mayOpen(fetchImpl)) { reload(); return undefined; }
+      if (!locked) { locked = true; away = false; onBack(); onLocked(); }
+      return schedule(retry);
+    }
     if (decision === 'away') {
       if (!away) { away = true; onAway(); }
       return schedule(retry);

@@ -29,6 +29,13 @@ export function unattendedPrompt(task) {
   return `Scheduled task: ${task.name}\n\n${task.ai.text}\n\n---\nThis runs on a schedule and nobody is watching. ${rights} Do not ask questions: when something is unclear, take the most careful reading and say which one you took. End with a short message that says what you found or changed.`;
 }
 
+/**
+ * The web switch opens pages, nothing more: everything the agent said about the call must be a page or a search
+ * (workspace/pages.mjs). Copilot asks about a command that goes online by its address alone, so
+ * what Cairn made of the request decides (autonomy.mjs), and an "ask me" rule holds: nobody is there to be asked.
+ */
+const opensPageOnly = ({ kind, pagesOnly, risk }) => kind === 'fetch' && pagesOnly === true && Boolean(risk) && risk.actions.every((action) => action === 'online') && !risk.held;
+
 /** Wait for one session's turn to end, refusing what it asks. `why` is turn | ended | timeout | stopped. */
 async function follow({ manager, id, web, deadline, signal, clock }) {
   let after = 0;
@@ -45,7 +52,7 @@ async function follow({ manager, id, web, deadline, signal, clock }) {
       if (event.type === 'permission.resolved' && event.by === 'cairn' && event.outcome === 'denied') refused += 1;
       if (event.type === 'permission.request' && !answered.has(event.id)) {
         const offered = Array.isArray(event.options) ? event.options : [];
-        const allow = web && event.kind === 'fetch' ? offered.find((option) => option.kind === 'allow_once') : null;
+        const allow = web && opensPageOnly(event) ? offered.find((option) => option.kind === 'allow_once') : null;
         const choice = allow ?? offered.find((option) => option.kind === 'reject_once') ?? offered.find((option) => String(option.kind).startsWith('reject'));
         // No way to say no: the session stops rather than wait or be allowed.
         if (!choice) { end = { why: 'ended', error: 'The tool asked a question it gave no way to refuse, so Cairn stopped the run.' }; break; }

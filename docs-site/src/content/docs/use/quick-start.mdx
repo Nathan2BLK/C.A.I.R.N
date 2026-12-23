@@ -8,105 +8,103 @@ import QuickStart from '../../../components/QuickStart.astro';
 import QsStep from '../../../components/QsStep.astro';
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Seven short steps. You need about ten minutes and one of these tools: the GitHub Copilot app, VS Code or Kiro. Commands are for Windows PowerShell; on macOS or Linux, write `/` instead of `\`. Mark each step as done to follow your progress (it is saved in this browser only).
+Six short steps. You need about ten minutes and at least one of these tools: Claude Code, the GitHub Copilot app or CLI, VS Code or Kiro. On Windows, install the app. On Linux or macOS there is no app: run Cairn from a clone, in your browser (macOS is not tested). Mark each step as done to follow your progress (it is saved in this browser only).
 
 <QuickStart id="quick-start">
 
-<QsStep id="node" title="Check that Node and Git are installed" check="the first line shows <code>v22</code> or a higher number, the second a Git version.">
+<QsStep id="get" title="Get Cairn" check="the Cairn window, or a browser tab, shows Cairn.">
 
-Open **PowerShell** (press the Windows key, type *PowerShell*, press Enter) and type:
+<Tabs syncKey="os">
+<TabItem label="Windows app">
 
-```powershell
-node --version
-git --version
-```
+Download [`Cairn-setup-x64.exe`](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run it. It installs for your user only (no administrator rights) and brings everything it needs. If Windows shows *Windows protected your PC*, choose **More info**, then **Run anyway**. Cairn opens in its own window. More: [desktop app](/docs/use/tools/desktop/).
 
-If a command is not found, install [Node.js](https://nodejs.org) (version 22 or later) or [Git](https://git-scm.com), then open a new PowerShell window.
+</TabItem>
+<TabItem label="From a clone">
 
-</QsStep>
-
-<QsStep id="clone" title="Get Cairn" check="a new <code>cairn</code> folder exists and PowerShell is inside it.">
-
-Download Cairn into a folder of your choice, then step into it:
+You need [Node.js](https://nodejs.org) 22.23.4, 24.22.1 or 26.12.1 or later on its line, and [Git](https://git-scm.com). In a terminal (on Windows, **PowerShell**):
 
 ```powershell
 git clone https://github.com/Nathan2BLK/C.A.I.R.N.git
 cd C.A.I.R.N
+node cli/bin/cairn.mjs hub
 ```
 
-Cairn has no other dependencies: there is nothing to install with npm.
-
-</QsStep>
-
-<QsStep id="doctor" title="Let Cairn check your laptop" check="Node shows as OK and your AI tools are listed as detected.">
-
-```powershell
-node cli\bin\cairn.mjs doctor
-```
-
-This only reads. It tells you which tools it found (Copilot, VS Code, Kiro) and whether Cairn is installed in them yet. It is not, so far.
-
-</QsStep>
-
-<QsStep id="hub" title="Open the Cairn Hub" check="your browser shows the hub with a short &ldquo;get started&rdquo; checklist on Home.">
-
-```powershell
-node cli\bin\cairn.mjs hub
-```
-
-Your browser opens `http://127.0.0.1:4777/`. Leave the PowerShell window open while you use the hub; press **Ctrl+C** in it to stop. The hub runs on your laptop only and makes no internet call.
-
-</QsStep>
-
-<QsStep id="brain" title="Connect your brain" check="the Brain screen shows your number of notes instead of &ldquo;Connect your brain&rdquo;.">
-
-Your brain is a folder of notes. In the hub, open **Brain** (or **Setup**), paste the path of your Obsidian vault, or of an empty folder, and press **Preview…**. You see the one line of Cairn's settings that changes; press **Connect**.
-
-Prefer to start from Cairn's ready-made folder structure? Create a new brain from the template instead:
-
-```powershell
-node cli\bin\cairn.mjs init --vault C:\Users\you\brain --owner "Your Name" --git
-```
-
-</QsStep>
-
-<QsStep id="apply" title="Apply Cairn to your tools" check="Setup shows your tools as Ready.">
-
-In the hub, open **Setup** and press **Apply to my tools…**. A preview lists every file Cairn will write, in your user folders only. Confirm to write them. A backup of anything replaced is kept, and `cairn rollback` restores it.
-
-Same thing in the terminal: `node cli\bin\cairn.mjs install --dry-run` to preview, then `install --apply`.
-
-</QsStep>
-
-<QsStep id="try" title="Ask your tool to search your brain" check="the answer quotes your own notes and you see a <code>brain_search</code> call.">
-
-Tools load new files only in a **new** session.
-
-<Tabs syncKey="tool">
-<TabItem label="Copilot app">
-
-Start a new session, pick the agent **coordinator** and ask: *search my brain for* a topic you know. Details: [Copilot app guide](/docs/use/tools/copilot-app/).
-
-</TabItem>
-<TabItem label="VS Code">
-
-Restart VS Code, start a new chat, pick **coordinator** and ask it to search your brain. If the `cairn` tools show as disabled, switch them on once. Details: [VS Code guide](/docs/use/tools/vscode/).
-
-</TabItem>
-<TabItem label="Kiro">
-
-Restart Kiro, open a new chat, pick **cairn-coordinator** under GLOBAL and ask it to search your brain. Details: [Kiro guide](/docs/use/tools/kiro/).
+There is nothing to install with npm. Your browser opens Cairn; leave the terminal open while you use it (**Ctrl+C** stops it). Open it this way: an address typed by hand shows no data.
 
 </TabItem>
 </Tabs>
 
 </QsStep>
 
+<QsStep id="tools" title="Check your AI tools" check="the tools you use are listed as found.">
+
+The first time, on a computer where Cairn is in no AI tool yet, a **guided setup** opens by itself. The next steps follow it. Its second screen, **Your AI tools**, only looks. Switch off a tool you do not want Cairn to touch.
+
+Closed it, or never saw it? Open **Settings**, then **Guided setup**, or press **Ctrl+K** and type *guided setup*.
+
+</QsStep>
+
+<QsStep id="install" title="Install the team" check="the step shows as done, and Setup shows your tools as Ready.">
+
+At **Install the team**, read the list of files Cairn will write (in your user folders only), then confirm. A backup of anything replaced is kept, and `cairn rollback` restores it.
+
+</QsStep>
+
+<QsStep id="brain" title="Connect your brain" check="the Brain screen shows your brain and its number of notes.">
+
+Your brain is a folder of Markdown notes. No notes yet? **No, make me one** creates one from a template. Already have some? **Yes, I have one** takes a GitHub repository, an Obsidian vault or a folder. This step is optional: you can do it later from the **Brain** screen.
+
+The same step can back your new brain up to a private GitHub repository. You see every file before it leaves.
+
+</QsStep>
+
+<QsStep id="try" title="Say hello to the coordinator" check="the answer quotes your own notes and you see a <code>brain_search</code> call.">
+
+At **First session**, start in the **Workspace**, where your first message is ready, or use your own tool. Tools load new files only in a **new** session. Then ask: *search my brain for* a topic you know.
+
+<Tabs syncKey="tool">
+<TabItem label="Claude Code">
+
+Run `claude --agent cairn:coordinator`. Details: [Claude Code guide](/docs/use/tools/claude-code/).
+
+</TabItem>
+<TabItem label="Copilot app">
+
+Start a new session and pick the agent **coordinator**. Details: [Copilot app guide](/docs/use/tools/copilot-app/).
+
+</TabItem>
+<TabItem label="VS Code">
+
+Restart VS Code, start a new chat and pick **coordinator**. If the `cairn` tools show as disabled, switch them on once. Details: [VS Code guide](/docs/use/tools/vscode/).
+
+</TabItem>
+<TabItem label="Kiro">
+
+Restart Kiro, open a new chat and pick **cairn-coordinator** under GLOBAL. Details: [Kiro guide](/docs/use/tools/kiro/).
+
+</TabItem>
+</Tabs>
+
+</QsStep>
+
+<QsStep id="look" title="Look around" check="Home shows your week and what needs you.">
+
+The last steps of the guide are optional: count what your sessions used and run the behaviour checks. Then take the [tour of the hub](/docs/use/hub-tour/).
+
+</QsStep>
+
 </QuickStart>
+
+## Prefer the terminal?
+
+From a clone, `node cli/bin/cairn.mjs setup` does the same in one guided run: checks, brain, preview, install, verify. Add `--dry-run` to write nothing.
 
 ## If a step does not work
 
-- **`node` is not recognised:** Node is not installed or PowerShell was open before the install. Install it, then open a new window.
-- **The hub says "Sample data":** the PowerShell window running the hub was closed. Run the hub command again and reload the page.
+- **`node` is not recognised:** Node is not installed, or the terminal was open before the install. Install it, then open a new window.
+- **The hub says "Sample data":** the Cairn running in the background stopped. Open the app again, or run the hub command again and reload.
+- **The page says to open Cairn from the app:** you typed the address by hand. Open the app, or run `cairn hub`.
+- **A tool is signed out:** the guide, **Setup** and the Workspace offer **Sign in**.
 - **The tool does not list Cairn:** you are in an old session. Start a new one; restart the tool if needed.
 - Anything else: [Troubleshooting](/docs/reference/troubleshooting/) and the [FAQ](/docs/use/faq/).

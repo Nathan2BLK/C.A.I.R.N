@@ -7,6 +7,7 @@ import { AgentFace } from './agent-face.mjs';
 import { SIDE_TAB_LABELS } from './ws-side.mjs';
 import { Button, Checkbox, Segmented, Switch } from './controls.mjs';
 import { Chip } from './ws-controls.mjs';
+import { RulesEditor } from './ws-autonomy.mjs';
 
 /** A drawing of a layout: the sessions list, the conversation, the side panel. */
 function LayoutArt({ list, side }) {
@@ -63,6 +64,10 @@ export function Customize({ prefs, onChange }) {
         </${Row}>
       </section>
       <section>
+        <h3>What the agents may do alone</h3>
+        <${RulesEditor} />
+      </section>
+      <section>
         <h3>Side panel</h3>
         <fieldset class="ws-custom-chips">
           <legend>Tabs shown beside a session</legend>
@@ -79,7 +84,7 @@ export function Customize({ prefs, onChange }) {
         <${Row} label="Spacing"><${Segmented} size="sm" label="Spacing" value=${prefs.density}
           options=${[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange=${(v) => onChange({ density: v })} /></${Row}>
         <${Row} label="Sessions grouped by"><${Segmented} size="sm" label="Sessions grouped by" value=${prefs.groupBy}
-          options=${[{ value: 'state', label: 'State' }, { value: 'folder', label: 'Folder' }, { value: 'tool', label: 'Tool' }]} onChange=${(v) => onChange({ groupBy: v })} /></${Row}>
+          options=${[{ value: 'state', label: 'State' }, { value: 'folder', label: 'Project' }, { value: 'tool', label: 'Tool' }]} onChange=${(v) => onChange({ groupBy: v })} /></${Row}>
       </section>
       <section>
         <h3>Message box</h3>

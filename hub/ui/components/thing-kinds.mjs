@@ -1,10 +1,11 @@
 // What the preview card says and what the right-click menu offers, per kind of thing (lib/things.mjs).
 // Every action here also has a visible control on its screen; the ones that write open their preview first.
-import { fmtDayTime, fmtInt, fmtTime, fmtTokens, plural, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
+import { fmtDayTime, fmtInt, fmtTime, fmtTokens, plural, relDay, relTime, KIND_LABEL, STATUS_LABEL } from '../lib/format.mjs';
 import { kindsList, spanText, workHref } from '../lib/model-work.mjs';
 import { href, navigate } from '../lib/router.mjs';
 import { ui, runAction } from '../lib/ui.mjs';
 import { proposalTitle } from '../lib/model.mjs';
+import { wikiLink } from '../lib/model-graph.mjs';
 import { copyText } from './controls.mjs';
 import { toast } from './toast.mjs';
 
@@ -184,6 +185,31 @@ export function brainThing(b, c, { art = null } = {}) {
       ...(b.reachable ? [tab('notes', 'Read its notes', 'note'), tab('map', 'See its map', 'route'), tab('backup', 'Back it up', 'arrowUp')] : []),
       tab('settings', 'Change its settings', 'settings'),
       b.path ? copy('Copy its folder', b.path) : null,
+    ],
+  };
+}
+
+/** A note of the brain map, on the canvas or in one of its lists. */
+export function noteThing(base, i, { current, local, open, read, path, around, whole }) {
+  const n = base.nodes[i];
+  const cluster = base.clusters[n.cluster];
+  const near = base.adj[i].map(({ n: j }) => base.nodes[j]).sort((a, b) => b.degree - a.degree);
+  return {
+    icon: n.wanted ? 'plus' : 'note', kindLabel: n.wanted ? 'Not written yet' : `${n.type}${n.group && n.group !== '(root)' ? ` in ${n.group}` : ''}`, title: n.title,
+    line: n.wanted ? `${plural(n.refs || n.degree, 'link')} to a note nobody has written.` : n.summary || null,
+    facts: [
+      listFact(n.wanted ? 'Named by' : 'Linked with', near.map((m) => m.title), 3),
+      base.unlinkedOf[i].length ? listFact('Missing links', base.unlinkedOf[i].map(({ n: j }) => base.nodes[j].title), 2) : null,
+      cluster && cluster.size > 1 && cluster.lead !== i ? fact('Cluster', cluster.name) : null,
+      n.updated ? fact('Updated', relDay(n.updated)) : null,
+    ].filter(Boolean),
+    actions: [
+      { id: 'open', label: 'See its links', icon: 'route', run: open, group: 'open' },
+      n.wanted ? null : { id: 'read', label: 'Read it', icon: 'note', run: read, group: 'open' },
+      local ? { id: 'whole', label: 'Show the whole brain', icon: 'eye', run: whole, group: 'map' } : { id: 'around', label: 'Show only what is around it', icon: 'search', run: around, group: 'map' },
+      path && !current ? { id: 'path', label: 'Find the path to another note…', icon: 'arrowRight', run: path, group: 'map' } : null,
+      copy('Copy a link to it', wikiLink(n)),
+      n.wanted ? null : copy('Copy its path', n.id),
     ],
   };
 }

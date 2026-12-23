@@ -11,6 +11,7 @@ import { packPolicyFindings } from '../policy/org.mjs';
 import { scanDirectory } from '../security/scan.mjs';
 import { hashDirectory } from '../spec/hash.mjs';
 import { ACTIVE_KINDS } from '../spec/kinds.mjs';
+import { replayExamples } from '../recipes/run.mjs';
 import { capabilitiesOf } from './capabilities.mjs';
 import { buildPackCard } from './card.mjs';
 import { packDefinitionFindings, placeholderIn } from '../lint/definitions.mjs';
@@ -159,7 +160,7 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
   }
 
   // 3. Artifacts: readable, well named, and adding to Cairn rather than replacing what it ships.
-  const artifacts = record.artifacts ?? { agents: [], skills: [], servers: [], builtins: [], modes: [], problems: [] };
+  const artifacts = record.artifacts ?? { agents: [], skills: [], servers: [], builtins: [], modes: [], recipes: [], problems: [] };
   for (const problem of artifacts.problems) add('pack-artifact', 'error', problem);
   const names = {
     agent: artifacts.agents.map(({ name }) => name),
@@ -191,6 +192,15 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
   }
   for (const server of artifacts.servers) {
     if (server.managed) add('pack-mcp-managed', 'warn', `MCP server "${server.name}" is managed: enabling the pack writes its command into the user's tool configuration (${[server.command, ...(server.args ?? [])].filter(Boolean).join(' ') || server.url || 'no command'}).`);
+  }
+
+  // Recipes: each example is replayed, so a pack whose recipe does not give the answer it promises is not added.
+  // Safe here: Cairn carries out the steps itself, on files of the pack (core/recipes/run.mjs).
+  const replayUntil = Date.now() + 30_000;
+  for (const recipe of artifacts.recipes ?? []) {
+    if (Date.now() > replayUntil) { add('recipe-example', 'error', 'The examples of the recipes take more than 30 seconds together: make them smaller.'); break; }
+    if (!recipe.examples.length) add('recipe-untested', 'warn', `Recipe "${recipe.name}" has no example: nothing proves what it answers. Add "examples" with an input and the answer you expect.`, recipe.file);
+    for (const { title, ok, problem } of replayExamples(recipe)) if (!ok) add('recipe-example', 'error', `Recipe "${recipe.name}", ${title}: ${problem}`, recipe.file);
   }
 
   // Presets: their references must resolve against the packs shipped with Cairn and the pack itself.
@@ -242,6 +252,7 @@ export function validatePack(dir, { strict = false, layer = 'contribution' } = {
     agents: names.agent,
     skills: names.skill,
     modes: names.mode,
+    recipes: (artifacts.recipes ?? []).map(({ name }) => name),
     mcp: artifacts.servers.map(({ name, managed, command, args, url }) => ({ name, managed: Boolean(managed), ...(command ? { command: [command, ...(args ?? [])].join(' ') } : {}), ...(url ? { url } : {}) })),
     capabilities,
     ...(card ? { card } : {}),

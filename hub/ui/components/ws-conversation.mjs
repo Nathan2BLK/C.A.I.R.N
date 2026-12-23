@@ -11,6 +11,7 @@ import { Notice } from './page.mjs';
 import { Icon, Waymark } from './icons.mjs';
 import { Markdown } from './brain-markdown.mjs';
 import { AgentFace } from './agent-face.mjs';
+import { RiskLine } from './ws-autonomy.mjs';
 import { friendlyAgentName } from '../lib/agent-face.mjs';
 
 const STATUS_WAYMARK = { completed: 'ok', failed: 'problem', in_progress: 'info', pending: 'pending', cancelled: 'pending' };
@@ -94,13 +95,14 @@ function WorkBlock({ block, state, detail, open, onToggle, now, faces = 'faces' 
 }
 
 /** A question from the tool: the one blaze card of the screen, with the tool's own answers. */
-function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
+export function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
   const asker = agentName(state, item.agent) || state.agents[0]?.name || toolName(state.tool);
   return html`<li class="wsc-ask" role="alert">
     <div class="wsc-ask-head">
       ${faces === 'none' ? html`<${Waymark} kind="needs" size=${14} />` : html`<${AgentFace} name=${asker} asking look=${faces} size=${24} lead=${!item.agent} />`}
       <span><strong>${item.agent && faces !== 'none' ? `${friendlyAgentName(asker)} asks` : `${toolName(state.tool)} asks`}:</strong> ${item.title}</span>
     </div>
+    <${RiskLine} item=${item} />
     ${item.command ? html`<pre class="ws-output">${item.command}</pre>` : null}
     ${item.detail ? html`<pre class="ws-output">${item.detail}</pre>` : null}
     ${item.agentNote ? html`<p class="wsc-step-detail">Written by the agent: “${item.agentNote}”</p>` : null}

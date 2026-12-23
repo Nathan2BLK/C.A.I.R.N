@@ -35,7 +35,8 @@ What differs from Windows:
 
 ## What it does
 
-- **First start**: Cairn starts in the background and opens in the window. The first steps (install the team in your tools, connect your brain) are on the Home screen.
+- **First start**: Cairn starts in the background and opens in the window. When it is in none of your AI tools yet, the [guided setup](/docs/use/tools/hub/#the-first-time-the-guided-setup) opens by itself and takes you through your tools, the install, your brain and a first session; **Settings › Help and support › Guided setup** opens it again.
+- **Workspace window**: on the **Sessions** screen, **Open the Workspace** opens a window with only your sessions ([Workspace](/docs/use/tools/workspace/)). Closing it stops nothing.
 - **The `cairn` command**: the app adds `cairn` and `brain` to your user PATH (`%LOCALAPPDATA%\Cairn\bin`), for your terminal and for the tool configurations Cairn writes (the brain tools of Copilot, VS Code, Kiro and Claude Code run `cairn mcp serve`). Open a new terminal after the first start.
 - **Close the window**: Cairn keeps running in the tray. Click the tray icon or the Start menu entry to open it again. A second launch never starts a second Cairn.
 - **Tray menu**: *Open Cairn*, *Restart Cairn*, *Start when I sign in*, *Check for updates…*, *Tell me about new versions*, *Preview versions (test builds)*, *Older versions…*, *Quit Cairn* (stops Cairn, then the app).
@@ -61,7 +62,7 @@ On Linux, run `Cairn --uninstall-cleanup` first (for the AppImage: the file itse
 - The Node.js runtime is pinned in `desktop/node-runtime.json` and checked against both its pinned SHA-256 and the one nodejs.org publishes before it is packed.
 - App updates are signed; the app refuses an update whose signature does not match its built-in key, or one signed for another version (an attacker cannot push an old signed build as "new"). Going back to an older version is your choice, through its installer.
 - On Linux, a `.deb` update is installed by the system's own tools after its password prompt (polkit). The signature is checked first, and the package then goes to the installer from sealed memory, so no other program can swap it in between.
-- The update window is the app's own page: it may read the proposed version and its notes, install, put off or skip it, and open the releases page, nothing else. Links in the notes do not open other sites.
+- The update window is the app's own page: it may read the proposed version, its notes and what becomes of your packs and brains with it (`cairn compat`), install, put off or skip it, and open the releases page, nothing else. Links in the notes do not open other sites.
 
 ## For maintainers: build and release
 

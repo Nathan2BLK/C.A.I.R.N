@@ -12,13 +12,17 @@ const LIST_REFRESH_MS = 2500;
 export function useWorkspace() {
   const [res, setRes] = useState({ status: 'loading', data: null, error: null });
   const [tick, setTick] = useState(0);
+  const lastText = useRef(null);
   useEffect(() => {
     let alive = true;
     let timer = null;
     const load = async () => {
       try {
         const env = await workspaceRequest('/api/workspace');
-        if (alive) setRes({ status: 'ready', data: env.data, error: null, at: env.generatedAt });
+        // The same answer as last time changes nothing on screen: with many sessions that is most of them.
+        const text = JSON.stringify(env.data);
+        if (alive && text !== lastText.current) { lastText.current = text; setRes({ status: 'ready', data: env.data, error: null, at: env.generatedAt }); }
+        else if (alive) setRes((r) => (r.error || r.status !== 'ready' ? { ...r, status: 'ready', error: null } : r));
       } catch (error) {
         if (alive) setRes((r) => ({ status: r.data ? 'ready' : 'error', data: r.data, error }));
       }
@@ -99,6 +103,12 @@ export function useSessionActions(id, { onChanged, reload, onForgotten, onSwitch
       }
       return true;
     } catch (err) {
+      // The session's separate copy still holds work: say so and offer the confirmation right here.
+      if (verb === 'forget' && err.code === 'copy_has_work' && body.discard !== true) {
+        toast({ tone: 'warn', title: 'Not deleted: its separate copy still holds work', body: err.message, timeout: 30000,
+          action: { label: 'Delete the history, the copy and its work', onClick: () => { act('forget', { ...body, discard: true }, label); } } });
+        return false;
+      }
       toast({ tone: 'error', title: `${label} did not work`, body: err.message });
       return false;
     } finally {

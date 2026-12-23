@@ -33,17 +33,17 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R4 (C)** Codex through `codex app-server`.
 
 ### Sessions
-- **R5 (M)** Start a session: tool, folder (chosen by the person), first message, agent (Cairn coordinator by default when Cairn is installed in that tool, else the tool's default), permission level (Ask me, Accept edits, Plan only), model when the tool allows it.
+- **R5 (M)** Start a session: tool, folder (chosen by the person), first message, agent (Cairn coordinator by default when Cairn is installed in that tool, else the tool's default), permission level (Controlled, Accept edits, Assisted, Full trust, Plan only), model when the tool allows it.
 - **R6 (M)** Before starting, show the exact command line, the folder and what the permission level allows (preview).
 - **R7 (M)** Stream the session: assistant text as it is written, thinking (folded), tool calls with kind, title, status and result, plans as a checklist, errors and retries.
 - **R8 (M)** Send follow-up messages to a running session; queue one while a turn runs.
-- **R9 (M)** Approvals: when the tool asks for permission, the session shows the request (tool, command or file, the options the tool offers) and the session list marks it "Needs you". Nothing is approved without a click. Unanswered requests never time out into an approval.
+- **R9 (M)** Approvals: when the tool asks for permission, the session shows the request (tool, command or file, the options the tool offers) and the session list marks it "Needs you". Nothing is approved without a click, except what the level the person chose for that session lets Cairn answer (R24), and the trail says so each time. Unanswered requests never time out into an approval.
 - **R10 (M)** Interrupt the current turn; stop the session (process ended, state kept).
 - **R11 (M)** Several sessions at once, on several tools; each one its own process.
 - **R11b (M)** Several tools (owner, 2026-12-15): compare the same task on 2 to 4 tools (Plan only) and carry a conversation on in another tool (owner, 2026-12-22: from inside the session); no automatic balancing (see Design, Several tools).
 - **R12 (M)** Session list grouped by state: Needs you, Working, Ready (turn finished), Ended (with failed or stopped), newest first inside each group.
 - **R13 (M)** After the hub restarts, past sessions are listed with their history (read-only) and can be continued when the tool supports resume.
-- **R14 (S)** Isolation: run a session in a new git worktree of the folder, on a new branch, and remove it when asked (preview first).
+- **R14 (S)** Where a session works: in the folder, or on a separate copy (a new git worktree of the folder, on a new branch). The work comes back to the folder on the person's click, all or nothing. A copy that holds work that was not brought back is never deleted without the person's explicit confirmation. No text may present a copy as a protection: it is not a sandbox. A closed room (a copy the operating system locks) is listed as not available until Cairn can enforce it on that system.
 - **R15 (S)** "Continue in the tool": show the command to open the same session in the tool's own UI.
 
 ### Seeing the work
@@ -51,6 +51,9 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R17 (M)** Usage of the session in the tool's own unit (Claude Code: estimated USD and tokens; others: tokens or context use when the tool reports them; else "not reported").
 - **R17b (M)** Live consumption (added by the owner on 2026-12-15): while a turn runs, tokens per agent and per session counted from each model call as the tool streams it, the model each agent uses, and what each agent is doing right now; a plain-language step log; all of it traceable after the session ends.
 - **R18 (M)** Files the session touched (from edit and write tool calls).
+- **R18b (M)** Creations: what sessions made or changed, as things to open, for one session, one project or all; what is not known is said.
+- **R18c (M)** One page of all sessions, where every open approval can be answered, one at a time and shown whole.
+- **R18d (M)** Projects have one meaning: a folder and everything sessions did in it.
 - **R19 (S)** Open the full delegation trace of the session in Team › Work (other thread's view) once the session's transcript is collected.
 
 ### Safety
@@ -58,7 +61,7 @@ Must (this release) is **M**, Should (next) is **S**, Could is **C**.
 - **R21 (M)** Folders: only an existing absolute folder the person typed or picked; never the home folder or a drive root; never Cairn's own state folder.
 - **R22 (M)** Prompts and answers go through the process's stdin, never through a shell command line.
 - **R23 (M)** The session log on disk masks secret-like values (same rules as `cairn security scan`) and stays under `~/.cairn/workspace/`.
-- **R24 (M)** Bypass modes (`bypassPermissions`, `--allow-all-tools`, Kiro autonomous) are not offered.
+- **R24 (M)** Bypass modes of the tools (`bypassPermissions`, `--allow-all-tools`, Kiro autonomous) are never used: requests keep coming to Cairn at every level. *Assisted* lets Cairn answer what its fixed rules find low risk. *Full trust* answers everything, only after a warning the person confirms, for one session, for at most one hour, with a stop button on screen; it is never remembered or carried to another session. The person's rules (ask me, never; for every agent or one) hold at every level, and an agent cannot change them without being asked about it.
 - **R25 (S)** A per-session spending cap for tools that report cost (Claude Code `--max-budget-usd`).
 
 ### CLI

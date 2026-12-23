@@ -7,7 +7,7 @@ Cairn is not another chat window. It changes how the AI tools you already use be
 
 ## Ask once, in any tool
 
-The same coordinator answers you in the GitHub Copilot app, in VS Code and in Kiro. It follows the same rules everywhere: it asks one question when something blocks it, it says what it changed, and it stops when you say stop. Move from one tool to another and nothing has to be explained again.
+The same coordinator answers you in Claude Code, in the GitHub Copilot app, in VS Code and in Kiro. It follows the same rules everywhere: it asks one question when something blocks it, it says what it changed, and it stops when you say stop. From the [Workspace](/docs/use/tools/workspace/) you can even change tool in the middle of a conversation: the new one gets the messages so far, the files changed and the plan.
 
 ## Keep what you learn
 
@@ -19,13 +19,21 @@ When the team solves a problem, the useful part can become a note in your brain:
 
 ## See what it costs, without guessing
 
-Cairn reads the usage your tools already record on your laptop and shows it per day, per model and per session. Copilot figures are exact (in AI credits); Kiro figures are estimates, and they are labelled as such. The two are never added together.
+Cairn reads the usage your tools already record on your laptop and shows it per day, per model and per session. Copilot is counted in AI credits, Kiro in Kiro credits and Claude Code in tokens. They are never added together.
 
 There is one goal: **30% fewer credits per session** than before Cairn. Missing it never blocks anything; it is a signal.
 
 ## Check that the team behaves
 
 Twelve behaviour checks (for example "analysing means not changing anything") are replayed against your recorded sessions, on your laptop, at no cost. The second goal is that the team passes them **at least as often as before**. If a check starts failing, the hub tells you which one and in which sessions.
+
+## Let it work while you are away
+
+The **Scheduled** screen runs an AI task or a script of yours at the times you choose, within [limits made for work nobody watches](/docs/use/tools/schedule/). Everything is off until you turn it on.
+
+## Make your own
+
+Tell the coach what you miss, or fill a form on the **Create** screen: an agent, a skill, a rule, a pack. Cairn checks it and saves only on your yes. Packs, on their own screen, let you choose which agents you take.
 
 ## Improve, with your approval
 
@@ -35,6 +43,6 @@ An audit looks for heavy, unused or duplicated parts of your setup. A coach role
 
 - Installs show every file before writing and keep a backup; one command restores it.
 - Your work repositories never receive Cairn files.
-- The hub works without the internet and without an account.
+- Cairn needs no account, and goes online only for what you start or turn on.
 
 Ready? Follow the [quick start](/docs/use/quick-start/), or take the [tour of the hub](/docs/use/hub-tour/) first.

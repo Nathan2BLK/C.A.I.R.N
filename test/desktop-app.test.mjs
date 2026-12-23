@@ -73,7 +73,7 @@ test('updates are proposed, never imposed: the update window only reads, install
   assert.deepEqual(capability.windows, ['update']);
   assert.equal(capability.remote, undefined);
   assert.deepEqual(capability.permissions.sort(), [
-    'allow-check-update', 'allow-get-update', 'allow-install-update', 'allow-later-update', 'allow-open-releases', 'allow-set-update-channel', 'allow-skip-update',
+    'allow-check-update', 'allow-get-compat', 'allow-get-update', 'allow-install-update', 'allow-later-update', 'allow-open-releases', 'allow-set-update-channel', 'allow-skip-update',
     'core:event:allow-listen', 'core:event:allow-unlisten',
   ]);
   const updates = read(tauriDir, 'src', 'updates.rs');

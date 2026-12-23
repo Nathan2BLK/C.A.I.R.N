@@ -2,6 +2,7 @@
 // Screens never read raw API fields directly; when the contract moves, only this file changes.
 import { listPhrase, creditSources, leadSort, usageToolsPhrase, TOOLS, unitWord } from './model-tools.mjs';
 import { explainFinding, scenarioTitle, plainNote, plural, KIND_LABEL } from './format.mjs';
+import { READ_ROLES } from './model-brain.mjs';
 import { doctorSummary, updateModel, setupModel } from './model-setup.mjs';
 import { repairPreview, repairToast } from './model-repair.mjs';
 
@@ -11,7 +12,7 @@ export const ACTION_LABEL = {
   audit: 'Run audit', replay: 'Run the checks', baseline: 'Compare before and after', collect: 'Collect usage', doctor: 'Check setup',
   install: 'Apply to my tools', 'update-check': 'Check for updates', 'update-apply': 'Update Cairn', 'pack-enable': 'Turn on', 'pack-disable': 'Turn off', 'pack-agent': 'Switch an agent', 'brain-index': 'Rebuild brain index', 'doctor-fix': 'Run the safe fixes',
   'config-vault': 'Connect the brain', 'team-model': 'Apply model tiers',
-  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings',
+  'brain-use': 'Switch the active brain', 'brain-add': 'Add a brain', 'brains-folder': 'Connect a folder of brains', 'brain-remove': 'Remove a brain', 'brain-sync': 'Save or update a brain', 'brain-remote': 'Set where a brain is backed up', 'brain-settings': 'Change a brain’s settings', 'brain-adaptation': 'Choose the fields Cairn reads',
   'repair-file': 'Repair a file',
 };
 
@@ -461,8 +462,8 @@ export function previewModel(name, data = {}, context = {}) {
   }
   if (name === 'brain-settings' && data.plan) {
     const p = data.plan;
-    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', access: 'Access', kind: 'Kind' };
-    const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : String(v));
+    const NAME = { scope: 'What it holds', topics: 'Topics', vocabulary: 'Words that point to it', languages: 'Languages', policy: 'Opening policy', privacyCeiling: 'Privacy ceiling', encryption: 'Encryption', privateNotes: 'Private notes on push', collaboration: 'Who writes in it', sharesHere: 'Shares by itself from this computer', access: 'Access', kind: 'Kind' };
+    const show = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : '(empty)') : v === null || v === undefined || v === '' ? '(empty)' : v === true ? 'yes' : v === false ? 'no' : String(v));
     const lines = (p.diff || []).flatMap((d) => [{ type: 'del', text: `${NAME[d.field] || d.field}: ${show(d.before)}` }, { type: 'add', text: `${NAME[d.field] || d.field}: ${show(d.after)}` }]);
     return {
       summary: p.unchanged ? 'Nothing would change.' : `Changes ${(p.diff || []).length === 1 ? '1 setting' : `${(p.diff || []).length} settings`} of ${p.own ? 'your main vault' : p.id}. Notes are not touched.`,
@@ -480,7 +481,7 @@ export function previewModel(name, data = {}, context = {}) {
     }
     if (p.op === 'pull') {
       return {
-        summary: p.blocked ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be updated now.` : `Brings the commits from ${st.upstream || 'the remote'} into ${where}, only if nothing diverged. Your notes are never overwritten.`,
+        summary: p.blocked ? `${p.id === 'own' ? 'Your main vault' : p.id} cannot be updated now.` : `Brings the commits from ${st.upstream || 'the remote'} into ${where}. If both sides changed, they are merged note by note: your notes are never overwritten.`,
         changes: [], command: data.command || null, reversible: false, undo: null, followUp: null,
         notes: (data.notes || p.notes || []).map(plainNote), blocked: p.blocked || null, job: false,
       };
@@ -506,9 +507,22 @@ export function previewModel(name, data = {}, context = {}) {
       blocked: p.blocked ? (problems.length ? `${problems.length === 1 ? '1 file' : `${problems.length} files`} must not leave this computer as they are` : p.blocked) : null,
       blockedList: problems,
       blockedFix: pushFix(p.problems || []),
-      retryWith: p.privateNotes && p.privateNotes.canKeepLocal
-        ? { label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } } : null,
+      retryWith: [
+        ...(p.privateNotes && p.privateNotes.canKeepLocal ? [{ label: `Push the rest, keep the ${p.privateNotes.count === 1 ? 'private note' : 'private notes'} here`, params: { keepPrivateLocal: true } }] : []),
+        ...(p.privateNotes && p.privateNotes.canTrustEncryption ? [{ label: `It is encrypted with ${p.privateNotes.encryption.label === 'other' ? 'another tool' : p.privateNotes.encryption.label}, I am sure: send ${p.privateNotes.count === 1 ? 'it' : 'them'}`, params: { trustEncryption: true } }] : []),
+      ],
       job: false,
+    };
+  }
+  if (name === 'brain-adaptation' && data.plan) {
+    const p = data.plan;
+    const moved = (p.read || []).filter((r) => r.before !== r.after).map((r) => `${READ_ROLES[r.role]}: found on ${r.before}% of the pages, then on ${r.after}%.`);
+    return {
+      summary: p.unchanged ? 'Nothing would change.' : `Changes which fields Cairn reads in ${p.id}. Its pages are not touched.`,
+      changes: (data.writes || []).map((w) => ({ path: String(w).replace(/\\/g, '/'), op: 'modify',
+        lines: (p.diff || []).flatMap((d) => [{ type: 'del', text: `${READ_ROLES[d.role]}: ${d.before || 'the usual fields'}` }, { type: 'add', text: `${READ_ROLES[d.role]}: ${d.after || 'the usual fields'}` }]) })),
+      command: data.command || null, reversible: true, undo: 'Choose “Let Cairn choose” again at any time.',
+      followUp: null, notes: [...moved, ...(p.limits || []), ...(data.notes || [])].map(plainNote), blocked: null, job: false,
     };
   }
   if (name === 'brain-adopt' && data.plan) {
@@ -641,6 +655,16 @@ export function previewModel(name, data = {}, context = {}) {
   };
 }
 
+// What a merge of two people's work leaves to look at, or that there is nothing to do.
+function mergeText(merge) {
+  if (!merge) return '';
+  const names = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
+  if (merge.conflicts.length) return `The same passage was changed on both sides in ${names(merge.conflicts.map((c) => c.path))}: both versions are in the note, under Conflict. Keep the right one.`;
+  if (merge.copies.length) return `Kept as two files: ${names(merge.copies.map((c) => c.copy))}.`;
+  if (merge.clashes.length) return `A setting had two values in ${names(merge.clashes.map((c) => c.path))}: the shared one is kept.`;
+  return `Merged with the team’s changes, nothing to settle.`;
+}
+
 /**
  * resultToast(name, data) -> { tone, title, body? } for an applied action or a finished job.
  * Doctor and update-check say what they found ("Setup checked: 2 things to look at", "You have the latest version").
@@ -659,6 +683,9 @@ export function resultToast(name, data = {}) {
   if (name === 'doctor' && r && r.node) { const s = doctorSummary(r); return { tone: s.tone, title: s.title, body: s.body }; }
   if (name === 'update-check' && r && (r.current || r.message)) {
     const u = updateModel({ status: 'done', result: r }); return { tone: u.tone === 'info' ? 'info' : u.tone, title: u.title, body: u.body };
+  }
+  if (name === 'collect' && r && typeof r.sessionsSummarized === 'number') {
+    return { tone: 'ok', title: r.sessionsSummarized ? `Usage collected: ${plural(r.sessionsSummarized, 'recent session')} read` : 'Usage collected. No recent session was found.' };
   }
   if (name === 'brain-index' && r && typeof r.notes === 'number') {
     return { tone: 'ok', title: `Search index rebuilt: ${r.notes} note${r.notes === 1 ? '' : 's'} (${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed)` };
@@ -688,9 +715,14 @@ export function resultToast(name, data = {}) {
   if (name === 'brain-settings' && r && r.id) {
     return { tone: 'ok', title: r.changed && r.changed.length ? `${r.id}: settings saved` : `${r.id}: nothing changed` };
   }
+  if (name === 'brain-adaptation' && r && r.id) {
+    return { tone: 'ok', title: r.written ? `${r.id}: Cairn now reads the fields you chose` : `${r.id}: nothing changed`, ...(r.cardKept ? { body: 'Its card was edited, so its words were kept as they are.' } : {}) };
+  }
   if (name === 'brain-sync' && r && r.id) {
-    if ('pulled' in r) return { tone: 'ok', title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date` };
-    if ('committed' in r) return { tone: 'ok', title: `${r.id} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.` };
+    const merged = mergeText(r.merge);
+    const tone = r.merge && r.merge.conflicts.length + r.merge.copies.length ? 'warn' : 'ok';
+    if ('pulled' in r) return { tone, title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date`, ...(merged ? { body: merged } : {}) };
+    if ('committed' in r) return { tone, title: `${r.id} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.${merged ? ` ${merged}` : ''}` };
     const st = r.state || {};
     return { tone: 'ok', title: `${r.id} checked with its remote`, body: st.behind ? `The remote has ${st.behind} new commit${st.behind === 1 ? '' : 's'}: pull them.` : 'The remote has nothing new.' };
   }

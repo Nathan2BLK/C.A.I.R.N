@@ -146,7 +146,8 @@ cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--k
 cairn eval compare <old.json> <new.json> [--json]
 cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
 cairn eval run --suite <dir> --tool <id> --arms <a,b> [--candidate <path>] [--reps N] [--model <id>] [--cap 5usd | --max-sessions N] [--seed S] [--split tune|heldout|all] [--task <id,..>] [--dry-run] [--yes] [--json] [--home <dir>] [--brain-fixture <dir>] [--pass-env <NAME>] [--profile <arm>=<dir> --profile-env <NAME>]
-cairn eval profile --tool <copilot|claude-code> [--json] [--home <dir>]
+cairn eval profile --tool <copilot|claude-code|kiro> [--json] [--home <dir>]
+cairn eval check --tool <copilot|claude-code|kiro> [--live] [--json] [--home <dir>]
 ```
 
 Read more: [replay](/docs/reference/replay/) · [retrieval eval](/docs/reference/retrieval-eval/)
@@ -373,7 +374,7 @@ List, enable or disable packs; search the pack index; create, validate, add, upd
 
 ```text
 cairn pack <list|enable|disable|info> [name] [--dry-run] [--force (enable only)] [--json] [--home <dir>]
-cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding]
+cairn pack new <id> [--dir <folder>] [--title <text>] [--description <text>] [--kinds skills,agents,instructions,branding,recipes]
 cairn pack validate [<folder>] [--strict] [--json] [--org]
 cairn pack card <name | folder> [--check] [--json] [--org] [--home <dir>]
 cairn pack review <name | folder> [--json] [--home <dir>]
@@ -448,5 +449,9 @@ Lines of `cairn help` that do not belong to a listed command are kept here rathe
 
 ```text
 cairn --version
+cairn recipe list [--pack <folder>] [--json] [--home <dir>]
+cairn recipe show <name> [--pack <folder>] [--json] [--home <dir>]
+cairn recipe run <name> [<input>=<value>]... [--folder <dir>] [--pack <folder>] [--json] [--home <dir>]
+cairn recipe test [<name>] [--pack <folder>] [--json] [--home <dir>]
 Global options: --home <dir> (the Cairn home, default ~/.cairn), --vault <dir> and --json go after the command, or before it; --name=value is the same as --name value.
 ```

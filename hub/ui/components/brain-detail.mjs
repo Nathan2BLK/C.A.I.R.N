@@ -15,6 +15,7 @@ import { fmtInt, relDay } from '../lib/format.mjs';
 import { Button, CommandHint, Segmented, Switch } from './controls.mjs';
 import { BrainHealthDetails, rebuildIndex } from './brain-health.mjs';
 import { BrainMap } from './brain-map.mjs';
+import { BrainReading } from './brain-reading.mjs';
 import { useFeature } from '../lib/features.mjs';
 import { startSync } from './brain-switcher.mjs';
 import { BrainCairn, makeMain, RepoGlyph } from './brains-home.mjs';
@@ -147,6 +148,16 @@ function Settings({ b }) {
           : v.privateNotes === 'block' ? 'Strict: red notes leave only encrypted (git-crypt, sops). A push stops on any other.'
             : 'Red notes go only to a repository a stranger cannot read; Cairn checks it anonymously at each push. If it is public or cannot be checked, you choose to keep them here.'}</p>
       </div></div>
+      ${form.canShare ? html`<div class="bs-field"><span class="bs-label">Who writes in it</span><div class="bs-control">
+        <${Segmented} label="Who writes in this brain" value=${v.collaboration} onChange=${(mode) => setV({ ...v, collaboration: mode, sharesHere: mode === 'shared' && (form.values.collaboration !== 'shared' || form.values.sharesHere) })} size="sm"
+          options=${[{ value: 'solo', label: 'Only me' }, { value: 'shared', label: 'Shared with a team' }]} />
+        <p class="bs-hint">${v.collaboration === 'shared' ? 'One journal per day and per person. The setting travels with the brain.' : 'One journal per day; a push happens only when you ask.'}</p>
+      </div></div>` : null}
+      ${form.canShare && v.collaboration === 'shared' ? html`<div class="bs-field"><span class="bs-label">On this computer</span><div class="bs-control">
+        <${Switch} checked=${v.sharesHere} label="Share this brain by itself from this computer" word=${['Shares by itself', 'Only when I ask']} onChange=${set('sharesHere')} />
+        <p class="bs-hint">${v.sharesHere ? html`Every hour, Cairn saves this folder under your name, merges the notes of the others and pushes. Every file goes, pictures and PDFs included; private (red) notes and ignored files stay here. How often: <a href="#/scheduled">Scheduled</a>.`
+          : 'The brain is shared, but this computer sends and receives nothing by itself.'}</p>
+      </div></div>` : null}
       ${form.registry ? html`<div class="bs-field"><span class="bs-label">Agents may write</span><div class="bs-control">
         <${Switch} checked=${v.access === 'write'} disabled=${form.accessLocked} label="Agents may write notes here" word=${['Read and write', 'Read only']} onChange=${(on) => set('access')(on ? 'write' : 'read')} />
         <p class="bs-hint">${form.accessLocked ? 'This brain is read-only in Cairn (a clone or another format).' : 'On: the brain keeper may add notes here.'}</p>
@@ -207,7 +218,7 @@ function Backup({ b, reload }) {
       ${s.canCheck ? html`<span class="faint small">Checked ${s.checked}</span>` : null}
     </div>
     ${s.repository ? html`<p class="small muted bk-repository">${s.repository.text}</p>` : s.pushRefusal ? html`<p class="small faint">${s.pushRefusal}.</p>` : null}
-    ${!s.versioned ? html`<p class="small muted">To back it up: <code class="code">git init</code> in its folder, then add a private remote. Cairn never pushes on its own.</p>` : null}
+    ${!s.versioned ? html`<p class="small muted">To back it up: <code class="code">git init</code> in its folder, then add a private remote. Cairn pushes only when you ask, or every hour for a brain shared with a team.</p>` : null}
     ${s.changes.length ? html`<section class="bk-files">
       <button type="button" class="brain-card-more small" aria-expanded=${String(open)} onClick=${() => setOpen(!open)}>
         <${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /> ${open ? 'Hide the files' : `Show the ${out} ${out === 1 ? 'file' : 'files'} not saved`}
@@ -329,7 +340,9 @@ export function BrainDetail({ id, tab, notes }) {
   const b = raw ? { ...raw, character: characterModel(raw, new Date(), ctx ? ctx.counts : null) } : null;
   // The Map tab waits for its release unless it was turned on early (lib/features.mjs).
   const canMap = useFeature('brain-map');
-  const tabs = BRAIN_TABS.filter((t) => t.id !== 'map' || canMap);
+  // How it is read: only for a brain in another format, and behind its own switch.
+  const canRead = useFeature('brain-adaptation');
+  const tabs = BRAIN_TABS.filter((t) => (t.id !== 'map' || canMap) && (t.id !== 'reading' || (canRead && b && b.foreign)));
   const current = tabs.some((t) => t.id === tab) ? tab : 'overview';
   useEffect(() => { document.title = `${b ? b.displayName : 'Brain'} · Cairn`; }, [b && b.displayName]);
 
@@ -377,6 +390,7 @@ export function BrainDetail({ id, tab, notes }) {
       </div>`) : null}
       ${current === 'map' ? (b.active || b.canRead || b.own ? html`<${BrainMap} key=${b.id} b=${b} />` : html`<div class="brain-ov-empty sunk"><p class="muted">${b.reachable ? 'This brain cannot be read here, so it cannot be mapped.' : 'This brain is not on this computer, so it cannot be mapped here.'}</p></div>`) : null}
       ${current === 'settings' ? html`<${Settings} b=${b} />` : null}
+      ${current === 'reading' ? html`<${BrainReading} key=${b.id} b=${b} />` : null}
       ${current === 'backup' ? html`<${Backup} b=${b} reload=${res.reload} />` : null}
       ${current === 'decisions' ? html`<${Decisions} b=${b} />` : null}
       ${current === 'health' ? html`<${Health} b=${b} />` : null}

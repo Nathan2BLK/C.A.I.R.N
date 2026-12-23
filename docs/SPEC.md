@@ -60,6 +60,7 @@ Every `contributes` key must name a kind from the protected registry (`core/spec
 | `models` | models | `cairn.models/1` | file `*.json` | config only (the `model` key adapters render) | core, org, contribution |
 | `connections` | connection | `cairn.connection/1` | file or folder of `*.json` | never (CLI, doctor, hub) | core, org, contribution |
 | `brain` | brain | `cairn.brain/1` | folder holding `_brain/config.json` (one Cairn brain) | as search results, like any brain | core, org, contribution, personal |
+| `recipes` | recipe | `cairn.recipe/1` | folder of `*.json` | on demand, run by Cairn (see Recipes) | core, org, contribution |
 | `notes` | note | `cairn.note/1` | folder of `*.md` | never | personal |
 
 Rules:
@@ -590,15 +591,72 @@ The policy applies while its org pack is installed and loads (pinned, valid), **
 | `pack-mcp-managed`, `pack-builtins` | warn | Shown to whoever adds the pack: a managed MCP server writes a command into the user's tool configuration once the pack is enabled; built-in entries widen the roster |
 | `pack-title`, `pack-description`, `pack-readme`, `pack-default-enabled`, `pack-empty`, `kind-unknown`, `kind-reserved`, `manifest-field-unknown` | warn | Housekeeping and fields that will be ignored |
 | `pack-modes` | info | Shown to whoever adds the pack: its modes add lines to the coordinator, loaded on every turn once the pack is enabled |
+| `recipe-example` | error | Every example of every recipe is replayed and gives the answer it promises (see Recipes) |
+| `recipe-untested` | warn | A recipe without an example: nothing proves what it answers |
 | `pack-license` | info | No LICENSE file |
 
-The contract is versioned on its own: a rule added within a major starts as a warning, and a new major is announced in the changelog before packs must change. `--json` gives `{contract, ok, pack: {id, version, sha256, contributes, agents, skills, modes, mcp}, findings}`.
+The contract is versioned on its own: a rule added within a major starts as a warning, and a new major is announced in the changelog before packs must change. `--json` gives `{contract, ok, pack: {id, version, sha256, contributes, agents, skills, modes, recipes, mcp}, findings}`.
+
+## Recipes
+
+> Part of the early feature `pack-recipes` (Cairn 1.2). `cairn pack validate`, `card` and `review` always check recipes; running one needs the switch. The format may still change until 1.2.0.
+
+A recipe is a task written once as fixed steps, which Cairn carries out itself: read a file, keep some rows, add up, compare. No model takes part and nothing from the pack is executed, so the same input always gives the same answer. A recipe runs only when a person or an agent asks for it by name.
+
+`contributes.recipes` is a folder with one `<name>.json` per recipe (`cairn.recipe/1`, at most 50, 64 KB each). Data files and example files go in subfolders.
+
+```json
+{
+  "schema": "cairn.recipe/1",
+  "name": "late-orders",
+  "description": "Counts late orders and adds up their amount for each region, from a CSV export.",
+  "input": {
+    "orders": { "type": "file", "extensions": [".csv"], "description": "The export, with region, days_open and amount" },
+    "days": { "type": "number", "default": 5, "min": 0, "description": "Late after this many days" }
+  },
+  "steps": [
+    { "do": "read", "from": "orders", "as": "csv" },
+    { "do": "keep", "where": [{ "field": "days_open", "is": ">", "value": { "input": "days" } }] },
+    { "do": "group", "by": ["region"], "count": "orders", "sum": { "total": "amount" } },
+    { "do": "sort", "by": ["total"], "order": "down" }
+  ],
+  "output": { "as": "table", "text": "Late after {input.days} days, by region:", "empty": "No late order." },
+  "examples": [
+    { "title": "two regions", "input": { "orders": "examples/orders.csv" }, "expect": { "rows": [{ "region": "north", "orders": 2, "total": 30.3 }] } }
+  ]
+}
+```
+
+**Inputs** (at most 12): `text`, `number` (`min`, `max`), `date` (`2026-01-31`), `boolean`, `choice` (`choices`) and `file` (`extensions`). Each has a `description`, and may be `optional` or have a `default`. In a step, `{ "input": "<name>" }` stands for the value given; texts have no holes to fill, so what a caller types never changes a step. A condition on an optional input that was not given is left out.
+
+**Steps** (at most 30), each working on the rows the previous one gave. `save` keeps a result under a name, `use` starts from a saved one.
+
+| `do` | Settings |
+|---|---|
+| `read` | `from` (an input) or `data` (a file of the recipes folder); `as`: `csv` (`delimiter`, `decimal`), `json` (`at`: a path such as `data.items`), `jsonl`, `lines` (columns `line` and `text`) |
+| `match` | `pattern`: a regular expression with named groups, which become columns; `field` (default `text`). Rows that do not match are left out |
+| `keep`, `drop` | `where`: conditions that must all hold. `is`: `=`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `starts with`, `ends with`, `matches`, `in`, `empty`, `not empty` |
+| `calculate` | `field` (the new column), `op`: `add`, `subtract`, `multiply`, `divide`, `days between`; `of`: columns, numbers or inputs; `round` |
+| `lookup` | `in` (a saved result), `on` (shared columns), `take` (columns to bring), `missing`: `fail` (default), `keep`, `drop` |
+| `group` | `by` (leave out for one total), `count`, `sum`, `average`, `min`, `max` (`{ "<new column>": "<column>" }`), `round` |
+| `compare` | `with` (a saved, older result), `on`, `fields`: one row per thing `added`, `removed` or `changed` |
+| `unique`, `sort`, `first`, `columns` | `by`; `by` and `order` (`up`, `down`); `count`; `keep` and `rename` |
+
+**Output**: `as` is `table` (default), `csv`, `json` or `text`; `text` may hold `{count}`, `{input.<name>}` and `{row.<column>}` (the first row); `empty` is said when no row is left; `limit` is the rows shown (50 by default, 500 at most). What is not shown is said.
+
+**Exact, or stopped.** Numbers are decimals of any size, never rounded unless asked (0.1 + 0.2 is 0.3). A table whose lines do not match its header, a text where a number is needed, or two rows with the same key in a lookup stop the recipe with the line and the column. Empty cells left out of a calculation are counted in `notes`. Every answer names its `sources`: the file, its rows and its SHA-256. There is no clock, network, randomness or locale. Conditions compare numbers as numbers (`1.0` is `1`) and dates by day; `on` and `by` compare cells as they are written. Files are UTF-8.
+
+**What a recipe can reach.** The files the caller names, inside the folder Cairn was started in once links are followed; never the home folder itself, a folder above it, the root of a disk, `.git`, tool settings, folders of keys, or a file whose name says keys or settings (`.env`, `prod.env`, `.pem`...), which `extensions` cannot list either. A `data` or example file must really stand in the recipes folder: a link that leads out of it is refused. It writes nothing. A run has 10 seconds and 512 MB, 20 MB per file and 200,000 rows, in a separate thread that is stopped when it goes over.
+
+**Examples** are the proof: `cairn pack validate`, `add` and `update` replay each one and refuse the pack when an answer differs. `expect` takes `rows`, `count`, `text` or `fails` (part of the message, for an input that must be refused).
+
+Agents reach recipes through one MCP tool, `recipe_run`, which `cairn mcp serve` offers only when an enabled pack has a recipe; its description lists them, one line each, and those words count in the pack card. Every answer says which pack wrote it and that it is data, not instructions.
 
 ## Pack card
 
 `cairn pack card <name | folder> [--check] [--json]` shows what a pack holds and needs before you plug it in. The card (`cairn.pack-card/1`) has two halves that cannot drift apart:
 
-- **Measured** by Cairn from the pack folder, never runs anything from it: counts of agents, skills, modes and MCP servers, the words the coordinator loads every turn (roster lines and mode routes), the hosts its MCP declarations name, its capabilities (see External packs), its pinned content hash, and its **needs**: the packs and engines it requires, the program a managed MCP server starts (`npx`, `uvx`, `python`, `docker`...) and the service a declared URL points to. Each need names where it comes from.
+- **Measured** by Cairn from the pack folder, never runs anything from it: counts of agents, skills, modes, MCP servers and recipes, the words loaded every turn (roster lines, mode routes, one line per recipe), the hosts its MCP declarations name, its capabilities (see External packs), its pinned content hash, and its **needs**: the packs and engines it requires, the program a managed MCP server starts (`npx`, `uvx`, `python`, `docker`...) and the service a declared URL points to. Each need names where it comes from.
 - **Declared** by the author in an optional `card.json` (`cairn.pack-card-declared/1`, at most 16 KB): `summary`, `audience`, `data` (`public`, `internal`, `restricted`), `network` (`"none"` or the host names it contacts) and `technologies` (`{ id, name, kind: program|service|app|account, why, optional?, url? }`), the things Cairn cannot see, such as an app or an account, and why the pack needs them.
 
 A declaration the measure contradicts is a finding, so the card cannot flatter the pack: `card-network-mismatch` (warn: the pack says it contacts nothing or other hosts, an MCP server connects elsewhere), `card-technology-missing` (info), `card-undeclared` (info: it needs programs or services and has no `card.json`), `card-shape` (a `card.json` that is unreadable, too big or malformed; fields that are valid are still used). The card is always produced: a part that cannot be read becomes a named entry in `problems`.
@@ -612,7 +670,7 @@ A declaration the measure contradicts is a finding, so the card cannot flatter t
 | Level | Meaning |
 |---|---|
 | `high` | A blatant case: a download piped into a shell (`remote-exec`), text decoded and run (`decode-exec`), hidden characters, a request to send data to a web address (`injection-exfiltrate`), or a secret. Read it before you add or enable the pack |
-| `review` | Worth reading: a skill that runs a shell command when it loads or declares hooks, a tool granted without asking, a place where credentials are kept, a command that deletes broadly, elevated rights, an address without encryption, an encoded block that cannot be read, text asking to ignore instructions or carrying chat role tags, an MCP command that downloads its program without a pinned version |
+| `review` | Worth reading: a skill that runs a shell command when it loads or declares hooks, a tool granted without asking, a place where credentials are kept, a command that deletes broadly, elevated rights, an address without encryption, an encoded block that cannot be read, text asking to ignore instructions or carrying chat role tags, an MCP command that downloads its program without a pinned version, a recipe whose texts tell the AI what to do, or speak for you or for Cairn, instead of saying what it answers |
 | `low` | Nothing found. It does not mean safe |
 
 Notes (`info`) list what a pack ships that you may want to read: scripts, and MCP servers that connect to an address. Rules catch the blatant cases and miss careful ones (rule detectors for prompt injection measured near-perfect precision and very low recall), so the review says so every time it answers. Files over 512 KB, binary files and links are listed as not read. It is part of the early feature `pack-card`.

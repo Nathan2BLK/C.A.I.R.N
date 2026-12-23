@@ -79,12 +79,15 @@
 .ws-bar-text { flex: 1; min-width: 0; display: grid; gap: 2px; container: ws-bar-text / inline-size; }
 .ws-bar-note { flex: 1; font-size: var(--p-text-xs); color: var(--text-3); }
 .ws-title { font-family: var(--font-display); font-size: var(--p-text-md); font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-bar-meta { display: flex; align-items: center; gap: 4px 12px; font-size: var(--p-text-2xs); color: var(--text-3); min-width: 0; }
+.ws-bar-meta { display: flex; align-items: center; gap: 4px 12px; font-size: var(--p-text-2xs); color: var(--text-3); min-width: 0; overflow: hidden; }
 .ws-bar-meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-bar-meta > .badge, .ws-bar-meta > .ws-team-tag { flex: none; }
+/* What is being done to the session; always there, so a screen reader hears it. */
+.ws-doing { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 550; color: var(--text-2); }
+.ws-doing:empty { position: absolute; }
 /* Little room: the tool and the folder step aside, the message box names both. */
 @container ws-bar-text (max-width: 340px) {
-  .ws-bar-meta > .ws-bar-tool, .ws-bar-meta > .ws-bar-folder { display: none; }
+  .ws-bar-meta > .ws-bar-tool, .ws-bar-meta > .ws-bar-folder, .ws-bar-meta > .ws-tag { display: none; }
 }
 .ws-bar-actions { display: flex; align-items: center; gap: var(--p-space-2); flex: none; }
 .ws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -544,6 +547,9 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 
 /* Cairn's team in a session: used, or not. */
 .ws-bar-meta > .ws-team-tag { display: inline-flex; align-items: center; gap: 4px; }
+@container ws-bar-text (max-width: 270px) {
+  .ws-bar-meta > .ws-team-tag { display: none; }
+}
 .ws-team-tag.is-used { color: var(--text-2); font-weight: 600; }
 .ws-team { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 12px; border-bottom: 1px solid var(--line); font-size: var(--p-text-xs); color: var(--text-3); }
 .ws-team strong { color: var(--text-2); }
@@ -567,3 +573,41 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-handover dd { margin: 0; }
 .ws-handover summary { cursor: pointer; color: var(--text-3); }
 .ws-handover .ws-output { max-height: 220px; overflow: auto; margin-top: 8px; }
+
+/* What the agents may do alone: the confirmation and the banner of Full trust, the risk of a request, the rules. */
+.ws-trust-ask { display: grid; gap: 8px; font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-trust-ask p { margin: 0; color: var(--text); }
+.ws-trust-ask ul { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.ws-trust-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ws-rules-open { margin-top: 8px; }
+.ws-trust { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--attention); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-trust svg { flex: none; color: var(--attention); }
+.ws-trust p { margin: 0; flex: 1; }
+.ws-trust strong { color: var(--text); }
+.ws-risk { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-risk-word { flex: none; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--p-radius-sm); font-weight: 600; color: var(--text-2); }
+.ws-risk[data-risk="high"] .ws-risk-word { border-color: var(--attention); color: var(--text); }
+.ws-rules { display: grid; gap: 8px; font-size: var(--p-text-xs); }
+.ws-rules-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.ws-rules-who .input { width: auto; max-width: 220px; }
+.ws-rules-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.ws-rules-list li { display: grid; grid-template-columns: 1fr 128px; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.ws-rules-name { display: grid; }
+.ws-rules-list .input { height: 28px; padding-block: 0; }
+.ws-rules-list .input[data-answer="never"], .ws-rules-list .input[data-answer="ask"] { font-weight: 600; }
+.ws-rules-open, .ws-rules .link-btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: auto; }
+
+/* A session on a separate copy: what the copy holds, bring back, remove (components/ws-copy.mjs). */
+.ws-copybar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
+.ws-copybar.has-work { box-shadow: inset 3px 0 0 var(--accent); }
+.ws-copybar-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.ws-copybar-what b { font-weight: 560; color: var(--text); }
+.ws-copybar-actions { display: flex; gap: 8px; }
+.ws-copybar-more { grid-column: 1 / -1; display: grid; gap: 8px; padding: 4px 0 6px; justify-items: start; }
+.ws-copybar-more .ws-files { width: 100%; max-height: 180px; overflow: auto; }
+.ws-copybar-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-1); }
+.ws-copybar-confirm p { flex: 1 1 100%; margin: 0; color: var(--text); }
+.ws-copy-change { display: inline-block; min-width: 4.5em; color: var(--text-3); }
+.ws-copy-care { margin-left: 6px; color: var(--warn, var(--text-2)); font-family: var(--font-body); }
+.ws-copybar-confirm .ws-files { flex: 1 1 100%; max-height: 160px; overflow: auto; }
+.ws-place-q { margin: 0 0 6px; font-weight: 560; color: var(--text); }
