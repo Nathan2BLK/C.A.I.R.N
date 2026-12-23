@@ -712,19 +712,21 @@ export function resultToast(name, data = {}) {
   if (name === 'brain-use' && r && r.activeBrain) {
     return { tone: 'ok', title: r.activeBrain.id ? `Reading the ${r.activeBrain.id} brain` : 'Reading your main vault' };
   }
+  // 'own' is the main vault's internal id: nobody reads it on screen.
+  const brain = r && r.id === 'own' ? 'Main vault' : r && r.id;
   if (name === 'brain-settings' && r && r.id) {
-    return { tone: 'ok', title: r.changed && r.changed.length ? `${r.id}: settings saved` : `${r.id}: nothing changed` };
+    return { tone: 'ok', title: r.changed && r.changed.length ? `${brain}: settings saved` : `${brain}: nothing changed` };
   }
   if (name === 'brain-adaptation' && r && r.id) {
-    return { tone: 'ok', title: r.written ? `${r.id}: Cairn now reads the fields you chose` : `${r.id}: nothing changed`, ...(r.cardKept ? { body: 'Its card was edited, so its words were kept as they are.' } : {}) };
+    return { tone: 'ok', title: r.written ? `${brain}: Cairn now reads the fields you chose` : `${brain}: nothing changed`, ...(r.cardKept ? { body: 'Its card was edited, so its words were kept as they are.' } : {}) };
   }
   if (name === 'brain-sync' && r && r.id) {
     const merged = mergeText(r.merge);
     const tone = r.merge && r.merge.conflicts.length + r.merge.copies.length ? 'warn' : 'ok';
-    if ('pulled' in r) return { tone, title: r.pulled ? `${r.id}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${r.id} was already up to date`, ...(merged ? { body: merged } : {}) };
-    if ('committed' in r) return { tone, title: `${r.id} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.${merged ? ` ${merged}` : ''}` };
+    if ('pulled' in r) return { tone, title: r.pulled ? `${brain}: ${r.pulled} new commit${r.pulled === 1 ? '' : 's'} pulled` : `${brain} was already up to date`, ...(merged ? { body: merged } : {}) };
+    if ('committed' in r) return { tone, title: `${brain} saved to ${r.target}`, body: `${r.files ? `${r.files} file${r.files === 1 ? '' : 's'} committed. ` : ''}${r.commits} commit${r.commits === 1 ? '' : 's'} pushed.${merged ? ` ${merged}` : ''}` };
     const st = r.state || {};
-    return { tone: 'ok', title: `${r.id} checked with its remote`, body: st.behind ? `The remote has ${st.behind} new commit${st.behind === 1 ? '' : 's'}: pull them.` : 'The remote has nothing new.' };
+    return { tone: 'ok', title: `${brain} checked with its remote`, body: st.behind ? `The remote has ${st.behind} new commit${st.behind === 1 ? '' : 's'}: pull them.` : 'The remote has nothing new.' };
   }
   if (name === 'brain-remove' && r && r.id) {
     return { tone: 'ok', title: `Removed ${r.id} from your brains`, body: `Its folder is untouched.${r.activeReset ? ' The Brain screen reads your main vault again.' : ''}` };

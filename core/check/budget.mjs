@@ -1,6 +1,6 @@
 import { join, relative, resolve, sep } from 'node:path';
 import { agentFileParts } from '../../adapters/claude-code/index.mjs';
-import { withPacksHome } from '../packs.mjs';
+import { withPackReads, withPacksHome } from '../packs.mjs';
 import { parseJson } from '../fs/json.mjs';
 
 // Word budgets from design PH-10 §2. Advisory limits report as info and never block.
@@ -189,7 +189,7 @@ function wordsOf(artifacts, kinds) {
 }
 
 export async function measureBudget(options) {
-  return withPacksHome(resolve(options.home), () => measureBudgetIn(options));
+  return withPacksHome(resolve(options.home), () => withPackReads(() => measureBudgetIn(options)));
 }
 
 async function measureBudgetIn({ home, packs, adapters }) {

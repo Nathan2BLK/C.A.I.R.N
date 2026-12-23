@@ -119,3 +119,17 @@ test('an agent turned off leaves the team and is listed as turned off', (t) => {
   setPackAgentEnabled({ home, pack: 'dev', agent: 'docs-keeper', enabled: true });
   assert.ok(names().includes('docs-keeper'));
 });
+
+test('snapshot: a value past its ttl is read again before it is served, for a bounded time', async () => {
+  let n = 0;
+  let wait = 0;
+  const snapshot = new Snapshot(async () => { await new Promise((done) => setTimeout(done, wait)); n += 1; return n; }, { ttl: 5, waitStale: 60 });
+  assert.equal((await snapshot.get()).value, 1);
+  await new Promise((done) => setTimeout(done, 20));
+  assert.equal((await snapshot.get()).value, 2, 'the first read after a pause is the new state');
+  await new Promise((done) => setTimeout(done, 20));
+  wait = 400;
+  assert.equal((await snapshot.get()).value, 2, 'a slow read does not hold the page: the old value is served');
+  await snapshot.running;
+  assert.equal(snapshot.value, 3);
+});

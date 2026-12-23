@@ -14,7 +14,7 @@ import { checkDrift } from '../install/drift.mjs';
 import { runInstall } from '../install/install.mjs';
 import { MODEL_TOOLS, TIERS, allPresets, effectiveTier, readModelsConfig, resolveModel } from '../config/models.mjs';
 import { packPresetTiers, withPackModels } from '../config/pack-models.mjs';
-import { installPackNames, packAgentStates, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPacksHome } from '../packs.mjs';
+import { installPackNames, packAgentStates, packAgents, packContents, packFindings, packStatus, readPackRecords, selectedPackModels, withPackReads, withPacksHome } from '../packs.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from '../personal/pack.mjs';
 import { listProposals, readProposal } from '../proposals/store.mjs';
 import { previewProposal, viewProposal } from '../proposals/preview.mjs';
@@ -198,7 +198,7 @@ function brainReadTarget(brain) {
 
 /** What GET /api/install shows: the files each adapter renders, the budget, drift, pending changes and the packs. */
 export async function computeInstallView({ home, adapters, budgetAdapters, timings = null }) {
-  return withPacksHome(home, () => computeInstallViewIn({ home, adapters, budgetAdapters, timings }));
+  return withPacksHome(home, () => withPackReads(() => computeInstallViewIn({ home, adapters, budgetAdapters, timings })));
 }
 
 async function computeInstallViewIn({ home, adapters, budgetAdapters, timings }) {
@@ -320,7 +320,7 @@ export class HubData {
       const target = this.activeBrainTarget();
       return this.offThread('brain-scan', { vault: target.root, audience: target.audience, foreign: target.foreign },
         () => scanBrain(target.root, { audience: target.audience, foreign: target.foreign }));
-    }, { ttl: 60000 });
+    }, { ttl: 60000, waitStale: 1500 }); // a note written in Obsidian since shows on the first visit, not the second
     // Doctor and cairn check are seconds of synchronous work: they run in a worker thread so the server keeps
     // answering (the first page used to wait ~1.2 s behind them). If the worker cannot start, they run inline.
     this.engines = { at: 0, found: {} };
@@ -338,7 +338,7 @@ export class HubData {
       if (this.vault) return brainsViewAsync(this.vault, this.activeBrainInfo().id, { home: this.home, roots: this.brainRoots() });
       const missing = this.missingMain();
       return missing ? brainsViewAsync(missing, null, { roots: this.brainRoots() }) : [];
-    }, { ttl: 5000 });
+    }, { ttl: 5000, waitStale: 3000 }); // never "Everything is on the remote" from an hour ago
   }
 
   // Pack add, update and remove (preview or apply). A git fetch can take a while, so it runs in a
