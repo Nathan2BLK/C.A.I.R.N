@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "tool": "copilot",
   "verified": "2026-12-15",
-  "verifiedWith": "official documentation only (no live run of Copilot CLI for this record)",
+  "verifiedWith": "official documentation (2026-12-15); agents, rules, skills, MCP server and start hook seen in a real run of Copilot CLI 1.0.129 on a stand-in model (2026-12-23, Linux)",
   "reviewAfterDays": 90,
   "confidenceLevels": "high: stated on the cited page; medium: stated for Copilot in general or by a neighbouring page, not on the CLI page itself; low: inferred, not found in the documentation",
   "sources": [
@@ -49,6 +49,10 @@
         "confidence": "medium",
         "note": "documented in custom-agents-configuration for Copilot (CLI included); the CLI reference table lists infer instead. false keeps an agent out of manual selection; it stays reachable through task"
       },
+      "include-custom-instructions": {
+        "confidence": "medium",
+        "note": "true gives a specialist the text of copilot-instructions.md; without it a started agent has none of your rules. Seen both ways on Copilot CLI 1.0.129 (cairn portability check copilot, 2026-12-23)"
+      },
       "model": {
         "confidence": "high",
         "note": "one model id; unset inherits the outer agent's model; applies when dispatched through task"
@@ -62,8 +66,7 @@
       "metadata",
       "models",
       "modelPolicy",
-      "reasoningEffort",
-      "include-custom-instructions"
+      "reasoningEffort"
     ]
   },
   "tools": {
@@ -153,13 +156,14 @@
       ]
     },
     "knownGaps": {
-      "tools": "The CLI reference marks tools ([\"*\"] for every tool) as required for each server; Cairn does not write it yet and relies on Copilot CLI enabling every tool of a server that omits it (not stated in the documentation). Recorded here so the conformance test names the gap instead of hiding it."
+      "tools": "The CLI reference marks tools ([\"*\"] for every tool) as required for each server; Cairn does not write it yet and relies on Copilot CLI enabling every tool of a server that omits it (not stated in the documentation, seen on Copilot CLI 1.0.129 on 2026-12-23). Recorded here so the conformance test names the gap instead of hiding it."
     }
   },
   "hooks": {
-    "rendered": false,
+    "rendered": true,
     "location": "~/.copilot/hooks/*.json ({ \"version\": 1, \"hooks\": { \"sessionStart\": [...] } })",
-    "note": "Cairn installs no Copilot hook; the location is recorded so a future hook is checked against it",
+    "note": "Cairn writes ~/.copilot/hooks/cairn.json: sessionStart runs `cairn hook session-start --harness copilot`, whose additionalContext reached the model on Copilot CLI 1.0.129 (2026-12-23)",
+    "events": ["sessionStart"],
     "confidence": "high"
   }
 }

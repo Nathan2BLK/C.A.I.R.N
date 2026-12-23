@@ -137,13 +137,14 @@ test('setup model: only present tools are shown, by name, the rest folded with a
       { id: 'vscode', name: 'VS Code', path: '~/AppData/Roaming/Code', detected: true, configured: true },
       { id: 'kiro', name: 'Kiro', path: '~/.kiro', detected: false, configured: true },
       { id: 'claude-code', name: 'Claude Code', path: '~/.claude', detected: true, configured: true, surfaces: ['cli'] },
+      { id: 'codex', name: 'Codex', path: '~/.codex', detected: false, configured: false },
     ],
     leadTool: 'claude-code',
   };
   const m = setupModel({ doctor, harnesses: [{ harness: 'copilot', counts: { agents: 9, skills: 8 } }] });
   assert.deepEqual(m.shownTools.map((t) => [t.id, t.state, t.lead]), [['claude-code', 'ready', true], ['vscode', 'ready', false]]);
-  assert.deepEqual(m.absentTools.map((t) => t.id), ['copilot', 'kiro']);
-  assert.equal(m.absentText, 'Not on this laptop: Copilot CLI and Kiro.');
+  assert.deepEqual(m.absentTools.map((t) => t.id), ['codex', 'copilot', 'kiro']);
+  assert.equal(m.absentText, 'Not on this laptop: Codex, Copilot CLI and Kiro.');
   const vscode = m.shownTools.find((t) => t.id === 'vscode');
   assert.equal(vscode.shares, null, 'without the Copilot app, VS Code is the reader of the ~/.copilot files');
   assert.equal(vscode.items.length, 2);

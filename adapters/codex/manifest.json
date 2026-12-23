@@ -1,0 +1,19 @@
+{
+  "name": "codex",
+  "installScope": "user",
+  "renderRoot": "~/.cairn/rendered/codex",
+  "source": "enabled packs (packs/*), only when Codex is on this computer (~/.codex exists)",
+  "artifacts": {
+    "agents": "~/.codex/agents/cairn-<role>.toml",
+    "coordinator": "~/.codex/cairn.config.toml (codex --profile cairn)",
+    "instructions": "~/.codex/AGENTS.md (one marked block)",
+    "mcp": "~/.codex/cairn.config.toml",
+    "hooks": "~/.codex/cairn.config.toml",
+    "skills": "~/.agents/skills/<name>/SKILL.md"
+  },
+  "builtinAgents": [
+    "default",
+    "explorer",
+    "worker"
+  ]
+}

@@ -32,6 +32,7 @@ import { runHub } from '../commands/hub.mjs';
 import { runService } from '../commands/service.mjs';
 import { runUninstallCommand } from '../commands/uninstall.mjs';
 import { runVerify } from '../commands/verify.mjs';
+import { runPortability } from '../commands/portability.mjs';
 import { runBackupCommand } from '../commands/backup.mjs';
 import { runBrief } from '../commands/brief.mjs';
 import { runChangelog } from '../commands/changelog.mjs';
@@ -48,7 +49,7 @@ import { errorInfo, logEvent } from '../../core/log/events.mjs';
 // scripts/docs-check.mjs (every command is in docs/USER-GUIDE.md) read this list.
 export const COMMANDS = Object.freeze([
   'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
-  'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
+  'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'portability', 'update', 'backup', 'rollback',
   'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'recipe', 'preset', 'policy', 'compat', 'team', 'hook', 'logs',
 ]);
 
@@ -87,8 +88,10 @@ Usage:
   cairn demo [--dir <folder>] [--open] [--json]
   cairn showcase [--out <folder>] [--days N] [--json] [--home <dir>] [--vault <dir>]
   cairn install [--dry-run|--apply] [--force] [--json] [--home <dir>]
-  cairn verify [copilot|vscode|kiro|claude-code] [--json] [--home <dir>]
+  cairn verify [copilot|vscode|kiro|claude-code|codex] [--json] [--home <dir>]
   cairn verify --live claude-code [--yes] [--timeout <seconds>] [--json] [--home <dir>]
+  cairn portability [copilot|vscode|kiro|claude-code|codex] [--all] [--json] [--home <dir>]
+  cairn portability check [copilot|claude-code|codex] [--timeout <seconds>] [--json] [--home <dir>]
   cairn update [--check|--apply] [--manifest <file>] [--home <dir>]
   cairn backup init --remote <url> [--json] [--home <dir>]
   cairn backup run [--vault <dir>] [--json] [--home <dir>]
@@ -168,6 +171,7 @@ Commands:
   config   Read or update user Cairn configuration
   install  Preview or apply the user-level install into every supported tool (setup writes only into the detected ones)
   verify   Prove each installed tool sees what Cairn installed: agents, coordinator dispatch list, MCP server, models, drift (static; exit 1 on fail). --live starts the tool and spends credits: shows the cost, runs only with --yes
+  portability  What each AI tool applies by itself, what is only asked of the model and what is missing. check starts the installed tool for real on a stand-in model, in a temporary home: no account, no credits; run it again after a tool update (exit 1 when something no longer holds)
   update   Check or apply updates from the git clone
   backup   Configure, run, check (status) or restore (into an empty folder) a private brain backup
   rollback Restore an install backup
@@ -421,6 +425,7 @@ async function run(args) {
   if (command === 'service') return await runService(rest);
   if (command === 'uninstall') return await runUninstallCommand(rest);
   if (command === 'verify') return await runVerify(rest);
+  if (command === 'portability') return await runPortability(rest);
   if (command === 'statusline') return await runStatusline(rest);
   if (command === 'workspace') return await runWorkspace(rest);
   if (command === 'demo') return await runDemo(rest);

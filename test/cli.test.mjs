@@ -23,7 +23,7 @@ test('doctor --json returns a stable report shape', () => {
   assert.equal(typeof report.node.supported, 'boolean');
   assert.match(report.node.status, /^(ok|warn)$/);
   assert.equal(Array.isArray(report.tools), true);
-  assert.deepEqual(report.tools.map(({ id }) => id), ['copilot', 'vscode', 'kiro', 'claude-code']);
+  assert.deepEqual(report.tools.map(({ id }) => id), ['copilot', 'vscode', 'kiro', 'claude-code', 'codex']);
   for (const tool of report.tools) {
     assert.equal(typeof tool.name, 'string');
     assert.equal(typeof tool.path, 'string');

@@ -93,7 +93,7 @@ Without a brain (`init`, then `config set vault` or `CAIRN_BRAIN`), the brain to
 
 </details>
 
-Then open your tool and talk to the coordinator: [Claude Code](docs/howto/claude-code.md), [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md).
+Then open your tool and talk to the coordinator: [Claude Code](docs/howto/claude-code.md), [Codex](docs/howto/codex.md), [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md).
 
 ## The Cairn app
 
@@ -168,7 +168,7 @@ The table below shows what else is on the left rail. Some of it is newer than th
 | [Getting started](docs/GETTING-STARTED.md) | [Architecture](docs/ARCHITECTURE.md) | [Contributing](CONTRIBUTING.md) |
 | [User guide](docs/USER-GUIDE.md) | [Provider notes](docs/PROVIDER-NOTES.md) | [Specification](docs/SPEC.md) |
 | [The app and `cairn hub`](docs/howto/hub.md), [desktop app](docs/howto/desktop.md) | [Checks and budgets](docs/CHECKS.md) | [Definition lint](docs/DEFINITION-LINT.md) |
-| Your tool: [Claude Code](docs/howto/claude-code.md), [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md) | [Transcript replay evaluation](docs/REPLAY.md) | [Cairn API](docs/hub/API.md) (local, on 127.0.0.1) |
+| Your tool: [Claude Code](docs/howto/claude-code.md), [Codex](docs/howto/codex.md), [Copilot desktop](docs/howto/copilot-desktop.md), [VS Code](docs/howto/vscode.md), [Kiro](docs/howto/kiro.md) | [Transcript replay evaluation](docs/REPLAY.md) | [Cairn API](docs/hub/API.md) (local, on 127.0.0.1) |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Hub performance](docs/PERFORMANCE.md) | [Deck branding and Slidev theme](docs/PACK-CAIRN-DECK.md) |
 | [Workspace](docs/howto/workspace.md), [running on a schedule](docs/howto/schedule.md), [Kiro checklist](docs/KIRO-CHECKLIST.md) | [Threat model](docs/THREAT-MODEL.md), [Security standards](docs/SECURITY-STANDARDS.md) | [What 1.x keeps stable](docs/STABILITY.md), [Changelog](CHANGELOG.md) |
 
