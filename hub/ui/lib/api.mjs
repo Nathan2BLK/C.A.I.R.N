@@ -169,13 +169,13 @@ function mockBrainRepoCreate(body) {
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(repoName)) throw new ApiError(`“${repoName}” cannot be a repository name: use letters, digits, dashes, dots and underscores.`, { status: 400, resource: 'actions/brain-remote' });
   const url = `https://github.com/you/${repoName}.git`;
   const path = mockVault || 'C:\\Users\\you\\Cairn\\brains\\my-brain';
-  const plan = { id: 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
+  const plan = { id: body.id || 'own', path, repo: { url, path: `you/${repoName}`, host: 'github.com' }, remoteName: 'origin', init: false, unchanged: false, identity: true, visibility: null,
     create: { owner: 'you', name: repoName, private: true, description: 'Private backup of a Cairn brain' },
     notes: ['Sample data: nothing is made on GitHub; on your own data the GitHub CLI makes a private, empty repository.', 'Cairn never sees or keeps your GitHub token: the GitHub CLI holds the sign-in and Cairn only receives its answer.'] };
   const command = `gh api --hostname github.com -X POST user/repos -f name=${repoName} -F private=true && git -C "${path}" remote add origin ${url}`;
   if (body.preview) return envelope('actions/brain-remote', { action: 'brain-remote', preview: true, plan, command, writes: [`https://github.com/you/${repoName} (a new private repository)`, `${path}/.git/config`] }, plan.notes);
   mockBackup = { ...(mockBackup || { name: 'my-brain' }), remote: url, pushed: false };
-  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
+  return envelope('actions/brain-remote', { action: 'brain-remote', preview: false, result: { id: body.id || 'own', remote: url, changed: true, initialised: false, created: true, repository: `you/${repoName}`, htmlUrl: `https://github.com/you/${repoName}` } });
 }
 function mockVaultAction(body) {
   if (body.template) {
@@ -505,6 +505,19 @@ export async function workspaceRequest(path, body) {
   return liveFetch(path, body === undefined
     ? { headers: { 'X-Cairn-Token': token() } }
     : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cairn-Token': token() }, body: JSON.stringify(body) });
+}
+
+/** The GitHub CLI's sign-in: read it, or 'start' / 'cancel' it. The hub runs one fixed command; nothing is passed. */
+export async function githubSignIn(verb) {
+  if (state.mode === 'mock') return mockGithubSignIn(verb);
+  if (!verb) return liveFetch('/api/github/signin');
+  return liveFetch(`/api/github/signin${verb === 'cancel' ? '/cancel' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+}
+let mockGithub = null;
+function mockGithubSignIn(verb) {
+  if (verb === 'start') mockGithub = { state: 'waiting', url: 'https://github.com/login/device', code: 'ABCD-1234', message: null };
+  if (verb === 'cancel') mockGithub = null;
+  return envelope('github/signin', { signin: mockGithub }, ['Sample data: no sign-in is started.']);
 }
 
 /** A small made-up folder tree, so the folder picker can be tried on sample data. */
