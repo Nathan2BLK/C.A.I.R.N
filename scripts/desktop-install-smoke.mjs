@@ -43,6 +43,7 @@ const install = () => sudo('dpkg', '-i', deb);
 
 let tool;
 try {
+  must(!apps().length && !hubs().length, 'A Cairn already runs on this machine: stop it first, this test counts them');
   install();
   must(readFileSync(join(lib, 'THIRD-PARTY-NOTICES.txt'), 'utf8').includes('\ntauri '), 'The licence notices of the Rust crates are not in the package');
   read('desktop-file-validate', [menu]);

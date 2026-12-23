@@ -165,6 +165,7 @@ jobs:
           head -3 "$shim"
           HOME="$RUNNER_TEMP/profile-window" "$shim" --version
           HOME="$RUNNER_TEMP/profile-window" "$RUNNER_TEMP/profile-window/.local/bin/brain" --help
+          HOME="$RUNNER_TEMP/profile-window" "$shim" service stop
       # Last: it removes the package (scripts/desktop-install-smoke.mjs).
       - name: Install, open from the menu, sign in, install again, remove
         timeout-minutes: 6
