@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { bringBack, copyStatus, createCopy, getCopy, inspectSource, removeCopy, workPlaces } from '../core/workspace/copies.mjs';
+import { copyStatus, createCopy, getCopy, inspectSource, removeCopy, workPlaces } from '../core/workspace/copies.mjs';
+import { bringBack } from '../core/workspace/landings.mjs';
 import { WorkspaceError, WorkspaceManager } from '../core/workspace/manager.mjs';
 import { runWorkspace } from '../cli/commands/workspace.mjs';
 import { draftSentence, folderLabel, groupSessionsBy, placeWord } from '../hub/ui/lib/model-workspace.mjs';
@@ -474,7 +475,7 @@ test('workspace copy: paths past 260 characters, with spaces and accents, come b
   const parts = Array(8).fill('un dossier au nom plutôt très long');
   mkdirSync(join(meta.path, ...parts), { recursive: true });
   writeFileSync(join(meta.path, ...parts, 'résumé final.txt'), 'work\n');
-  assert.equal(bringBack({ copiesDir: box.copies, id: meta.id }).brought, 1);
+  assert.equal(bringBack({ copiesDir: box.copies, landingsDir: join(box.copies, '..', 'landings'), id: meta.id }).brought, 1);
   assert.equal(readFileSync(join(box.project, ...parts, 'résumé final.txt'), 'utf8'), 'work\n');
   assert.equal(removeCopy({ copiesDir: box.copies, id: meta.id }).removed, true);
   assert.equal(existsSync(meta.path), false);

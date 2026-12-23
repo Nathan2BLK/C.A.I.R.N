@@ -28,7 +28,7 @@ import { parseJson } from '../fs/json.mjs';
 // A copy sits deeper than the folder it comes from, so on Windows its longest paths may pass 260 characters:
 // git handles them only when asked to.
 const LONG_PATHS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
-const git = (cwd, args, options) => safeGit(cwd, [...LONG_PATHS, ...args], options);
+export const git = (cwd, args, options) => safeGit(cwd, [...LONG_PATHS, ...args], options);
 
 export const COPY_ID = /^ws-[a-z0-9-]{4,40}$/;
 export const MAX_COPY_FILES = 400;
