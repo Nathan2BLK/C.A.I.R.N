@@ -22,11 +22,12 @@ const SCREENS = {
   create: { line: 'Make an agent, a skill, a mode, a rule or a whole pack.' },
   team: { line: 'Who does what, and how often.', links: [['Agents', '#/team'], ['Work', '#/team?view=work'], ['Models', '#/team?view=models'], ['Skills', '#/team?view=skills']] },
   workspace: { line: 'Run your AI tools from here and follow their agents live.' },
+  scheduled: { line: 'What Cairn does by itself, and when: your tasks and its own jobs.', links: [['Your tasks and Cairn’s jobs', '#/scheduled'], ['New task', '#/scheduled/new']] },
   usage: { line: 'What your AI work costs, each tool in its own unit.', links: [['Overview', '#/usage'], ['Sessions', '#/usage?view=sessions'], ['Budgets and records', '#/usage?view=budgets']] },
   quality: { line: 'Cost and quality goals, behaviour checks and the audit.', links: [['Behaviour checks', '#/quality'], ['Before and after', '#/quality?view=compare'], ['Audit', '#/quality?view=audit']] },
   setup: { line: 'Your tools, brain, packs and updates.', links: [['Your tools', '#/setup/tools'], ['Brain', '#/setup/brain'], ['Health', '#/setup/health'], ['Updates', '#/setup/updates']] },
   feedback: { line: 'Report a bug, an idea or a limit. You see the cleaned text before anything leaves.' },
-  settings: { line: 'Appearance, Home, privacy and background jobs.' },
+  settings: { line: 'Appearance, Home, privacy and how Cairn runs.' },
 };
 const SCREEN_ACTIONS = {
   home: () => [{ id: 'arrange', label: 'Arrange Home', icon: 'layout', keys: 'e', group: 'do', run: () => { navigate('home'); setTimeout(() => ui.set({ editHome: true }), 60); } }],

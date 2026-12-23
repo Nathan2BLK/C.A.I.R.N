@@ -340,8 +340,8 @@ function Measure({ m }) {
         <${Button} size="sm" variant=${replay ? 'ghost' : 'secondary'} icon="quality" onClick=${() => runAction('replay', { label: 'Behaviour checks' })}>${replay ? 'Run again' : 'Run the checks'}</${Button}></li>
     </ul>
     <details class="wl-more">
-      <summary><${Icon} name="chevronRight" size=${14} /><span><strong>Let Cairn keep this current by itself</strong><span class="muted small"> Start at sign-in and the background jobs. Optional; Settings has them all later.</span></span></summary>
-      <${BackgroundCard} />
+      <summary><${Icon} name="chevronRight" size=${14} /><span><strong>Let Cairn keep this current by itself</strong><span class="muted small"> Start at sign-in and Cairn’s own jobs. Optional; Scheduled has them all later.</span></span></summary>
+      <${BackgroundCard} jobs />
     </details>
   </div>`;
 }

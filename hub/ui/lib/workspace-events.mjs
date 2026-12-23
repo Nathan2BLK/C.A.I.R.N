@@ -102,6 +102,12 @@ function push(state, item) {
   return item;
 }
 
+/** Whether the last thing shown is already this error. */
+function saidLast(state, text) {
+  const last = state.items.at(-1);
+  return last?.kind === 'notice' && last.level === 'error' && last.text === text;
+}
+
 function itemById(state, id) {
   const at = state.index[id];
   return at === undefined ? null : state.items[at];
@@ -332,7 +338,8 @@ export function applyEvent(state, event) {
         if (item.kind === 'tool' && (item.status === 'pending' || item.status === 'in_progress')) item.status = 'cancelled';
       }
       for (const agent of state.agents) if (agent.status === 'working' || agent.status === 'idle') { agent.status = agent.id === 'main' ? 'done' : 'stopped'; agent.end = agent.end ?? event.at ?? null; }
-      if (state.endReason === 'failed' && event.detail) push(state, { id: `end-${event.seq ?? state.items.length}`, kind: 'notice', level: 'error', text: clip(event.detail), at: event.at, turn: state.turn });
+      // The turn or a notice often said the same just before: once is enough.
+      if (state.endReason === 'failed' && event.detail && !saidLast(state, clip(event.detail))) push(state, { id: `end-${event.seq ?? state.items.length}`, kind: 'notice', level: 'error', text: clip(event.detail), at: event.at, turn: state.turn });
       break;
     default:
       state.unknown += 1;

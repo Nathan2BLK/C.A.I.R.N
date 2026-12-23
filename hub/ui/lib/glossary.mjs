@@ -8,6 +8,7 @@ export const GLOSSARY = {
   replay: { term: 'Replay', text: 'Reading your recorded sessions again to test the behaviour checks. Local, free, nothing is sent anywhere.' },
   g1: { term: 'Cost goal (G1)', text: 'Sessions of the same size should cost at least 30% less than in the weeks before Cairn, tool by tool. Alert only: missing it never blocks anything.' },
   g2: { term: 'Quality goal (G2)', text: 'The behaviour checks must pass at least as often as before Cairn.' },
+  cron: { term: 'Cron', text: 'A short way to write when something repeats, in five parts: minute, hour, day of month, month, day of week. “30 8 * * 1-5” is 08:30 from Monday to Friday, in the time of this computer.' },
   ledger: { term: 'Usage records', text: 'The ledger: one line per model call (tool, model, tokens, credits), collected from your session files. Never message text.' },
   lint: { term: 'Note checks', text: 'Lint: Cairn checks each brain note for a type, a summary and valid fields. Errors stop a note from being found; warnings are tidy-ups.' },
   drift: { term: 'Changed files', text: 'Drift: installed files that were edited or removed by hand since Cairn wrote them. Repair puts Cairn’s copy back and keeps yours in a backup.' },

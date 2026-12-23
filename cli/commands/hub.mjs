@@ -144,6 +144,7 @@ export async function runHub(args = [], { waitForStop, open = openBrowser, log =
       log(`Cairn Hub warm-up failed (${error.message}); pages load their data when asked.`);
     }
     hub.maintenance.start();
+    hub.schedules.start();
     if (!vault) log(missingVaultLine(home) ?? 'No brain vault found: connect one on the Setup screen, or set CAIRN_BRAIN or pass --vault <dir>.');
     if (options.port !== 0 && port !== options.port) log(`Note: port ${options.port} was busy; the hub uses ${port}.`);
     if (options.open) open(hub.launchUrl());

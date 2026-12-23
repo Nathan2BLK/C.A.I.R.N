@@ -214,8 +214,8 @@ export class WorkspaceManager {
     const context = { cwd: rec.state.cwd, cairnHome: this.cairnHome, seen: rec.meta.seen ?? {}, seams: { platform: this.platform } };
     const risk = assess(request, context);
     const level = rec.state.mode === 'full' && !(Date.now() < (rec.trustUntil ?? 0)) ? 'ask' : rec.state.mode ?? 'ask';
-    const { answer, why } = decide({ level, risk, rules: this.#rulesFor(rec), agents: this.#askers(rec, request.agent) });
-    return { answer, why, risk: { level: risk.level, reason: risk.reason, actions: risk.actions } };
+    const { answer, why, rule } = decide({ level, risk, rules: this.#rulesFor(rec), agents: this.#askers(rec, request.agent) });
+    return { answer, why, risk: { level: risk.level, reason: risk.reason, actions: risk.actions, ...(rule === 'ask' || risk.guarded ? { held: true } : {}) } };
   }
 
   /** What the agent has been shown from outside its folder, kept with the session (autonomy.mjs, assess). */
@@ -569,9 +569,9 @@ export class WorkspaceManager {
     if (confirm !== true) throw new WorkspaceError(400, 'confirm_full_trust', `Full trust lets the agents do everything without asking for ${FULL_TRUST_MINUTES} minutes. Send confirm: true once the person has agreed.`);
   }
 
-  answer(id, requestId, optionId) {
+  answer(id, requestId, optionId, as = {}) {
     const rec = this.#liveDriver(id);
-    try { rec.driver.answer(String(requestId), String(optionId)); } catch (error) { throw new WorkspaceError(409, 'not_open', error.message); }
+    try { rec.driver.answer(String(requestId), String(optionId), as); } catch (error) { throw new WorkspaceError(409, 'not_open', error.message); }
     return this.#summary(rec);
   }
 

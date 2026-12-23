@@ -2,7 +2,8 @@
 // Config (what is on, how often) is ~/.cairn/hub/maintenance.json; what happened last is
 // ~/.cairn/hub/maintenance-state.json, so a restart does not run everything again.
 // Light by design: one job at a time, never while another hub job runs, a quiet delay after start,
-// each job in a worker thread, at most once per interval (one hour minimum).
+// each job in a worker thread, at most once per interval (one hour minimum). A job follows its interval, or a
+// cron schedule when it has one (`cron`; `everyHours` stays for a Cairn that does not know schedules).
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { safeHomePath } from '../security/home-path.mjs';
@@ -12,6 +13,7 @@ import { plural } from '../plural.mjs';
 import { retrySync } from '../fs/atomic.mjs';
 import { ownValue } from '../security/safe-keys.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { describeCron, minGapMinutes, nextRun, parseCron } from '../../hub/ui/lib/cron.mjs';
 
 /**
  * A job's last run time in ms, or null when there is none to trust: a value that is not a date, or one in
@@ -51,6 +53,11 @@ export const MAINTENANCE_JOBS = Object.freeze({
   'backup-watch': { kind: 'backup-watch', everyHours: 24, title: 'Watch the brain backup',
     detail: 'Reads the backup remote of your private brain backup and flags it when the last backup is older than the days you set, or when the remote cannot be read. Skipped while backup is not set up. Changes nothing.',
     settings: { maxAgeDays: { default: 7, min: 1, max: 90, label: 'Flag a backup older than (days)' } } },
+  'backup-run': { kind: 'backup-run', everyHours: 168, title: 'Back up the brain',
+    detail: 'Pushes a copy of your brain to its private backup repository, with every check of a backup you start yourself: a note that looks like it holds a secret stops it. Skipped while backup is not set up.' },
+  audit: { kind: 'audit', everyHours: 168, title: 'Run the audit',
+    detail: 'Collects usage, then measures how your agents, skills and instructions are used and what they cost, so Improve has fresh findings. Changes none of your files.',
+    settings: { days: { default: 30, min: 1, max: 365, label: 'Look back over (days)' } }, args: (settings) => ({ days: settings.days }) },
 });
 export const MAINTENANCE_IDS = Object.keys(MAINTENANCE_JOBS);
 
@@ -86,6 +93,14 @@ function writeJsonFile(home, path, value) {
   }
 }
 
+/** Why a maintenance job cannot follow `cron`, or null. */
+function cronProblem(cron) {
+  const parsed = parseCron(cron);
+  if (!parsed.ok) return parsed.error;
+  const gap = minGapMinutes(cron);
+  return gap < 60 ? `Cairn's own jobs run at most once an hour; this schedule has two runs ${gap} min apart.` : null;
+}
+
 /** The stored config merged over the defaults (everything off); unknown ids and bad values are dropped with a note. */
 export function readMaintenanceConfig(home) {
   const stored = readJsonFile(maintenanceConfigPath(home));
@@ -97,6 +112,11 @@ export function readMaintenanceConfig(home) {
       if (!jobs[id] || !value || typeof value !== 'object') continue;
       if (typeof value.enabled === 'boolean') jobs[id].enabled = value.enabled;
       if (INTERVALS.includes(value.everyHours)) jobs[id].everyHours = value.everyHours;
+      if (value.cron !== undefined && value.cron !== null) {
+        const problem = cronProblem(value.cron);
+        if (problem) notes.push(`${id}: its schedule is not used (${problem}); it runs every ${jobs[id].everyHours} h`);
+        else Object.assign(jobs[id], { cron: parseCron(value.cron).cron, cronSince: typeof value.cronSince === 'string' ? value.cronSince : null });
+      }
       for (const [key, spec] of Object.entries(MAINTENANCE_JOBS[id].settings ?? {})) {
         const stored = value.settings?.[key];
         if (stored === undefined) continue;
@@ -108,9 +128,10 @@ export function readMaintenanceConfig(home) {
   return { jobs, notes };
 }
 
-export function writeMaintenanceJob(home, id, patch) {
+export function writeMaintenanceJob(home, id, patch, now = new Date()) {
   if (!ownValue(MAINTENANCE_JOBS, id)) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}. Known: ${MAINTENANCE_IDS.join(', ')}`);
   const { jobs } = readMaintenanceConfig(home);
+  const wasOn = jobs[id].enabled;
   if (patch.enabled !== undefined) {
     if (typeof patch.enabled !== 'boolean') throw new HubError(400, 'invalid_arguments', 'enabled must be true or false');
     jobs[id].enabled = patch.enabled;
@@ -118,7 +139,14 @@ export function writeMaintenanceJob(home, id, patch) {
   if (patch.everyHours !== undefined) {
     if (!INTERVALS.includes(patch.everyHours)) throw new HubError(400, 'invalid_arguments', `everyHours must be one of ${INTERVALS.join(', ')}`);
     jobs[id].everyHours = patch.everyHours;
+    // An interval chosen on its own replaces a schedule.
+    if (patch.cron === undefined) { delete jobs[id].cron; delete jobs[id].cronSince; }
   }
+  if (patch.cron === null) { delete jobs[id].cron; delete jobs[id].cronSince; } else if (patch.cron !== undefined) {
+    const problem = cronProblem(patch.cron);
+    if (problem) throw new HubError(400, 'invalid_arguments', problem);
+    Object.assign(jobs[id], { cron: parseCron(patch.cron).cron, cronSince: now.toISOString() });
+  } else if (jobs[id].cron && jobs[id].enabled && !wasOn) jobs[id].cronSince = now.toISOString();
   if (patch.settings !== undefined) {
     const specs = MAINTENANCE_JOBS[id].settings ?? {};
     if (!patch.settings || typeof patch.settings !== 'object' || Array.isArray(patch.settings)) throw new HubError(400, 'invalid_arguments', 'settings must be an object');
@@ -152,8 +180,17 @@ function summarize(id, result) {
   if (id === 'update-check') return result.update ? `update available: ${result.available ?? `${plural(result.behind, 'new commit')}`}` : 'up to date';
   if (id === 'update-apply') return result.applied ? `updated to ${result.available ?? 'the newest commit'}` : (result.reason ?? 'nothing to install');
   if (id === 'brain-digest-weekly') return result.written ? `${result.week}: ${result.created} created, ${result.updated} updated` : result.reason === 'exists' ? `${result.week} already written` : `skipped: ${result.reason}`;
+  if (id === 'backup-run') return result.skipped ? `skipped: ${result.reason}` : `backed up${result.keptLocal ? `, ${plural(result.keptLocal, 'private note')} kept on this computer` : ''}`;
+  if (id === 'audit') return `${plural(result.counts?.warn ?? 0, 'warning')} over ${plural(result.days ?? 0, 'day')}`;
   if (id === 'backup-watch') return result.skipped ? `skipped: ${result.reason}` : result.attention ? `attention: ${result.attention}` : `last backup ${result.ageDays} day(s) ago`;
   return null;
+}
+
+/** When a job is due next, in ms: its schedule's first time since it last ran (or was scheduled), or its interval. */
+function nextMs(job, last, at) {
+  if (!job.cron) return last === null ? 0 : last + job.everyHours * HOUR;
+  const since = Math.max(last ?? 0, lastRunMs(job.cronSince, at) ?? 0);
+  return since ? nextRun(job.cron, new Date(since))?.getTime() ?? Infinity : 0;
 }
 
 /**
@@ -161,8 +198,8 @@ function summarize(id, result) {
  * (createHub wires it). `onUpdateApplied` runs after update-apply brought a new version (the hub restarts).
  */
 export class MaintenanceScheduler {
-  constructor({ home, jobs, now = () => new Date(), tickMs = 60_000, startDelayMs = 120_000, onUpdateApplied = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { home, jobs, now, tickMs, startDelayMs, onUpdateApplied, setTimer, clearTimer });
+  constructor({ home, jobs, busy = () => false, now = () => new Date(), tickMs = 60_000, startDelayMs = 120_000, onUpdateApplied = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    Object.assign(this, { home, jobs, busy, now, tickMs, startDelayMs, onUpdateApplied, setTimer, clearTimer });
     this.timer = null;
     this.running = new Map(); // job id (JobManager) -> maintenance id
   }
@@ -191,15 +228,15 @@ export class MaintenanceScheduler {
     for (const id of MAINTENANCE_IDS) {
       const job = jobs[id];
       if (!job.enabled || maintenanceManaged(id)) continue;
-      const last = lastRunMs(state[id]?.lastRun, at) ?? 0;
-      const late = at - (last + job.everyHours * HOUR);
+      const late = at - nextMs(job, lastRunMs(state[id]?.lastRun, at), at);
       if (late >= 0 && (!best || late > best.late)) best = { id, late };
     }
     return best?.id ?? null;
   }
 
   tick() {
-    if (this.jobs.list().some((job) => job.status === 'running')) return null;
+    // `busy`: a scheduled task is running (core/schedule/scheduler.mjs); it may be editing files.
+    if (this.busy() || this.jobs.list().some((job) => job.status === 'running')) return null;
     const id = this.due();
     if (!id) return null;
     try {
@@ -213,7 +250,7 @@ export class MaintenanceScheduler {
     const spec = MAINTENANCE_JOBS[id];
     if (!spec) throw new HubError(400, 'invalid_arguments', `Unknown maintenance job: ${id}`);
     const settings = readMaintenanceConfig(this.home).jobs[id].settings;
-    const job = this.jobs.start(spec.kind, { maintenance: id, ...(settings ? { settings } : {}) });
+    const job = this.jobs.start(spec.kind, { maintenance: id, ...(settings ? { settings } : {}), ...(spec.args ? spec.args(settings) : {}) });
     this.running.set(job.id, id);
     this.record(id, { lastRun: this.now().toISOString(), lastStatus: 'running', trigger, jobId: job.id });
     return job;
@@ -249,12 +286,13 @@ export class MaintenanceScheduler {
         const at = this.now().getTime();
         const lastMs = lastRunMs(last.lastRun, at);
         if (last.lastRun && lastMs === null) last.lastRun = null;
-        const next = jobs[id].enabled ? new Date(lastMs === null ? at + this.startDelayMs : lastMs + jobs[id].everyHours * HOUR).toISOString() : null;
+        const due = nextMs(jobs[id], lastMs, at);
+        const next = jobs[id].enabled && Number.isFinite(due) ? new Date(due || at + this.startDelayMs).toISOString() : null;
         if (maintenanceManaged(id)) {
           return { id, title: MAINTENANCE_JOBS[id].title, detail: 'The Cairn app does this: it tells you when a new version is out, with its release notes, and installs it only when you choose.', managedBy: 'app',
             enabled: false, everyHours: jobs[id].everyHours, lastRun: null, lastStatus: null, summary: null, error: null, nextRun: null };
         }
-        return { id, title: MAINTENANCE_JOBS[id].title, detail: MAINTENANCE_JOBS[id].detail, enabled: jobs[id].enabled, everyHours: jobs[id].everyHours,
+        return { id, title: MAINTENANCE_JOBS[id].title, detail: MAINTENANCE_JOBS[id].detail, enabled: jobs[id].enabled, everyHours: jobs[id].everyHours, cron: jobs[id].cron ?? null, words: jobs[id].cron ? describeCron(jobs[id].cron) : null,
           lastRun: last.lastRun ?? null, lastStatus: last.lastStatus ?? null, summary: last.summary ?? null, error: last.error ?? null, attention: last.attention ?? null, nextRun: next,
           ...(MAINTENANCE_JOBS[id].settings ? { settings: jobs[id].settings, settingsSpec: MAINTENANCE_JOBS[id].settings } : {}),
           ...(last.update !== undefined ? { update: last.update } : {}) };

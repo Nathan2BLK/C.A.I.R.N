@@ -304,16 +304,17 @@ export function createClaudeDriver({ launch, cwd, options = {}, emit, spawnImpl,
       send({ text, brief });
       return { queued: 0 };
     },
-    answer(requestId, optionId) {
+    /** `by` and `message`: a scheduled task answers for a person who is not there (core/schedule/run.mjs). */
+    answer(requestId, optionId, { by = 'you', message = 'The person denied this in Cairn.' } = {}) {
       const pending = pendingPermissions.get(requestId);
       if (!pending) throw new Error('That question is no longer open.');
       pendingPermissions.delete(requestId);
       const allow = optionId === 'allow' || optionId === 'allow-session';
       const response = allow
         ? { behavior: 'allow', updatedInput: pending.input, ...(optionId === 'allow-session' && pending.suggestions.length ? { updatedPermissions: pending.suggestions } : {}) }
-        : { behavior: 'deny', message: 'The person denied this in Cairn.' };
+        : { behavior: 'deny', message };
       write({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } });
-      emit({ type: 'permission.resolved', id: requestId, optionId, outcome: allow ? 'allowed' : 'denied', by: 'you' });
+      emit({ type: 'permission.resolved', id: requestId, optionId, outcome: allow ? 'allowed' : 'denied', by });
     },
     /** Change approvals or model while the session runs (the SDK's set_permission_mode and set_model). */
     configure({ level, model, option, rules, until = null, by = 'you' } = {}) {

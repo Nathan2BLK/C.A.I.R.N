@@ -14,7 +14,7 @@
 //   enum:<a|b|c>   one of these values
 
 export const LEVELS = Object.freeze(['error', 'warn', 'info', 'debug']);
-export const SOURCES = Object.freeze(['cli', 'hub', 'service', 'job', 'workspace', 'update', 'backup', 'support', 'brain', 'log', 'app']);
+export const SOURCES = Object.freeze(['cli', 'hub', 'service', 'job', 'schedule', 'workspace', 'update', 'backup', 'support', 'brain', 'log', 'app']);
 
 const ERROR = { error: 'code', errname: 'code', frames: 'frames' };
 
@@ -40,6 +40,9 @@ export const EVENTS = Object.freeze({
 
   // Hub jobs and maintenance work.
   'job.end': { kind: 'word', ok: 'bool', ms: 'ms', ...ERROR },
+
+  // Scheduled tasks: the kind and how the run ended; never the task's name or text.
+  'schedule.run': { kind: 'enum:ai|script', status: 'word', ms: 'ms' },
 
   // Workspace sessions (tools run in the app).
   'workspace.session.start': { tool: 'word', level: 'word', resumed: 'bool' },

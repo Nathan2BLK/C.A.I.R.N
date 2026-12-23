@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A scripted stand-in for `claude -p --input-format stream-json --output-format stream-json` (tests only).
 // The prompt text picks the script: "permission" asks for a Bash approval, "agent" hands off to a sub-agent,
-// "slow" waits for an interrupt, "fail" ends with an error result, "crash" exits with code 3, "settings?" answers
-// with the permission mode and model last set through control requests.
+// "slow" waits for an interrupt, "fail" ends with an error result, "crash" exits with code 3, "web page" asks to
+// open one, "settings?" answers with the permission mode and model last set through control requests.
 import { createInterface } from 'node:readline';
 
 // `node --test` also runs every .mjs under test/: without the flag the tests pass, do nothing.
@@ -72,6 +72,13 @@ async function turn(prompt) {
     out({ type: 'control_request', request_id: `perm${n}`, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm test' }, tool_use_id: `tu${n}`, permission_suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }], behavior: 'allow', destination: 'session' }] } });
     const answer = await new Promise((resolve) => { pendingPermission = resolve; });
     out({ type: 'user', parent_tool_use_id: null, session_id: sessionId, message: { content: [{ type: 'tool_result', tool_use_id: `tu${n}`, content: answer.behavior === 'allow' ? 'All 3 tests passed' : 'denied', is_error: answer.behavior !== 'allow' }] } });
+  }
+  if (prompt.includes('web page')) {
+    out({ type: 'control_request', request_id: `web${n}`, request: { subtype: 'can_use_tool', tool_name: 'WebFetch', input: { url: 'https://example.com' }, tool_use_id: `wf${n}` } });
+    const answer = await new Promise((resolve) => { pendingPermission = resolve; });
+    text(`m${n}w`, [`web=${answer.behavior}`]);
+    result();
+    return;
   }
   if (prompt.includes('agent')) {
     out({ type: 'assistant', parent_tool_use_id: null, session_id: sessionId, message: { id: `m${n}b`, content: [{ type: 'tool_use', id: `ag${n}`, name: 'Agent', input: { subagent_type: 'cairn:planner', description: 'Plan the change', prompt: 'Plan it' } }] } });

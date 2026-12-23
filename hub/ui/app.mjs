@@ -29,6 +29,7 @@ import { UsageScreen } from './screens/usage.mjs';
 import { QualityScreen } from './screens/quality.mjs';
 import { SetupScreen } from './screens/setup.mjs';
 import { WorkspaceScreen } from './screens/workspace.mjs';
+import { ScheduledScreen } from './screens/scheduled.mjs';
 import { WhatsNewScreen } from './screens/whats-new.mjs';
 import { WelcomeScreen } from './screens/welcome.mjs';
 import { shouldOpenGuide, guideResume } from './lib/model-guide.mjs';
@@ -53,6 +54,7 @@ const SCREENS = {
   packs: (route) => html`<${PacksScreen} route=${route} />`,
   create: (route) => html`<${CreateScreen} route=${route} />`,
   workspace: (route) => html`<${WorkspaceScreen} route=${route} />`,
+  scheduled: (route) => html`<${ScheduledScreen} route=${route} />`,
   usage: (route) => html`<${UsageScreen} route=${route} />`,
   quality: (route) => html`<${QualityScreen} route=${route} />`,
   setup: (route) => html`<${SetupScreen} route=${route} />`,
@@ -74,9 +76,9 @@ function statusChips(data) {
 
 // Screens with a side panel pinned next to a long page. There <main> scrolls, not the document (.app.is-pane in
 // base.css): an engine that draws in software repaints the whole window at each frame when a pinned panel sits in
-// a scrolling document. Measured in WebKitGTK: Settings 20 to 40 frames per second, What's new 8 to 40. The other
+// a scrolling document. Measured in WebKitGTK: Settings and Improve 20 to 40 frames per second, What's new 8 to 40. The other
 // screens stay on the document, which is faster without a pinned panel (57 against 43).
-const PANE_SCREENS = new Set(['home', 'settings', 'whats-new', 'feedback']);
+const PANE_SCREENS = new Set(['home', 'improvements', 'scheduled', 'settings', 'whats-new', 'feedback']);
 
 // An unknown or old address: say so, list every screen so the next click is one away, and offer to search
 // for what the address named ("Search for 'retry policy'" opens the palette with it).

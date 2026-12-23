@@ -7,7 +7,8 @@ import { updateBrainClone } from '../brain/git-import.mjs';
 import { buildBrainIndex } from '../brain/retrieval.mjs';
 import { plural } from '../plural.mjs';
 import { writeWeeklyDigest } from '../brain/weekly-digest.mjs';
-import { lastBackup } from '../install/backup.mjs';
+import { lastBackup, runBackup } from '../install/backup.mjs';
+import { readUserConfig } from '../config/user-config.mjs';
 import { git as safeGit, repoConfigProblems } from '../security/git.mjs';
 
 const runGit = (cwd, args, timeout = 120_000) => String(safeGit(cwd, args, { timeout })).trim();
@@ -148,4 +149,16 @@ export function watchBackup({ home, now = new Date(), maxAgeDays = BACKUP_WATCH_
   }
   log(attention ?? `Last brain backup ${base.ageDays} day(s) ago; within ${maxAgeDays} day(s).`);
   return { ...base, skipped: false, reason: null, attention };
+}
+
+/** `backup-run`: the backup of `cairn backup run`, with all its refusals. Skipped with a reason while no backup is set up. */
+export function backUpBrain({ home, vault, log = () => {}, configured = () => Boolean(readUserConfig({ home }).backup?.remote), run = runBackup }) {
+  if (!configured()) {
+    log('Backup is not configured (cairn backup init --remote <url>); nothing to do.');
+    return { skipped: true, reason: 'backup not configured' };
+  }
+  const result = run({ home, vault });
+  const keptLocal = result.skipped?.length ?? 0;
+  log(`Backed up the brain (${String(result.commit).slice(0, 12)})${keptLocal ? `; ${keptLocal} private kept on this computer` : ''}.`);
+  return { skipped: false, reason: null, keptLocal };
 }

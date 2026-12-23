@@ -26,7 +26,8 @@ const SCREEN_HINT = {
   usage: 'What your AI work costs, each tool in its own unit',
   quality: 'Cost and quality goals, behaviour checks, audit',
   setup: 'Your tools, brain, packs, health and updates',
-  settings: 'Appearance, Home, privacy and background jobs',
+  scheduled: 'What Cairn does by itself, and when: your tasks and its own jobs',
+  settings: 'Appearance, Home, privacy and how Cairn starts',
 };
 
 /** Scroll to the first element matching one of the selectors once the screen has rendered (up to ~1.5 s). */
@@ -80,7 +81,9 @@ const SECTIONS = [
   ['settings', 'Appearance', ['#set-appearance'], 'theme density accent'],
   ['settings', 'Home layout and name', ['#set-home'], 'name preset layout'],
   ['settings', 'Privacy and data', ['#set-privacy'], 'privacy restricted red commands'],
-  ['settings', 'Background and maintenance', ['#set-background', '[data-card=background]'], 'service autostart jobs maintenance'],
+  ['scheduled', 'New scheduled task', ['main'], 'schedule cron recurring automation repeat task', '/scheduled/new'],
+  ['scheduled', 'Cairn’s own jobs', ['#sd-cairn'], 'maintenance background jobs pull index collect'],
+  ['settings', 'Running in the background', ['#set-background', '[data-card=background]'], 'service autostart sign-in'],
 ];
 
 /**

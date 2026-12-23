@@ -81,9 +81,10 @@ export function assess({ kind, name = null, title = null, paths = [], command = 
   } else if (kind === 'delete') found = result(['delete'], 'high', 'It deletes files.');
   else if (kind === 'read' || kind === 'search') found = insideRead(cwd, paths, seams) ? result([], 'low', 'It reads inside the session folder.') : result(['outside'], 'medium', SAY.outside);
   else if (kind === 'fetch') {
-    // A command that goes online can also send: the address alone does not say so.
+    // With a command it is a command that goes online, and it can also send: the address alone does not say so.
     const signs = COMMAND_SIGNS.filter(([action, pattern]) => action !== 'online' && command && pattern.test(command));
-    found = signs.length ? result(['online', ...signs.map(([action]) => action)], 'high', signs[0][2]) : result(['online'], 'medium', SAY.online);
+    if (!command) found = result(['online'], 'medium', SAY.online);
+    else found = result(['run', 'online', ...signs.map(([action]) => action)], signs.length ? 'high' : 'medium', signs[0]?.[2] ?? 'It is a command that goes online.', { known: false });
   }
   else {
     // A connected service (MCP) or a tool Cairn does not know. `name` is the tool's own identifier; a title may be
