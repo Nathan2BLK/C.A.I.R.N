@@ -11,6 +11,7 @@ import { agentIsOff, agentNeeds, readAgentsOff, splitNeeds, withAgentChoice } fr
 import { cairnHome } from './install/state.mjs';
 import { CORE_MCP_PACKS, readPackDeclarations } from './mcp/declarations.mjs';
 import { PERSONAL_PACK, hasPersonalPack } from './personal/pack.mjs';
+import { readPackRecipes, readsFiles } from './recipes/model.mjs';
 import { assertPolicyAllows, readPolicies } from './policy/org.mjs';
 import { hashDirectory } from './spec/hash.mjs';
 import { compareLayers, deriveLayer, resolveCollision } from './spec/layers.mjs';
@@ -196,7 +197,8 @@ function readArtifacts(record) {
   const builtins = readBuiltins(record.dir, entry('builtins'));
   const modes = readPackModes(record.dir, entry('modes'));
   const models = readPackModels(record.dir, entry('models'));
-  const problems = [...agents.problems, ...skills.problems, ...builtins.problems, ...modes.problems, ...models.problems];
+  const recipes = readPackRecipes(record.dir, entry('recipe'));
+  const problems = [...agents.problems, ...skills.problems, ...builtins.problems, ...modes.problems, ...models.problems, ...recipes.problems];
   const servers = [];
   const seenServers = new Set();
   for (const item of readPackDeclarations(record.dir)) {
@@ -206,7 +208,7 @@ function readArtifacts(record) {
     seenServers.add(item.value.name);
     servers.push(item.value);
   }
-  return { agents: agents.agents, skills: skills.skills, builtins: builtins.entries, modes: modes.modes, models: models.models, servers, problems };
+  return { agents: agents.agents, skills: skills.skills, builtins: builtins.entries, modes: modes.modes, models: models.models, recipes: recipes.recipes, servers, problems };
 }
 
 // A third-party pack made for an earlier major ("cairn": "<1" on 1.x) still loads, with a
@@ -923,7 +925,7 @@ const oneLine = (value, max = 240) => {
  * out and named in `problems`, so the preview never hides a pack that would not load.
  */
 export function packContents(record) {
-  const empty = { agents: [], skills: [], modes: [], mcp: [], instructions: false, presets: [], branding: null, templates: 0, models: null, requires: { packs: [], engines: [] }, problems: [] };
+  const empty = { agents: [], skills: [], modes: [], mcp: [], recipes: [], instructions: false, presets: [], branding: null, templates: 0, models: null, requires: { packs: [], engines: [] }, problems: [] };
   if (!record) return empty;
   const manifest = record.manifest ?? {};
   const requiresPacks = Object.entries(record.requires ?? {}).map(([name, range]) => ({ name, range: String(range) }));
@@ -946,6 +948,7 @@ export function packContents(record) {
   });
   contents.modes = artifacts.modes.map((mode) => ({ name: mode.name, route: oneLine(mode.route || '') }));
   contents.mcp = artifacts.servers.map((server) => ({ name: server.name, purpose: oneLine(server.purpose || '') }));
+  contents.recipes = artifacts.recipes.map((recipe) => ({ name: recipe.name, description: oneLine(recipe.description), inputs: Object.keys(recipe.input), readsFiles: readsFiles(recipe) }));
   const entry = (kind) => record.contributes.find((item) => item.kind === kind)?.path;
   contents.instructions = typeof entry('instructions') === 'string' && existsSync(join(record.dir, entry('instructions')));
   const presets = entry('preset');

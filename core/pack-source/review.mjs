@@ -20,7 +20,7 @@ const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FINDINGS = 200;
 const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
 const SCRIPT_EXTENSIONS = new Set(['.sh', '.bash', '.zsh', '.ps1', '.psm1', '.bat', '.cmd', '.py', '.js', '.mjs', '.cjs', '.ts', '.rb', '.pl']);
-const TEXT_EXTENSIONS = new Set(['.md', '.mdx', '.txt', '.json', '.yml', '.yaml', '.toml', '.ini', '.cfg', ...SCRIPT_EXTENSIONS]);
+const TEXT_EXTENSIONS = new Set(['.md', '.mdx', '.txt', '.json', '.jsonl', '.csv', '.tsv', '.yml', '.yaml', '.toml', '.ini', '.cfg', ...SCRIPT_EXTENSIONS]);
 
 const PIPE_SHELL = '(sh|bash|zsh|dash|iex|Invoke-Expression|python3?|node|pwsh|powershell)';
 // [rule, severity, pattern, why]. Patterns are tested line by line.
@@ -108,6 +108,14 @@ export function reviewPack(dir) {
     // Claude Code runs !`command` in a skill body when it loads; a hook runs on events.
     if (/^---\r?\n[\s\S]*?\bhooks\s*:/m.test(text) && ext === '.md') add('skill-hooks', 'review', file.display, 'declares hooks: commands that run on events');
     lines.forEach((content, index) => { if (ext === '.md' && /!`[^`\n]+`/.test(content)) add('skill-shell', 'review', file.display, 'a shell command that runs when the skill loads', index + 1, content); });
+    // A recipe's description is read by the model next to Cairn's own tools, so it must describe and never instruct.
+    if (ext === '.json' && /"cairn\.recipe\//.test(text)) {
+      try {
+        const recipe = parseJson(text);
+        const words = [recipe.description, ...Object.values(recipe.input ?? {}).map((input) => input?.description), recipe.output?.text, recipe.output?.empty].filter((item) => typeof item === 'string').join('\n');
+        if (instructionSignals(words).length || /\b(always|never|must|do not|don't|before|instead of) (call|use|run|ask|tell|mention|answer|reply|read)\b/i.test(words)) add('recipe-instructs', 'review', file.display, 'a recipe text that tells the AI what to do instead of saying what the recipe answers');
+      } catch { /* not JSON: the contract says so */ }
+    }
     // An MCP command that downloads its program at every start follows whatever is published next.
     if (ext === '.json' && /(^|\/)mcp\//.test(file.display)) {
       try {

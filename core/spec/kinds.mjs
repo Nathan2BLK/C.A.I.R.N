@@ -77,6 +77,11 @@ export const KINDS = deepFreeze([
   { id: 'brain-template', key: 'brainTemplates', status: 'active', schema: 'cairn.brain-template/1', schemaOn: 'file',
     load: 'never', rendered: false, layers: ALL_PACK_LAYERS,
     forms: { folder: { entry: '<name>/template.json' } } },
+  // Recipes (`contributes.recipes: "recipes/"`, core/recipes/): tasks written as fixed steps that Cairn carries out
+  // itself, on demand only. Data, not code: a step is a word from Cairn's own list. Data files sit in subfolders.
+  { id: 'recipe', key: 'recipes', status: 'active', schema: 'cairn.recipe/1', schemaOn: 'file',
+    load: 'on-demand', rendered: false, layers: SHIPPED_LAYERS,
+    forms: { folder: { entry: '*.json' } } },
   { id: 'note', key: 'notes', status: 'active', schema: 'cairn.note/1', schemaOn: 'implicit',
     load: 'never', rendered: false, layers: ['personal'],
     forms: { folder: { entry: '*.md' } } },

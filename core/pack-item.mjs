@@ -5,8 +5,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { packArtifacts, readBranding } from './packs.mjs';
 import { parseJson } from './fs/json.mjs';
+import { describeRecipe } from './recipes/words.mjs';
 
-export const PACK_ITEM_KINDS = ['agent', 'skill', 'mode', 'mcp', 'rules', 'preset', 'branding', 'templates', 'models'];
+export const PACK_ITEM_KINDS = ['agent', 'skill', 'mode', 'mcp', 'rules', 'preset', 'branding', 'templates', 'models', 'recipe'];
 const MAX_TEXT = 60000;
 const MAX_FILES = 60;
 
@@ -60,6 +61,12 @@ const READERS = {
     const server = artifacts.servers.find((item) => item.name === name);
     return server && { purpose: text(server.purpose), transport: text(server.transport), command: [text(server.command), ...strings(server.args)].filter(Boolean), url: text(server.url) || null,
       managed: server.managed === true, configure: text(server.configure), readOnlyTools: strings(server.readOnlyTools), harnesses: strings(server.harnesses) };
+  },
+  recipe({ artifacts }, name) {
+    const recipe = artifacts.recipes.find((item) => item.name === name);
+    if (!recipe) return null;
+    const { description, inputs, steps, examples } = describeRecipe(recipe);
+    return { description, inputs, steps, examples };
   },
   rules({ dir, entry }) {
     const path = entry('instructions');

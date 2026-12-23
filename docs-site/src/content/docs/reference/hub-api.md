@@ -415,11 +415,12 @@ Returns the enabled packs and the available packs, the artifacts rendered per ha
 
 ### `GET /api/packs/item?pack=&kind=&name=`
 
-One part of a pack, opened, whether the pack is on or off (`core/pack-item.mjs`). Needs the token: it returns text people wrote. `kind` is `agent`, `skill`, `mode`, `mcp`, `rules`, `preset`, `branding`, `templates` or `models`; `name` is the part's name in `contents` (empty for the kinds a pack holds once: `rules`, `branding`, `templates`, `models`). `data` has `pack`, `kind`, `name` and:
+One part of a pack, opened, whether the pack is on or off (`core/pack-item.mjs`). Needs the token: it returns text people wrote. `kind` is `agent`, `skill`, `mode`, `mcp`, `rules`, `preset`, `branding`, `templates`, `models` or `recipe`; `name` is the part's name in `contents` (empty for the kinds a pack holds once: `rules`, `branding`, `templates`, `models`). `data` has `pack`, `kind`, `name` and:
 
 - `agent`: `description`, `tier`, `tools`, `text` (its contract); `skill`: `text` (SKILL.md without its frontmatter), `files` (the other files of its folder, at most 60); `rules`: `text`. A text is cut at 60,000 characters (`cut: true`).
 - `mode`: `route`, `rules`, `steps` (`role`, `prompt`); `mcp`: `purpose`, `transport`, `command` (with its arguments), `url`, `managed`, `configure`, `readOnlyTools`, `harnesses`; `preset`: `title`, `description`, `packs`, `highlight`.
 - `branding`: `title`, `colors`, `fonts`, `logos`, `voice` (each a list of `name`, `value`); `templates`: `items`; `models`: `catalogs` (`tool`, `models`), `tierSets` (`id`, `title`, `tools`), `presets` (`id`, `title`, `tiers`).
+- `recipe`: `description`, `inputs` (`name`, `type`, `description`, `optional`, and `default`, `choices` or `extensions` when set), `steps` (one plain sentence each), `examples` (how many).
 
 An unknown `kind` is 400; an unknown pack or part is 404. A name is looked up among what the pack contributes, never used as a path.
 
