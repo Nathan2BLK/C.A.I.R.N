@@ -13,6 +13,9 @@
       {
         "id": "own",
         "own": true,
+        "canShare": true,
+        "collaboration": "shared",
+        "sharesHere": true,
         "name": "team-brain",
         "kind": "own",
         "access": "write",

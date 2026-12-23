@@ -146,7 +146,8 @@ cairn eval replay [--scenario <id>] [--since YYYY-MM-DD] [--sessions <dir>] [--k
 cairn eval compare <old.json> <new.json> [--json]
 cairn eval baseline (--before <from>..<to> --after <from>..<to> | --split <date>) [--min-sessions N] [--sessions <dir>] [--kiro-sessions <dir>] [--claude-sessions <dir>] [--scenarios <dir>] [--ledger <file>] [--json] [--out <file>] [--home <dir>] [--strict] [--no-collect]
 cairn eval run --suite <dir> --tool <id> --arms <a,b> [--candidate <path>] [--reps N] [--model <id>] [--cap 5usd | --max-sessions N] [--seed S] [--split tune|heldout|all] [--task <id,..>] [--dry-run] [--yes] [--json] [--home <dir>] [--brain-fixture <dir>] [--pass-env <NAME>] [--profile <arm>=<dir> --profile-env <NAME>]
-cairn eval profile --tool <copilot|claude-code> [--json] [--home <dir>]
+cairn eval profile --tool <copilot|claude-code|kiro> [--json] [--home <dir>]
+cairn eval check --tool <copilot|claude-code|kiro> [--live] [--json] [--home <dir>]
 ```
 
 Read more: [replay](/docs/reference/replay/) · [retrieval eval](/docs/reference/retrieval-eval/)

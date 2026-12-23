@@ -1,0 +1,117 @@
+{
+  "schema": "cairn.release-story/1",
+  "version": "1.1.0-rc.5",
+  "headline": "Decide how much your agents do alone, and see all they made",
+  "summary": "Pick how much agents do alone and where they work. Every session, question and document sits on one page. Tasks run on a schedule, a team can share one brain, and you make your own agents and packs.",
+  "highlights": [
+    {
+      "id": "autonomy",
+      "title": "You choose how much they do alone, and where",
+      "pitch": "Controlled asks you each time. Assisted lets low-risk work go ahead and says why it asks for the rest. Full trust lasts an hour at most. Work on a separate copy and your own files stay as they are until you click Bring back to my folder. A copy is not a locked room, and Cairn says so.",
+      "image": {
+        "name": "autonomy",
+        "alt": "The Workspace: a session working on a separate copy, with the files changed there and the button to bring them back.",
+        "shot": {
+          "route": "#/workspace/ws-mock-kiro",
+          "wait": 1600
+        }
+      },
+      "try": {
+        "label": "Open the Workspace",
+        "href": "#/workspace"
+      },
+      "docs": "docs/howto/workspace.md#how-much-the-agents-do-alone"
+    },
+    {
+      "id": "projects",
+      "title": "Every session, question and document on one page",
+      "pitch": "All sessions puts what your agents ask first, and you answer right there. Work is sorted by project: a folder and everything your sessions did in it. Creations shows what they made: documents, tables, pictures and code, ready to open.",
+      "image": {
+        "name": "projects",
+        "alt": "All sessions: the questions waiting for you first, then the sessions of each project.",
+        "shot": {
+          "route": "#/workspace/all",
+          "wait": 1600
+        }
+      },
+      "try": {
+        "label": "Open All sessions",
+        "href": "#/workspace/all"
+      },
+      "docs": "docs/howto/workspace.md#all-your-sessions-on-one-page"
+    },
+    {
+      "id": "workspace",
+      "title": "A Workspace of its own, and any AI tool in the same conversation",
+      "pitch": "The Workspace opens in its own window. Each agent has a face that shows whether it is working, waiting or done. Start in Copilot, carry on in Kiro or Claude Code from your next message. A signed-out tool signs in again from there.",
+      "image": {
+        "name": "workspace",
+        "alt": "The Workspace: a session with the agents' stone faces, the detail dial and the plan as a cairn in the title bar.",
+        "shot": {
+          "route": "#/workspace/ws-mock-claude",
+          "wait": 1600
+        }
+      },
+      "try": {
+        "label": "Open the Workspace",
+        "href": "#/workspace"
+      },
+      "docs": "docs/howto/workspace.md#make-it-yours"
+    },
+    {
+      "id": "scheduled",
+      "title": "Work that runs while you are away",
+      "pitch": "Give an AI tool or one of your scripts a time: every morning, on weekdays, or a real cron expression, always said in plain words. An AI task only reads, or edits one folder, and never runs a command. Limits on time and runs per day are set from the start, and a task that keeps failing turns itself off.",
+      "image": {
+        "name": "scheduled",
+        "alt": "The Scheduled screen: your own tasks and Cairn's jobs, each with its next run in plain words.",
+        "shot": {
+          "route": "#/scheduled",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Scheduled",
+        "href": "#/scheduled"
+      },
+      "docs": "docs/howto/schedule.md"
+    },
+    {
+      "id": "shared-brain",
+      "title": "Several people, one brain",
+      "pitch": "Two people wrote in the same brain? Cairn brings the notes together one by one and loses nothing. When both rewrote the same passage, it keeps the two and shows you which to settle. Set a brain to Shared with a team and it can stay in step every hour.",
+      "image": {
+        "name": "shared-brain",
+        "alt": "The settings of a brain, with who writes in it: only you, or a team.",
+        "shot": {
+          "route": "#/brain/own?tab=settings",
+          "wait": 1600,
+          "scroll": "[aria-label=\"Who writes in this brain\"]"
+        }
+      },
+      "try": {
+        "label": "Open your brains",
+        "href": "#/brain"
+      },
+      "docs": "docs/USER-GUIDE.md#cairn-brain-sync-save-a-brain-to-its-remote"
+    },
+    {
+      "id": "create",
+      "title": "Make your own agents, skills and packs",
+      "pitch": "Say what you need in one sentence and the coach builds it with you, or fill a form step by step. Nothing is saved before you say yes. Packs have their own screen too: see what each one holds, needs and risks, and turn single agents off.",
+      "image": {
+        "name": "create",
+        "alt": "Team › Create: a box to say what you need, the coach's answer beside it, and the form to fill step by step.",
+        "shot": {
+          "route": "#/create",
+          "wait": 1400
+        }
+      },
+      "try": {
+        "label": "Open Create",
+        "href": "#/create"
+      },
+      "docs": "docs/USER-GUIDE.md#create-your-own-agents-skills-modes-rules-and-brain-templates"
+    }
+  ]
+}
