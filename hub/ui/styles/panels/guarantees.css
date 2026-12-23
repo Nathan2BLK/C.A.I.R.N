@@ -1,0 +1,25 @@
+/* Control › Guarantees (panels/guarantees.mjs): one row per promise, what was found here, details on demand. */
+.cp-guarantees { display: flex; flex-direction: column; gap: var(--p-space-5); max-width: 86ch; }
+.cp-guarantees-list { display: flex; flex-direction: column; gap: var(--p-space-3); margin: 0; padding: 0; list-style: none; }
+.cp-guarantees-row { padding: var(--p-space-4); background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--card-radius); }
+.cp-guarantees-row.is-broken { border-color: var(--error); }
+.cp-guarantees-row.is-attention { border-color: var(--attention, var(--warn)); }
+.cp-guarantees-row.is-declared, .cp-guarantees-row.is-unchecked { background: transparent; border-style: dashed; }
+.cp-guarantees-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--p-space-2) var(--p-space-3); }
+.cp-guarantees-title { margin: 0; font-size: var(--p-text-md, 1rem); font-weight: 600; }
+.cp-guarantees-promise { margin: var(--p-space-2) 0 0; max-width: 72ch; color: var(--text-2); }
+.cp-guarantees-evidence { display: flex; flex-direction: column; gap: 4px; margin: var(--p-space-3) 0 0; padding: 0 0 0 var(--p-space-3); list-style: none; border-left: 2px solid var(--line-route, var(--line)); font-size: var(--p-text-sm); overflow-wrap: anywhere; }
+.cp-guarantees-fix { margin: var(--p-space-3) 0 0; font-size: var(--p-text-sm); overflow-wrap: anywhere; }
+.cp-guarantees-more { margin-top: var(--p-space-3); font-size: var(--p-text-sm); }
+.cp-guarantees-more > summary { width: fit-content; color: var(--text-3); cursor: pointer; }
+.cp-guarantees-more > summary:hover { color: var(--text); }
+.cp-guarantees-facts { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--p-space-2) var(--p-space-4); margin: var(--p-space-3) 0 0; }
+.cp-guarantees-facts dt { color: var(--text-3); }
+.cp-guarantees-facts dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.cp-guarantees-tests { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.cp-guarantees-tests code, .cp-guarantees-facts code, .cp-guarantees-foot code { font-family: var(--font-code); font-size: var(--p-text-xs); }
+.cp-guarantees-foot { margin: 0; color: var(--text-3); font-size: var(--p-text-sm); }
+.cp-guarantees-tile { display: flex; flex-direction: column; gap: var(--p-space-2); margin: 0; }
+.cp-guarantees-tile-line, .cp-guarantees-tile-detail { margin: 0; }
+.cp-guarantees-tile-detail { color: var(--text-2); font-size: var(--p-text-sm); }
+@media (max-width: 1000px) { .cp-guarantees-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .cp-guarantees-facts dd { margin-bottom: var(--p-space-2); } }

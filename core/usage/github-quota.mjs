@@ -12,6 +12,7 @@ import tls from 'node:tls';
 import { safeHomePath } from '../security/home-path.mjs';
 import { resolveExecutable } from '../security/executable.mjs';
 import { parseJson } from '../fs/json.mjs';
+import { noteEgress } from '../guarantees/egress.mjs';
 
 export const GITHUB_API_HOST = 'api.github.com';
 export const GITHUB_QUOTA_PATH = '/copilot_internal/user';
@@ -74,6 +75,7 @@ export function proxyFor(env, host) {
  */
 export function httpsGet({ host, path, headers, timeoutMs = TIMEOUT_MS, env = process.env }) {
   if (host !== GITHUB_API_HOST) return Promise.reject(new QuotaError(`refused: only ${GITHUB_API_HOST} may be called`));
+  noteEgress({ via: 'https', verb: 'get', host }, { env });
   const get = (extra = {}) => new Promise((resolvePromise, reject) => {
     const req = https.request({ host, port: 443, path, method: 'GET', headers, agent: false, servername: host, timeout: timeoutMs, ...extra }, (res) => {
       const chunks = [];

@@ -12,6 +12,7 @@ import { execFile } from 'node:child_process';
 import { parseJson } from '../fs/json.mjs';
 import { childEnv } from '../security/child-env.mjs';
 import { resolveExecutable } from '../security/executable.mjs';
+import { noteEgress } from '../guarantees/egress.mjs';
 
 export const GITHUB_HOST = 'github.com';
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -77,6 +78,7 @@ function classify(error, stderr = '') {
 export function runGh(args, { run = execFile, locate = () => resolveExecutable('gh'), env = process.env, timeout = 30_000 } = {}) {
   const gh = locate();
   if (!gh) return Promise.reject(new GithubError('gh-missing', MISSING));
+  if (args[0] === 'api') noteEgress({ via: 'gh', verb: 'api', host: GITHUB_HOST }, { env });
   return new Promise((resolve, reject) => {
     run(gh, args, { timeout, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, env: ghEnv(env) }, (error, stdout, stderr) => {
       if (error) reject(classify(error, stderr));

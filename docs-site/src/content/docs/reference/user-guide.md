@@ -64,6 +64,7 @@ cairn audit                 # deterministic audit: budgets, unused agents and sk
 cairn compat                # what becomes of your packs and brains with this Cairn (--for 1.2.0: with that version), and the command to run
 cairn recipe list           # tasks your packs wrote as fixed steps, run by Cairn without a model (early feature)
 cairn policy                # the organisation policy of the installed org packs, and every violation
+cairn guarantees            # what Cairn promises, each promise checked on this computer (read-only, offline, no model)
 cairn statusline --print-config   # the Claude Code status bar setting; cairn statusline prints the line
 cairn security scan --path .      # secret patterns in a folder or a file (exit 2 on findings)
 cairn mcp serve             # the brain over MCP (the tools start it; see Agent and MCP tools)
@@ -94,6 +95,17 @@ cairn verify kiro --json  # one tool: copilot, vscode, kiro or claude-code
 VS Code reads what Cairn writes in `~/.copilot`, so its rows check those files. A tool Cairn is not installed for is listed as such; naming it (`cairn verify kiro`) fails. Exit code 1 when any check fails, 0 with warnings only; `--json` gives every row. `cairn doctor` shows one summary line (field `verify` in `--json`).
 
 `cairn verify` never starts a tool. `cairn verify --live claude-code` does: it runs `claude -p` once on the light-tier model and passes only when the transcript shows a real call to the cairn `brain_search` tool. It spends model credits, so without `--yes` it only prints the exact command, the model and the estimated cost (about $0.02 to $0.10 on Haiku, capped at $0.50) and exits 2; it never runs in CI. Failures are named (`not-signed-in`, `tool-not-called`, `timeout`...) with a fix, and the cost and tokens of the run are reported. Copilot CLI, VS Code and Kiro say *not supported yet*: Copilot CLI has a non-interactive mode, but its JSON events are not documented, so a tool call cannot be proven from them. Details: [Claude Code](/docs/use/tools/claude-code/).
+
+### Check what Cairn promises
+
+```powershell
+cairn guarantees                          # every promise, checked on this computer
+cairn guarantees work-repos-clean         # one promise: why it exists, its limits, what you can adjust, the tests behind it
+cairn guarantees journal                  # every time Cairn itself went online in the last 30 days (--days N)
+cairn guarantees journal off              # stop keeping that list (on turns it back on, clear empties it)
+```
+
+`cairn guarantees` reads only: it changes nothing, stays offline and calls no model. Each promise ends up in one state: **held** (looked, and it holds here), **to look at** (it holds for what Cairn does, and something on this computer deserves your eye: a file of your team changed since you approved it, a key left in a tool's settings by another program), **broken** (it does not hold here; the command exits 1 and says what to do), or **nothing to check yet**. Promises with nothing to look at on a computer name the tests that hold them, and a rule that is only an instruction to a model is listed as **words only**. In the app the same list is on **Control**, **Guarantees**. The whole list, with what each promise does not cover, is in [What Cairn guarantees](/docs/reference/guarantees/).
 
 ### Leave a tool alone
 

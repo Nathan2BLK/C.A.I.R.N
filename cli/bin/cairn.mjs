@@ -20,6 +20,7 @@ import { runNew } from '../commands/new.mjs';
 import { runPreset } from '../commands/preset.mjs';
 import { runPolicy } from '../commands/policy.mjs';
 import { runCompat } from '../commands/compat.mjs';
+import { runGuarantees } from '../commands/guarantees.mjs';
 import { runRecipeCommand } from '../commands/recipe.mjs';
 import { runTeam } from '../commands/team.mjs';
 import { runSecurity } from '../commands/security.mjs';
@@ -49,7 +50,7 @@ import { errorInfo, logEvent } from '../../core/log/events.mjs';
 export const COMMANDS = Object.freeze([
   'setup', 'init', 'config', 'doctor', 'brief', 'changelog', 'security', 'lint', 'budget', 'check', 'eval', 'audit',
   'propose', 'hub', 'service', 'statusline', 'demo', 'showcase', 'install', 'verify', 'update', 'backup', 'rollback',
-  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'recipe', 'preset', 'policy', 'compat', 'team', 'hook', 'logs',
+  'uninstall', 'brain', 'usage', 'mcp', 'brand', 'new', 'pack', 'recipe', 'preset', 'policy', 'compat', 'guarantees', 'team', 'hook', 'logs',
 ]);
 
 function helpText() {
@@ -121,6 +122,8 @@ Usage:
   cairn preset revert [--dry-run] [--json] [--home <dir>]
   cairn compat [--for <version>] [--json] [--home <dir>]
   cairn policy [--json] [--home <dir>]
+  cairn guarantees [<id>] [--json] [--home <dir>] [--vault <dir>]
+  cairn guarantees journal [on|off|clear] [--days N] [--json] [--home <dir>]
   cairn team model <list|set-tier|set-model|preset|save-preset|delete-preset|apply> [options] [--home <dir>]
   cairn team graph [--format mermaid|dot|json] [--home <dir>]
   cairn rollback [--to <timestamp>] [--json] [--home <dir>]
@@ -181,6 +184,7 @@ Commands:
   preset   List, show, apply (a dry run unless --apply) or revert a starting profile: packs to add, model preset
   compat   Say what becomes of your packs and brains with this Cairn, or with another version before you take it (read-only)
   policy   Show the organisation policy of the installed org packs and every violation of the current config
+  guarantees  What Cairn promises, each one checked on this computer (read-only, offline, no model; exit 1 when a promise is broken). <id> shows why, the limits and the tests behind one; journal lists every time Cairn itself went online
   team     Show or set each agent's model tier and each tool's tier model, and apply (render); graph the team as a diagram
   hook     Process agent session lifecycle hooks (run by the agent tools; never fails)
   help     Show this help, or one command's usage`;
@@ -408,6 +412,7 @@ async function run(args) {
   if (command === 'preset') return await runPreset(rest);
   if (command === 'policy') return runPolicy(rest);
   if (command === 'compat') return runCompat(rest);
+  if (command === 'guarantees') return runGuarantees(rest);
   if (command === 'recipe') return runRecipeCommand(rest);
   if (command === 'team') return await runTeam(rest);
   if (command === 'hook') return await runHook(rest);

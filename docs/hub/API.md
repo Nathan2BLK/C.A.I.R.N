@@ -586,6 +586,10 @@ Needs `X-Cairn-Token` (it names your GitHub account). Which GitHub account the G
 
 The feature switches (`core/features.mjs`): features that are finished but presented in a later version. `features[]`: `name`, `title`, `summary`, `target` (the version that brings it), `early` (turned on by the person, `preferences.earlyFeatures` in `config.json`, or by `CAIRN_FEATURES`) and `on`. A switched-off feature's own resources and actions answer 404 `feature_off` with `error.feature`; with `forecast-calendar` off, `usage.calendar` in the settings is kept but the forecast counts every day. An entry leaves the list in the release that brings its feature: from then on the feature is always there and has no switch. Change one with the `feature-set` action.
 
+### `GET /api/guarantees`
+
+Needs the token. What Cairn promises, each promise checked on this computer (`cairn guarantees --json`, kept for 15 seconds): `version`, `ok` (false when a promise is broken here), `summary` (a count per status), `totals` (`held`, `attention`, `broken`, `declared`, `unchecked`, `total`, `worst`) and `guarantees[]`: `id`, `title`, `promise`, `why`, `basis` (`checked-here`, `tests` or `declared`), `status` (`held`, `attention`, `broken`, `proven`, `declared` or `unchecked`), `evidence[]` (plain sentences; places and kinds, never a secret's value), `fix` (when there is something to do), `adjust`, `limits`, `proof[]` (`file`, `test`) and `said[]`. Read-only: nothing is written, nothing goes online and no model is called. See [What Cairn guarantees](../GUARANTEES.md).
+
 ### `GET /api/diagnostics`
 
 The diagnostic journal (`~/.cairn/logs`, see [Troubleshooting](../TROUBLESHOOTING.md#the-diagnostic-journal)): `enabled`, `disabledBy` (`config` or `CAIRN_LOG`), `detailed`, `detailedUntil`, `files`, `bytes`, `oldest`, `retentionDays`, `maxBytes`, `path`, and `summary` (`cairn.log-summary/1`: counts per level, versions seen, `findings` `LOG-01`... with event, subject, error code, count, first and last time, and `recentErrors`). Event codes and numbers only: no note, path or message.
