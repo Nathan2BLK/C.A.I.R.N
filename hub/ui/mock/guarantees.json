@@ -8,7 +8,7 @@
     "summary": {
       "broken": 0,
       "attention": 1,
-      "held": 11,
+      "held": 15,
       "proven": 3,
       "declared": 1,
       "unchecked": 0
@@ -51,9 +51,9 @@
         "evidence": [
           "Background jobs that go online and that you turned on: Check for Cairn updates, Pull connected brains.",
           "In the last 30 days Cairn went online 41 times:",
-          "28 \u00d7 fetch to github.com (git, for Cairn's own folder), last on 2026-12-23.",
-          "9 \u00d7 fetch to github.com (git, for a pack you added), last on 2026-12-22.",
-          "4 \u00d7 pull to git.example.org (git, for one of your folders), last on 2026-12-23."
+          "28 × fetch to github.com (git, for Cairn's own folder), last on 2026-12-23.",
+          "9 × fetch to github.com (git, for a pack you added), last on 2026-12-22.",
+          "4 × pull to git.example.org (git, for one of your folders), last on 2026-12-23."
         ],
         "adjust": "Each background job that goes online is off until you turn it on (Scheduled). The list itself can be turned off or emptied: cairn guarantees journal off, cairn guarantees journal clear.",
         "limits": "The list covers Cairn itself. The AI tools (Claude Code, Copilot, Kiro, Codex) go online as they always do, and the desktop app asks GitHub whether a new version exists.",
@@ -154,8 +154,7 @@
         ],
         "said": [
           "README.md"
-        ],
-        "fix": "cairn install --dry-run (shows each difference), then cairn install --apply (puts your approved team back, with a backup)"
+        ]
       },
       {
         "id": "work-repos-clean",
@@ -311,6 +310,129 @@
         ]
       },
       {
+        "id": "learning-asks-first",
+        "title": "Nothing learned without your yes",
+        "promise": "What Cairn finds in your sessions waits for your answer on this computer. It becomes a note only when you say yes, and no AI tool can answer in your place.",
+        "why": "A memory that fills itself can be filled by anything a session read. Whatever enters a brain is read again by every tool, so a person decides.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Learning is on: Cairn reads the messages you typed to your AI tools on this computer, last on 2026-12-23. It asks no model.",
+          "3 proposals wait for your answer, 5 kept as notes after your yes, 2 dropped. The list stays in ~/.cairn/learn/lessons.json, never in a brain.",
+          "None of the 12 tools Cairn gives your AI tools reads or answers this list, and a session Cairn started that touches it is stopped and asked."
+        ],
+        "adjust": "Learning is off until you turn on Learn from my sessions (Control, Learning). Turn it off and no session is read any more; what waits stays until you answer or empty it.",
+        "limits": "A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn sees a session it started touch the list, and stops it.",
+        "proof": [
+          {
+            "file": "test/learn.test.mjs",
+            "test": "learn: off by default, and nothing is read while it is off"
+          },
+          {
+            "file": "test/learn.test.mjs",
+            "test": "an agent cannot reach the queue: no MCP tool or command, and writing there is always asked"
+          },
+          {
+            "file": "test/guarantees-features.test.mjs",
+            "test": "learning-asks-first: off reads nothing; on says what waits and what was kept"
+          }
+        ],
+        "said": [
+          "docs/USER-GUIDE.md",
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "reminders-as-agreed",
+        "title": "Reminders, as you agreed",
+        "promise": "A note comes back at the start of your sessions only from your own brain, not shared, and only with the text you agreed to on this computer. A note changed since waits for your yes.",
+        "why": "What a tool reads before your first word steers the whole session. A note rewritten by an agent, a sync or another person must not get there by itself.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "4 notes come back at the start of your sessions, with the text you agreed to on this computer."
+        ],
+        "adjust": "Control, Learning, Comes back in every session: one switch per note stops it or agrees to it again. At most 12 come back.",
+        "limits": "Cairn compares the title, the summary and the project of the note with what you agreed to. The rest of the note is not sent at the start of a session.",
+        "proof": [
+          {
+            "file": "test/learn.test.mjs",
+            "test": "reminders: agreed here, unchanged, not private, not shared, in the right folder; nothing else comes back"
+          },
+          {
+            "file": "test/guarantees-features.test.mjs",
+            "test": "reminders-as-agreed: what comes back is what you agreed to here"
+          }
+        ],
+        "said": [
+          "docs/USER-GUIDE.md",
+          "SECURITY.md"
+        ]
+      },
+      {
+        "id": "done-is-checked",
+        "title": "Done is checked, not believed",
+        "promise": "When an agent says the tests pass, the Workspace answers Proved only if the session shows the check ran, ended well and nothing changed after it. Fixed rules decide, never a model, and every doubt is said Not verified.",
+        "why": "An agent ends a turn with \"done, all tests pass\" whether or not it is true. A false Proved would be worse than no answer.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "5 made-up sessions went through the rules of this installation: a failed test run followed by \"all tests pass\" came out Contradicted; no test run, a file changed after the run and a hidden end came out Not verified; only tests that passed after the last change came out Proved.",
+          "No model was asked and no command was run: the rules read what a session recorded."
+        ],
+        "adjust": null,
+        "limits": "Cairn reads what the tool reported about each command and runs nothing itself. Proved means the check ran and ended well after the last change, not that the work is what you asked for. A session in your own terminal, outside the Workspace, is not seen.",
+        "proof": [
+          {
+            "file": "test/workspace-proof.test.mjs",
+            "test": "proof: no verdict is ever \"proved\" without a passed check that nothing followed"
+          },
+          {
+            "file": "test/workspace-proof.test.mjs",
+            "test": "proof: the last run failed and nothing came after: contradicted"
+          },
+          {
+            "file": "test/guarantees-features.test.mjs",
+            "test": "done-is-checked: the rules of this installation give the expected verdict for each made-up session"
+          }
+        ],
+        "said": [
+          "docs/USER-GUIDE.md"
+        ]
+      },
+      {
+        "id": "tools-told-apart",
+        "title": "What each tool really applies",
+        "promise": "For each AI tool, Cairn tells apart what the tool applies by itself, what is only asked of the model, and what is missing. A check with the real tool replaces the documentation, and is said out of date when the tool changes.",
+        "why": "The same team in every tool is only true where the tool applies a rule itself. A rule that is only asked of a model can be ignored, and an update can break one without a word.",
+        "basis": "checked-here",
+        "status": "held",
+        "evidence": [
+          "Claude Code: 9 applied by the tool itself, 2 only asked of the model, 0 missing. Checked with the real tool, version 2.1.357, on 2026-12-23.",
+          "Copilot CLI: 7 applied by the tool itself, 4 only asked of the model, 0 missing. Never checked here: this is what its documentation says (read on 2026-12-23).",
+          "Kiro: 6 applied by the tool itself, 4 only asked of the model, 1 missing. It cannot be checked with the real tool: this is what its documentation says (read on 2026-12-23)."
+        ],
+        "adjust": "cairn portability check starts your real tools once, on a stand-in model, free: run it after a tool update. Nothing starts unless you type it.",
+        "limits": "Kiro and VS Code cannot be checked with the real tool: their lines come from their documentation, and Cairn says so. The check sees one run of each tool, not every setting you may have.",
+        "proof": [
+          {
+            "file": "test/portability.test.mjs",
+            "test": "every promise says something about every tool Cairn installs in"
+          },
+          {
+            "file": "test/portability.test.mjs",
+            "test": "report: a check replaces a claim, an update makes it old, and less than documented is named"
+          },
+          {
+            "file": "test/guarantees-features.test.mjs",
+            "test": "tools-told-apart: each tool found is counted from its documentation until it is checked"
+          }
+        ],
+        "said": [
+          "docs/USER-GUIDE.md"
+        ]
+      },
+      {
         "id": "no-dependencies",
         "title": "No third-party code at run time",
         "promise": "Cairn runs on Node.js alone: no package is downloaded to run it.",
@@ -414,12 +536,12 @@
       }
     ],
     "totals": {
-      "held": 14,
+      "held": 18,
       "attention": 1,
       "broken": 0,
       "declared": 1,
       "unchecked": 0,
-      "total": 16,
+      "total": 20,
       "worst": "attention"
     }
   },
