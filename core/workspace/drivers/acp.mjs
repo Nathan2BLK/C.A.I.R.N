@@ -14,7 +14,7 @@ import { isSignedOutError } from '../signed-out.mjs';
 import { codexSettingsWarnings } from '../codex-settings.mjs';
 import { createCallNotes, onlyOpensPages } from '../pages.mjs';
 import { kiroContextPercent } from '../../../hub/ui/lib/context-model.mjs';
-import { clipOutput, exitOf, OUTPUT_CAP } from '../clip-output.mjs';
+import { clipOutput, exitOf, stepReport, OUTPUT_CAP } from '../clip-output.mjs';
 
 const COMMAND_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -180,6 +180,8 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   const openAgents = new Map(); // tool call id -> { name, key: its own id once seen }
   const agentKeys = new Map(); // its own id -> tool call id
   const callCommands = new Map(); // tool call id -> the whole command it runs
+  const callTerminals = new Map(); // terminal id -> the tool call that shows it
+  const terminalExits = new Map(); // terminal id -> how it ended, when that came before its tool call
   const callAgents = new Map(); // tool call id -> the sub-agent that made it
   const agentFor = (update) => {
     const key = update?._meta?.['github.com/copilot']?.agentId;
@@ -254,11 +256,20 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         openAgents.set(id, { name: helper.agent_type, key: null });
         emit({ type: 'agent.started', id, parent: agent || 'main', name: helper.agent_type.slice(0, 80), description: typeof helper.description === 'string' ? helper.description.slice(0, 200) : null });
       }
-      if (opening) return;
     }
-    const output = textOf(update.content) || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
+    // A terminal the agent runs says how it ended on its own update (ACP v2 `terminal_update`): tie it to its call.
+    for (const part of Array.isArray(update.content) ? update.content : []) {
+      if (part?.type !== 'terminal' || typeof part.terminalId !== 'string') continue;
+      if (callTerminals.size > 500) callTerminals.clear();
+      callTerminals.set(part.terminalId, id);
+      if (terminalExits.has(part.terminalId)) { emit({ type: 'tool.update', id, exit: terminalExits.get(part.terminalId) }); terminalExits.delete(part.terminalId); }
+    }
+    if (opening) return;
     // `exit`: how the command ended, only when the tool says it (many mark a call completed whatever its exit status).
-    const exit = exitOf(update.rawOutput);
+    // Read from what the step reported, in the shapes the tools use (clip-output.mjs); never from an approval.
+    const report = stepReport({ text: textOf(update.content), raw: update.rawOutput, meta: update._meta, tool: tool.id });
+    const output = report.output || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
+    const exit = report.exit;
     emit({ type: 'tool.update', id, status: STATUS[update.status] ?? undefined, title: update.title ?? undefined,
       output: output ? clipOutput(output) : undefined, ...(exit === null ? {} : { exit }), outputChars: output.length > OUTPUT_CAP ? output.length : undefined, locations: pathsOf(update.locations) });
     if (openAgents.has(id) && (update.status === 'completed' || update.status === 'failed')) {
@@ -274,6 +285,15 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'agent_thought_chunk': case 'agent_thought': chunk('thought', update.content, update.messageId, agentFor(update)); break;
       case 'tool_call': toolCall(update, true); break;
       case 'tool_call_update': toolCall(update, false); break;
+      case 'terminal_update': {
+        const exit = exitOf({ exitStatus: update.exitStatus });
+        if (exit === null || typeof update.terminalId !== 'string') break;
+        const callId = callTerminals.get(update.terminalId);
+        if (callId) emit({ type: 'tool.update', id: callId, exit });
+        else { if (terminalExits.size > 500) terminalExits.clear(); terminalExits.set(update.terminalId, exit); }
+        break;
+      }
+      case 'terminal_output_chunk': break; // the live bytes of that terminal: the tool call carries what is kept
       case 'plan': case 'plan_update':
         emit({ type: 'plan', entries: (update.entries || []).map((entry) => ({ text: entry.content ?? entry.text ?? '', status: entry.status })) });
         break;

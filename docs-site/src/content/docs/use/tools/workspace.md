@@ -290,8 +290,22 @@ English and French are read.
 
 What decides a run:
 
-- **The end of the command**, when the tool gives it. Claude Code does. Copilot and others mark a command as
-  completed whatever its exit status, so for them Cairn does not take "completed" as a pass.
+- **The end of the command**, when the tool gives it. Copilot and others mark a command as completed whatever
+  its exit status, so Cairn never takes "completed" as a pass: it reads the exit status where each tool writes it,
+  in a field of the step that no command can write.
+  - Claude Code: the result of its own shell step.
+  - Codex: the `exit_code` its adapter attaches to the step.
+  - Kiro CLI: the `exit_status` beside what the command printed (`0`, `exit status: 1`, `exit code: 1`).
+  - Copilot CLI: the `exitCode` of the step.
+  - Any tool that shows its own terminal the way the next version of the protocol describes: the exit status of
+    that terminal.
+
+  Two tools also say it in the text of the step, mixed with what the command printed: the last line
+  `<exited with exit code 1>` of Copilot CLI, and Kiro's result given as text. Cairn believes that text only when
+  it says the command **failed**. A command could print the same words, so they never prove a pass.
+
+  Anything else, a status Cairn does not know or a tool that says nothing, stays *not verified*. Where a tool
+  changes how it writes this, the answer falls back to *not verified*, never to a pass.
 - **The summary the tests printed** (`# pass 12 # fail 0`, `Tests: 12 passed`, `5 passed in 0.12s`,
   `test result: ok`…), read from whole lines only: node, Jest, Vitest, pytest, cargo, go, Mocha, dotnet, Maven,
   RSpec, unittest and PHPUnit. It proves a pass when the line hides its end, and it shows a failure that

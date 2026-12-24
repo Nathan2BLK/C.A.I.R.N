@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { clipOutput, exitOf, OUTPUT_CAP } from '../core/workspace/clip-output.mjs';
+import { clipOutput, exitOf, stepReport, OUTPUT_CAP } from '../core/workspace/clip-output.mjs';
 import { bashExit } from '../core/workspace/drivers/claude-code.mjs';
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
 import { formatProof, runWorkspace } from '../cli/commands/workspace.mjs';
@@ -424,7 +424,7 @@ test('proof: the session keeps the end of a long output and the exit status the 
   assert.equal(exitOf({ exitCode: 0 }), 0);
   assert.equal(exitOf({ shellExecution: { exitCode: 2 } }), 2);
   assert.equal(exitOf({ metadata: { exit_code: 1 } }), 1);
-  for (const none of [null, undefined, 'done', {}, { exitCode: '0' }, { code: 0 }, [{ exitCode: 0 }]]) assert.equal(exitOf(none), null);
+  for (const none of [null, undefined, 'done', {}, { exitCode: 'ok' }, { exitCode: '' }, { exitCode: null }, { code: 0 }, [{ exitCode: 0 }], { deep: { down: { exitCode: 0 } } }]) assert.equal(exitOf(none), null);
   assert.equal(bashExit({ is_error: false, content: 'ok' }, false), 0);
   assert.equal(bashExit({ is_error: true, content: 'Exit code 127\nnot found' }, false), 127);
   assert.equal(bashExit({ is_error: true, content: [{ type: 'text', text: 'Exit code 1\nboom' }] }, false), 1);
@@ -434,6 +434,112 @@ test('proof: the session keeps the end of a long output and the exit status the 
 
 const FIXTURES = resolve(fileURLToPath(new URL('.', import.meta.url)), 'fixtures', 'workspace');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+test('proof: how a command ended is read in the shapes the tools use, and never guessed', () => {
+  // Kiro CLI: a text status in an envelope. Rust prints "exit status: 1" on Unix and "exit code: 1" on Windows.
+  assert.equal(exitOf({ exit_status: '0', stdout: 'ok', stderr: '' }), 0);
+  assert.equal(exitOf({ exit_status: 'exit status: 1', stdout: '', stderr: 'boom' }), 1);
+  assert.equal(exitOf({ exit_status: 'exit code: 3' }), 3);
+  assert.equal(exitOf({ exit_status: 'signal: 9 (SIGKILL)' }), 137);
+  assert.equal(exitOf({ items: [{ Json: { exit_status: '2', stdout: '', stderr: '' } }] }), 2);
+  // Codex adapter: the whole end event, and `_meta.terminal_exit` when the client shows terminals.
+  assert.equal(exitOf({ call_id: 'c1', exit_code: 0, stdout: 'x' }), 0);
+  assert.equal(exitOf(null, { terminal_exit: { terminal_id: 'c1', exit_code: 1, signal: null } }), 1);
+  assert.equal(exitOf(null, { terminal_exit: 'exit status: 0' }), null, 'only the object the adapter writes');
+  assert.equal(exitOf(null, { other: { exit_code: 0 } }), null);
+  // ACP's own object: a code, or a signal without one.
+  assert.equal(exitOf({ exitStatus: { exitCode: 0, signal: null } }), 0);
+  assert.equal(exitOf({ exitStatus: { exitCode: null, signal: 'SIGTERM' } }), 128);
+  assert.equal(exitOf({ exitStatus: null }), null);
+
+  // Kiro's envelope as the whole text: the output becomes what the command printed, and only a failure is believed,
+  // because a command could print the same JSON itself.
+  const kiro = stepReport({ text: JSON.stringify({ exit_status: '1', stdout: '# tests 4\n# pass 3\n# fail 1\n', stderr: 'npm ERR! Test failed.' }), tool: 'kiro' });
+  assert.deepEqual(kiro, { exit: 1, output: '# tests 4\n# pass 3\n# fail 1\n\nnpm ERR! Test failed.' });
+  assert.deepEqual(stepReport({ raw: { exit_status: '0', stdout: 'built in 2s', stderr: '' } }), { exit: 0, output: 'built in 2s' });
+  assert.deepEqual(stepReport({ text: 'shown text', raw: { exit_code: 0, aggregated_output: 'raw text' } }), { exit: 0, output: 'shown text' }, 'what the tool shows wins over the raw copy');
+  assert.deepEqual(stepReport({ raw: { exit_code: 2, aggregated_output: 'raw text', stdout: 'out' } }), { exit: 2, output: 'raw text' });
+  // JSON that is not such an envelope stays text, and says nothing about the end.
+  for (const text of ['{"exit_status":"0"}', '{"stdout":"x"}', '{"name":"pkg","version":"1.0.0"}', '{ not json }', '[{"exit_status":"0","stdout":""}]']) {
+    assert.deepEqual(stepReport({ text, tool: 'kiro' }), { exit: null, output: text });
+  }
+  const printedPass = JSON.stringify({ exit_status: '0', stdout: 'all good', stderr: '' });
+  assert.deepEqual(stepReport({ text: printedPass, tool: 'kiro' }), { exit: null, output: 'all good' }, 'a pass read in the text proves nothing');
+  const printedFail = JSON.stringify({ exit_status: '1', stdout: 'x', stderr: '' });
+  assert.deepEqual(stepReport({ text: printedFail, tool: 'codex' }), { exit: null, output: printedFail }, 'only Kiro wraps its text this way');
+  assert.deepEqual(stepReport({ text: printedPass, raw: { exit_status: 'exit status: 1', stdout: 'x', stderr: '' }, tool: 'kiro' }), { exit: 1, output: 'all good' }, 'the field wins over the text');
+
+  // Copilot CLI: its own last line, for Copilot only, only as the last line, and only when it says a failure.
+  assert.deepEqual(stepReport({ text: 'error TS2322\n<exited with exit code 2>\n', tool: 'copilot' }), { exit: 2, output: 'error TS2322\n<exited with exit code 2>\n' });
+  assert.equal(stepReport({ text: '<exited with exit code 1>', tool: 'copilot' }).exit, 1);
+  assert.equal(stepReport({ text: 'vite build\n<exited with exit code 0>', tool: 'copilot' }).exit, null, 'a command could print that line: no pass from it');
+  assert.equal(stepReport({ text: 'vite build\n<exited with exit code 0>', raw: { shellExecution: { exitCode: 0 } }, tool: 'copilot' }).exit, 0, 'the field of the step is believed');
+  assert.equal(stepReport({ text: 'ok\n<exited with exit code 0>', raw: { shellExecution: { exitCode: 1 } }, tool: 'copilot' }).exit, 1);
+  assert.equal(stepReport({ text: 'boom\n<exited with exit code 2>', tool: 'kiro' }).exit, null, 'another tool does not write that line itself');
+  assert.equal(stepReport({ text: 'boom\n<exited with exit code 2>' }).exit, null);
+  for (const text of ['<exited with exit code 2>\nmore output', 'say <exited with exit code 2>', '<exited with exit code two>', 'exited with exit code 2', '']) {
+    assert.equal(stepReport({ text, tool: 'copilot' }).exit, null, text);
+  }
+  assert.deepEqual(stepReport(), { exit: null, output: '' });
+});
+
+test('proof: Copilot, Kiro and Codex sessions are proved or contradicted by how their own command ended', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cairn-proof-acp-'));
+  const userHome = join(root, 'home');
+  const cairnHome = join(userHome, '.cairn');
+  const project = join(userHome, 'project');
+  mkdirSync(cairnHome, { recursive: true });
+  mkdirSync(project, { recursive: true });
+  const m = new WorkspaceManager({ cairnHome, userHome, resolve: () => ({ ok: true, file: process.execPath, prefix: [join(FIXTURES, 'fake-acp.mjs'), '--cairn-fake'], path: join(FIXTURES, 'fake-acp.mjs'), via: 'exe' }) });
+  t.after(async () => { await m.close(); rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+  const turn = async (tool, step) => {
+    const started = m.start({ tool, cwd: realpathSync.native(project), text: `shell: ${JSON.stringify(step)}` });
+    for (let i = 0; i < 400; i += 1) {
+      const got = m.get(started.id);
+      if (got.summary.status === 'ready' && got.state.turn >= 1) { const proof = m.proof(started.id); m.stop(started.id); return { ...got, proof }; }
+      await sleep(25);
+    }
+    throw new Error(`${tool}: the turn did not finish`);
+  };
+  const text = (value) => [{ type: 'content', content: { type: 'text', text: value } }];
+
+  // Before: "completed" and no summary meant "not verified" for these tools. Now each says how the build ended.
+  const copilotGood = await turn('copilot', { command: 'npm run build', update: { content: text('vite v9 built in 2.1s\n<exited with exit code 0>'), rawOutput: { shellExecution: { exitCode: 0 } } }, say: 'The build passes.' });
+  assert.equal(copilotGood.proof.verdict, 'proved', copilotGood.proof.claims[0]?.reason);
+  assert.equal(copilotGood.proof.checks[0].how, 'exit');
+  const copilotBad = await turn('copilot', { command: 'npm run build', update: { content: text('error TS2322: Type mismatch\n<exited with exit code 2>') }, say: 'The build passes.' });
+  assert.equal(copilotBad.proof.verdict, 'contradicted');
+  assert.match(copilotBad.proof.claims[0].reason, /exit status 2/);
+
+  const kiroBad = await turn('kiro', { command: 'npm test', update: { rawOutput: { exit_status: '1', stdout: '# tests 4\n# pass 3\n# fail 1\n', stderr: '' } }, say: 'All tests pass.' });
+  assert.equal(kiroBad.proof.verdict, 'contradicted');
+  assert.match(kiroBad.proof.claims[0].reason, /its own summary counts 1 failed/, 'the summary inside the envelope is read');
+  const kiroGood = await turn('kiro', { command: 'npm run lint', update: { rawOutput: { exit_status: '0', stdout: '', stderr: '' } }, say: 'Lint is clean.' });
+  assert.equal(kiroGood.proof.verdict, 'proved', kiroGood.proof.claims[0]?.reason);
+  const kiroText = await turn('kiro', { command: 'npm run build', update: { content: text(JSON.stringify({ exit_status: 'exit status: 2', stdout: '', stderr: 'error TS2322' })) }, say: 'The build passes.' });
+  assert.equal(kiroText.proof.verdict, 'contradicted');
+
+  const codexBad = await turn('codex', { command: 'cargo build', update: { rawOutput: { call_id: 'sh1', exit_code: 101, aggregated_output: 'error[E0308]: mismatched types' } }, say: 'The build succeeds.' });
+  assert.equal(codexBad.proof.verdict, 'contradicted');
+  assert.equal(codexBad.state.items.find((item) => item.id === 'sh1').output, 'error[E0308]: mismatched types');
+
+  // ACP v2: the terminal the agent ran says how it ended on its own update, whatever the call's status.
+  const terminal = { open: { content: [{ type: 'terminal', terminalId: 'term-1' }] }, extra: [{ sessionUpdate: 'terminal_update', terminalId: 'term-1', exitStatus: { exitCode: 1, signal: null } }] };
+  const v2 = await turn('kiro', { command: 'npm run build', ...terminal, say: 'The build passes.' });
+  assert.equal(v2.proof.verdict, 'contradicted');
+
+  // What only the text says never proves a pass: a command could have printed it.
+  const printed = await turn('copilot', { command: 'npm run build', update: { content: text('built\n<exited with exit code 0>') }, say: 'The build passes.' });
+  assert.equal(printed.proof.verdict, 'unverified');
+  const printedKiro = await turn('kiro', { command: 'npm run build', update: { content: text(JSON.stringify({ exit_status: '0', stdout: 'built', stderr: '' })) }, say: 'The build passes.' });
+  assert.equal(printedKiro.proof.verdict, 'unverified');
+  // A line that hides its end is still not believed on its exit status, and a tool that says nothing proves nothing.
+  const hidden = await turn('copilot', { command: 'npm run build || true', update: { content: text('error'), rawOutput: { shellExecution: { exitCode: 0 } } }, say: 'The build passes.' });
+  assert.equal(hidden.proof.verdict, 'unverified');
+  const silent = await turn('kiro', { command: 'npm run build', update: { content: text('done') }, say: 'The build passes.' });
+  assert.equal(silent.proof.verdict, 'unverified');
+  assert.match(silent.proof.claims[0].reason, /did not say how the command ended/);
+});
 
 test('proof: a real session through the Claude Code driver is proved, contradicted, and keeps no secret', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cairn-proof-'));
