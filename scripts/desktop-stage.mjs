@@ -42,10 +42,22 @@ export function shippedFiles(files) {
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-async function download(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+
+/** Downloads `url`. A dropped connection or a busy server is tried again (4 tries); a refusal such as 404 is not. */
+export async function download(url, { fetchFn = fetch, wait = pause, tries = 4 } = {}) {
+  for (let turn = 1; ; turn += 1) {
+    let problem;
+    let again = true;
+    try {
+      const response = await fetchFn(url);
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      problem = `HTTP ${response.status}`;
+      again = response.status === 408 || response.status === 429 || response.status >= 500;
+    } catch (error) { problem = error.cause?.code ?? error.message; }
+    if (!again || turn >= tries) throw new Error(`${url}: ${problem} (try ${turn} of ${tries})`);
+    await wait(2000 * 2 ** (turn - 1));
+  }
 }
 
 async function main(argv) {
@@ -88,9 +100,10 @@ async function main(argv) {
       writeFileSync(nodeTarget, binary);
     }
   }
-  const license = await download(`https://raw.githubusercontent.com/nodejs/node/v${runtime.version}/LICENSE`).catch(() => null);
+  let licenseProblem = null;
+  const license = await download(`https://raw.githubusercontent.com/nodejs/node/v${runtime.version}/LICENSE`).catch((error) => { licenseProblem = error.message; return null; });
   if (license) writeFileSync(join(stage, 'node', 'LICENSE'), license);
-  else if (!localNode) throw new Error('Could not fetch the Node.js LICENSE, which must ship with the binary');
+  else if (!localNode) throw new Error('Could not fetch the Node.js LICENSE, which must ship with the binary: ' + licenseProblem);
 
   // The Rust crates' licences must ship with Cairn.exe. Only a local test stage (--node) may go without.
   const target = { 'win-x64': 'x86_64-pc-windows-msvc', 'linux-x64': 'x86_64-unknown-linux-gnu' }[platform] ?? null;
