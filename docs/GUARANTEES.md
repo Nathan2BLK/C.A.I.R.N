@@ -152,6 +152,60 @@ cairn uninstall removes exactly what Cairn wrote and leaves your tools as they w
 
 **Held by.** `test/uninstall.test.mjs` (“uninstall after install leaves the fake home as it was before install”); and the live check of `cairn guarantees`.
 
+## Nothing learned without your yes
+
+`learning-asks-first` · checked on this computer
+
+What Cairn finds in your sessions waits for your answer on this computer. It becomes a note only when you say yes, and no AI tool can answer in your place.
+
+**Why.** A memory that fills itself can be filled by anything a session read. Whatever enters a brain is read again by every tool, so a person decides.
+
+**Not covered.** A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn sees a session it started touch the list, and stops it.
+
+**Yours to adjust.** Learning is off until you turn on Learn from my sessions (Control, Learning). Turn it off and no session is read any more; what waits stays until you answer or empty it.
+
+**Held by.** `test/learn.test.mjs` (“learn: off by default, and nothing is read while it is off”); `test/learn.test.mjs` (“an agent cannot reach the queue: no MCP tool or command, and writing there is always asked”); `test/guarantees-features.test.mjs` (“learning-asks-first: off reads nothing; on says what waits and what was kept”); and the live check of `cairn guarantees`.
+
+## Reminders, as you agreed
+
+`reminders-as-agreed` · checked on this computer
+
+A note comes back at the start of your sessions only from your own brain, not shared, and only with the text you agreed to on this computer. A note changed since waits for your yes.
+
+**Why.** What a tool reads before your first word steers the whole session. A note rewritten by an agent, a sync or another person must not get there by itself.
+
+**Not covered.** Cairn compares the title, the summary and the project of the note with what you agreed to. The rest of the note is not sent at the start of a session.
+
+**Yours to adjust.** Control, Learning, Comes back in every session: one switch per note stops it or agrees to it again. At most 12 come back.
+
+**Held by.** `test/learn.test.mjs` (“reminders: agreed here, unchanged, not private, not shared, in the right folder; nothing else comes back”); `test/guarantees-features.test.mjs` (“reminders-as-agreed: what comes back is what you agreed to here”); and the live check of `cairn guarantees`.
+
+## Done is checked, not believed
+
+`done-is-checked` · checked on this computer
+
+When an agent says the tests pass, the Workspace answers Proved only if the session shows the check ran, ended well and nothing changed after it. Fixed rules decide, never a model, and every doubt is said Not verified.
+
+**Why.** An agent ends a turn with "done, all tests pass" whether or not it is true. A false Proved would be worse than no answer.
+
+**Not covered.** Cairn reads what the tool reported about each command and runs nothing itself. Proved means the check ran and ended well after the last change, not that the work is what you asked for. A session in your own terminal, outside the Workspace, is not seen.
+
+**Held by.** `test/workspace-proof.test.mjs` (“proof: no verdict is ever "proved" without a passed check that nothing followed”); `test/workspace-proof.test.mjs` (“proof: the last run failed and nothing came after: contradicted”); `test/guarantees-features.test.mjs` (“done-is-checked: the rules of this installation give the expected verdict for each made-up session”); and the live check of `cairn guarantees`.
+
+## What each tool really applies
+
+`tools-told-apart` · checked on this computer
+
+For each AI tool, Cairn tells apart what the tool applies by itself, what is only asked of the model, and what is missing. A check with the real tool replaces the documentation, and is said out of date when the tool changes.
+
+**Why.** The same team in every tool is only true where the tool applies a rule itself. A rule that is only asked of a model can be ignored, and an update can break one without a word.
+
+**Not covered.** Kiro and VS Code cannot be checked with the real tool: their lines come from their documentation, and Cairn says so. The check sees one run of each tool, not every setting you may have.
+
+**Yours to adjust.** cairn portability check starts your real tools once, on a stand-in model, free: run it after a tool update. Nothing starts unless you type it.
+
+**Held by.** `test/portability.test.mjs` (“every promise says something about every tool Cairn installs in”); `test/portability.test.mjs` (“report: a check replaces a claim, an update makes it old, and less than documented is named”); `test/guarantees-features.test.mjs` (“tools-told-apart: each tool found is counted from its documentation until it is checked”); and the live check of `cairn guarantees`.
+
 ## No third-party code at run time
 
 `no-dependencies` · checked on this computer
