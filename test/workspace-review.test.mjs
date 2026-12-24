@@ -167,6 +167,10 @@ test('review: characters that show nothing or reorder the text are written as th
   assert.equal(file.hidden, 4);
   assert.equal(file.endings, false);
   assert.equal(showHidden('a\u200D\uFE0F\u{E0041}\u3164').count, 4);
+  // A name that ends with a digit hides nothing either, and neither do the rarer characters drawn as nothing.
+  assert.deepEqual(['user1\u200D', 'user1\uFE0F', '\u00A9\u200Dx', 'a\u180B', 'a\u{E0002}'].map((name) => showHidden(name).count), [1, 1, 1, 1, 1]);
+  const pictures = '\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F 1\uFE0F\u20E3 \u{1F469}\u200D\u2764\uFE0F\u200D\u{1F468}';
+  assert.deepEqual(showHidden(pictures), { text: pictures, count: 0 });
   box.put('notes.md', 'one\r\ntwo\nthree\r\n');
   const mixed = box.m.copyReview(ID, { path: 'notes.md' }).file;
   assert.deepEqual([mixed.hidden, mixed.endings], [0, true]);
