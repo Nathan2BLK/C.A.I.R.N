@@ -3,7 +3,7 @@
 // summary Cairn sends when a conversation moves to another tool, a script that calls the tool. Each reader below
 // keeps a line only when it is a person's, and a session nobody typed in is left out whole.
 // Read from the session files at the moment it is asked for; nothing is stored or logged here.
-import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { parseJson } from '../fs/json.mjs';
@@ -35,21 +35,31 @@ export function ownWords(text) {
   return !own || SCHEDULED.test(own) || COMMAND.test(own) ? null : own;
 }
 
+/**
+ * The text of a regular file, through one open handle: the age and the size checked are those of the very file read,
+ * and an old one is never read. The open never waits (O_NONBLOCK, absent on Windows), so a pipe is passed over.
+ * null when it is not a file, or is older than `since`.
+ */
+function regularText(file, since = null) {
+  const fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || (since && stat.mtime < since)) return null;
+    if (stat.size > MAX_FILE_BYTES) throw Object.assign(new Error('too large'), { code: 'EFBIG' });
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** The lines of a session file written to since `since`; none when it is older, too large, gone or unreadable. */
 function lines(file, options) {
-  let fd = null;
   try {
-    // One open handle: the age and the size checked are those of the very file read, and an old one is never read.
-    fd = openSync(file, 'r');
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || (options.since && stat.mtime < options.since)) return [];
-    if (stat.size > MAX_FILE_BYTES) { options.unreadable += 1; return []; }
-    return parseJsonLines(readFileSync(fd, 'utf8')).events;
+    const text = regularText(file, options.since);
+    return text === null ? [] : parseJsonLines(text).events;
   } catch (error) {
     if (error.code !== 'ENOENT') options.unreadable += 1;
     return [];
-  } finally {
-    if (fd !== null) closeSync(fd);
   }
 }
 
@@ -109,7 +119,7 @@ function* kiro(root, options) {
       const file = join(directory, 'messages.jsonl');
       if (!entry.isDirectory()) continue;
         let meta = {};
-      try { meta = parseJson(readFileSync(join(directory, 'session.json'), 'utf8')) ?? {}; } catch { /* no session.json: the messages still say who spoke */ }
+      try { meta = parseJson(regularText(join(directory, 'session.json')) ?? '{}') ?? {}; } catch { /* no session.json: the messages still say who spoke */ }
       // A specialist's own session: its "user" is the agent that handed it the work.
       if (subagentRunId(meta.workspacePaths) || COACH.test(String(meta.agentMode ?? ''))) continue;
       const cwd = Array.isArray(meta.workspacePaths) && typeof meta.workspacePaths[0] === 'string' ? meta.workspacePaths[0] : null;
