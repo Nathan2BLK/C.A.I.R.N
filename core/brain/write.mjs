@@ -158,14 +158,20 @@ function resolveNote(vault, reference, { includeRaw = true } = {}) {
   return matches[0];
 }
 
-function assertValid(props) {
+function findingsOf(props) {
   const findings = validateNote(props);
   if (SOURCE_REQUIRED.has(props.type) && props.status !== 'superseded') {
     const sources = Array.isArray(props.sources) ? props.sources : props.sources ? [props.sources] : [];
     if (sources.length === 0) findings.push({ code: 'MISSING_SOURCES', field: 'sources' });
   }
+  return findings.map(({ code, field }) => `${code}:${field}`);
+}
+
+/** `known`: findings the note already had, for an edit that must not be held up by them. */
+function assertValid(props, known = []) {
+  const findings = findingsOf(props).filter((finding) => !known.includes(finding));
   if (findings.length) {
-    const detail = findings.map(({ code, field }) => `${code}:${field}`).join(', ');
+    const detail = findings.join(', ');
     throw new Error(`Note schema validation failed: ${detail}`);
   }
 }
@@ -462,21 +468,22 @@ function createBrainNoteLocked(vault, options, now) {
   return { rel: plan.rel, id: plan.id, displayId: plan.displayId, index, ...(options.inbox ? { relaxed: plan.relaxed } : {}) };
 }
 
-function updateNote(vault, reference, mutate) {
-  return withBrainWriteLock(vault, () => updateNoteLocked(vault, reference, mutate));
+function updateNote(vault, reference, mutate, options) {
+  return withBrainWriteLock(vault, () => updateNoteLocked(vault, reference, mutate, options));
 }
 
-function updateNoteLocked(vault, reference, mutate) {
+function updateNoteLocked(vault, reference, mutate, { keepFindings = false } = {}) {
   assertNoSecrets(reference);
   const note = resolveNote(vault, reference);
   const path = note.path;
   const buffer = readFileSync(path);
   const format = fileFormat(buffer);
   const parsed = parseNote(format.text);
+  const known = keepFindings && parsed.hasFm ? findingsOf(parsed.props) : [];
   const result = mutate(parsed.props, parsed.body) ?? {};
   if (parsed.hasFm) {
     parsed.props.updated = localDate();
-    assertValid(parsed.props);
+    assertValid(parsed.props, known);
   }
   const text = parsed.hasFm
     ? serializeNote(parsed.props, result.body ?? parsed.body, PROP_ORDER)
@@ -512,13 +519,14 @@ function commitBrainEditsLocked(vault, edits, message, now) {
   return { index: commitAndIndex(vault, plans) };
 }
 
-export function setBrainNote(vault, reference, assignments) {
+/** `keepFindings`: a gap the note already had (no source, a short summary) stays as it is and does not refuse the edit. */
+export function setBrainNote(vault, reference, assignments, options) {
   if (!assignments.length) throw new Error('At least one key=value assignment is required.');
   return updateNote(vault, reference, (props) => {
     if (Object.keys(props).length === 0) throw new Error('Cannot set properties on a note without front matter.');
     assertNoSecrets(assignments.join('\n'));
     applyAssignments(props, assignments);
-  });
+  }, options);
 }
 
 export function appendBrainNote(vault, reference, { section = 'Log', text }) {

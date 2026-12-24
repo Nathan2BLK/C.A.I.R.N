@@ -357,7 +357,7 @@
     "models": null,
     "defaultAgent": null,
     "unit": "tokens",
-    "install": "Install the Codex CLI and its ACP adapter (`npm install -g @zed-industries/codex-acp`).",
+    "install": "Install the Codex CLI and its ACP adapter (`npm install -g @agentclientprotocol/codex-acp`).",
     "note": "Driven through the codex-acp adapter; a native app-server driver is planned.",
     "options": [],
     "optionsAt": null

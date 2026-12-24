@@ -18,7 +18,7 @@ import { readToolOptions } from '../core/workspace/options.mjs';
 import { DEFAULT_SETTINGS, validateSettings } from '../core/hub/settings.mjs';
 import { defaultAgent, listWorkspaceTools, probeVersion, toolById, workspaceTools } from '../core/workspace/tools.mjs';
 import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
-import { compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
+import { askedInput, compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
 import { keepUnsent, readUnsent } from '../hub/ui/lib/unsent.mjs';
 import { nextDetail, normalizeWorkspacePrefs, rememberStart, withLayout, withPanel, WORKSPACE_PREFS_DEFAULT } from '../hub/ui/lib/workspace-prefs.mjs';
 import { aiPrompt, coachAsk, improvePrompt, starterDraft, suggestKind, suggestName } from '../hub/ui/lib/model-author.mjs';
@@ -775,6 +775,45 @@ test('workspace options: an ACP tool offers its models and effort, Cairn applies
   assert.throws(() => m.plan({ tool: 'kiro', options: { 'bad id!': 'x' } }), (e) => e.status === 400);
   assert.throws(() => checkChoices([]), (e) => e.code === 'invalid_options');
   assert.deepEqual(checkChoices({ model: 'big-2', effort: '' }), { model: 'big-2' });
+});
+
+test('workspace manager: an agent that starts by approving itself is put where it asks, at every level', async (t) => {
+  const box = sandbox(t);
+  const m = manager(t, box, { extra: ['--self-approving'] });
+  const file = (name) => join(box.project, name);
+  const start = (level, name) => m.start({ tool: 'codex', cwd: box.project, level, text: `change ${file(name)}` }).id;
+
+  const plan = start('plan', 'plan.txt');
+  await until(() => m.get(plan), (g) => g.summary.status === 'ready', { label: 'the Plan only turn' });
+  assert.ok(!existsSync(file('plan.txt')), 'Plan only: nothing is written');
+
+  const ask = start('ask', 'ask.txt');
+  const asked = await until(() => m.get(ask), (g) => g.state.permissions?.length || g.state.items.some((i) => i.kind === 'permission'), { label: 'the question' });
+  assert.ok(!existsSync(file('ask.txt')), 'Controlled: nothing is written before the answer');
+  assert.ok(!(asked.state.options ?? []).some((option) => option.category === 'mode'), 'the mode is not a choice: another one would stop the questions');
+  assert.throws(() => m.configure(ask, { option: { id: 'mode', value: 'agent' } }), (e) => e.code === 'unknown_option');
+
+  const edits = start('edits', 'edits.txt');
+  await until(() => m.get(edits), (g) => g.summary.status === 'ready', { label: 'the Accept edits turn' });
+  assert.ok(existsSync(file('edits.txt')), 'Accept edits: Cairn said yes to a file of the folder');
+});
+
+test('workspace manager: an agent that cannot be made to ask does not start, one that stops asking is stopped', async (t) => {
+  const box = sandbox(t);
+  const file = join(box.project, 'never.txt');
+  for (const [extra, words] of [['--stuck', /could not be set to ask before it changes something/], ['--drifts', /stopped asking before it changes something/]]) {
+    const m = manager(t, box, { extra: ['--self-approving', extra] });
+    const id = m.start({ tool: 'codex', cwd: box.project, level: 'plan', text: `change ${file}` }).id;
+    const end = await until(() => m.get(id), (g) => ['ended', 'failed', 'done', 'stopped'].includes(g.summary.status), { label: `the end of the session (${extra})` });
+    assert.ok(end.state.items.some((i) => i.kind === 'notice' && words.test(i.text)), 'the session says why');
+    assert.ok(!existsSync(file), 'nothing was written');
+  }
+});
+
+test('workspace question: the change Copilot sends as JSON reads as a diff, anything else stays whole', () => {
+  const diff = 'diff --git a/x.js b/x.js\n-one\n+two';
+  assert.equal(askedInput(JSON.stringify({ fileName: 'x.js', diff: `\n${diff}\n` })), diff);
+  for (const kept of ['npm test', '{"query":"release"}', JSON.stringify({ fileName: 'x.js', diff, run: 'rm' }), JSON.stringify({ fileName: 'other.js', diff })]) assert.equal(askedInput(kept), kept);
 });
 
 test('workspace options: mapping keeps what is safe, Claude Code offers its aliases and sets effort at start', () => {

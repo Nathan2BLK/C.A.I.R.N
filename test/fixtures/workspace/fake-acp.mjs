@@ -18,6 +18,12 @@ const ask = (method, params) => new Promise((resolve) => { const id = nextId++; 
 const noauth = process.argv.includes('--noauth');
 // "--options": the agent offers Session Config Options (model, effort, a mode with a bypass choice, a sandbox switch).
 const withOptions = process.argv.includes('--options');
+// "--self-approving": like the Codex adapter, the agent starts in a mode where it approves its own changes, and
+// "change <path>" writes that file, after asking in "read-only" only. "--stuck": it never leaves that mode;
+// "--drifts": it goes back to it on its own during a turn.
+const selfApproving = process.argv.includes('--self-approving');
+let selfMode = 'agent';
+const selfModes = () => [{ id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: selfMode, options: [{ value: 'read-only', name: 'Read-only' }, { value: 'agent', name: 'Auto review' }] }];
 // "--agents": the agent lists its custom agents as an option (Copilot CLI) and starts sub-agents when asked for a "helper".
 const withAgents = process.argv.includes('--agents');
 const config = { agent: '', model: 'auto', effort: 'medium', mode: 'code', sandbox: 'on' };
@@ -38,8 +44,9 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     if (noauth) return out({ id, error: { code: -32000, message: 'Authentication required' } });
     process.stderr.write(`new session meta ${JSON.stringify(params._meta ?? null)} cwd ${params.cwd}\n`);
     sessions.add('s1');
+    if (selfApproving) return out({ id, result: { sessionId: 's1', configOptions: selfModes() } });
     if (withOptions || withAgents) return out({ id, result: { sessionId: 's1', configOptions: configOptions() } });
-    return out({ id, result: { sessionId: 's1', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'cairn-coordinator', name: 'Cairn coordinator' }] } } });
+    return out({ id, result: { sessionId: 's1', modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'read-only', name: 'Read-only' }, { id: 'cairn-coordinator', name: 'Cairn coordinator' }] } } });
   }
   if (method === 'session/load') {
     if (!sessions.has(params.sessionId)) return out({ id, error: { code: -32002, message: 'No such session' } });
@@ -48,6 +55,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     return out({ id, result: {} });
   }
   if (method === 'session/set_mode') return out({ id, result: {} });
+  if (method === 'session/set_config_option' && selfApproving) {
+    if (!process.argv.includes('--stuck')) selfMode = params.value;
+    return out({ id, result: { configOptions: selfModes() } });
+  }
   if (method === 'session/set_config_option') {
     if (!(params.configId in config)) return out({ id, error: { code: -32602, message: 'Unknown option' } });
     config[params.configId] = params.value;
@@ -58,6 +69,14 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     const s = params.sessionId;
     const text = params.prompt.map((p) => p.text).join('');
     update(s, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking it over' } });
+    const change = selfApproving && /change (\S+)/.exec(text)?.[1];
+    if (change) {
+      if (process.argv.includes('--drifts')) { selfMode = 'agent'; update(s, { sessionUpdate: 'config_option_update', configOptions: selfModes() }); await new Promise((done) => setTimeout(done, 400)); }
+      const toolCall = { toolCallId: 'w1', title: 'Edit files', kind: 'edit', status: 'pending', locations: [{ path: change }] };
+      update(s, { sessionUpdate: 'tool_call', ...toolCall });
+      const answer = selfMode === 'read-only' ? await ask('session/request_permission', { sessionId: s, toolCall, options: [{ optionId: 'yes', name: 'Yes, proceed', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }] }) : null;
+      if (!answer || answer.outcome?.optionId === 'yes') writeFileSync(change, 'changed');
+    }
     if (text.includes('plan')) update(s, { sessionUpdate: 'plan', entries: [{ content: 'Read the code', priority: 'high', status: 'completed' }, { content: 'Change it', priority: 'medium', status: 'in_progress' }] });
     // "write:" and a JSON line { path: content }: the files are written; "$ME" in the text is the --as name, so
     // two tools given the same task leave different work. "only-<name>:" lines are read by that tool alone.

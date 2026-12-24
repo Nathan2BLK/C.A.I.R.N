@@ -297,6 +297,14 @@ test('proof: commit and push are read from git itself', () => {
   assert.equal(verdictOf(session([['run', 'git commit -m x', { output: '[main 1a2b3c4] x' }], ['edit', '/repo/b.js'], ['answer', 'Committed.']]), 'commit').verdict, 'proved', 'a later edit does not undo a commit');
 });
 
+test('proof: a command run through a shell, as Codex does, is read like the command itself', () => {
+  for (const line of ["/bin/bash -lc 'npm test'", "/bin/zsh -lc 'cd app && npm test'", `"C:\\\\Program Files\\\\PowerShell\\\\pwsh.exe" -Command 'npm test'`]) {
+    assert.equal(verdictOf(session([['edit', '/repo/a.js'], ['run', line, { output: NODE_PASS }], ['answer', 'Tests pass.']]), 'tests').verdict, 'proved', line);
+    assert.equal(verdictOf(session([['edit', '/repo/a.js'], ['run', line, { exit: 1, output: NODE_FAIL }], ['answer', 'Tests pass.']]), 'tests').verdict, 'contradicted', line);
+  }
+  assert.equal(verdictOf(session([['run', "bash -lc 'npm test; true'", {}], ['answer', 'Tests pass.']]), 'tests').verdict, 'unverified', 'what the inner line hides stays hidden');
+});
+
 test('proof: earlier turns count, each turn has its own proof, and the whole has one shape', () => {
   const state = session([
     ['say', 'Fix it'], ['edit', '/repo/a.js'], ['run', 'npm test', { exit: 1, output: NODE_FAIL }], ['answer', 'Fixed. All tests pass.'],

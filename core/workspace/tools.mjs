@@ -53,7 +53,10 @@ export const WORKSPACE_TOOLS = Object.freeze([
     id: 'codex', name: 'Codex (ACP adapter)', protocol: 'acp', commands: ['codex-acp'], presenceId: null,
     args: [], versionArgs: null,
     supports: { resume: false, interrupt: true, cost: false, subAgents: false, models: false, approvals: true },
-    install: 'Install the Codex CLI and its ACP adapter (`npm install -g @zed-industries/codex-acp`).',
+    // The mode every session is held in: the sandbox is read-only, and each change, command that writes or trip
+    // online is asked of Cairn, which answers by the level the person chose.
+    askingMode: 'read-only',
+    install: 'Install the Codex CLI and its ACP adapter (`npm install -g @agentclientprotocol/codex-acp`).',
     unit: 'tokens',
     note: 'Driven through the codex-acp adapter; a native app-server driver is planned.',
   },

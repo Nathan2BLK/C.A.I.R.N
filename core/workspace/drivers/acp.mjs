@@ -90,6 +90,13 @@ export function mapConfigOptions(configOptions) {
   return out;
 }
 
+/** The mode the agent is in: `{ id, at }`, `at` being its config option when it has one, else null (session/set_mode). */
+export function currentMode(opened) {
+  const option = (Array.isArray(opened?.configOptions) ? opened.configOptions : []).find((one) => one?.category === 'mode' || one?.id === 'mode');
+  if (option) return { id: option.currentValue ?? null, at: option.id };
+  return { id: opened?.modes?.currentModeId ?? null, at: null };
+}
+
 /** Agents from before config options (Kiro's v2 engine) list models as `models.availableModels`. */
 export function legacyModelOption(models) {
   const list = Array.isArray(models?.availableModels) ? models.availableModels : [];
@@ -165,6 +172,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   const said = createCallNotes();
   let sessionOptions = []; // Cairn's shape
   let legacyModels = false; // the agent only knows session/set_model
+  let opening = true; // until the agent is in its asking mode, when the tool has one
   // Sub-agents. Copilot starts one with a tool call that names an agent type, then marks that agent's own calls
   // and messages with an id of its own (`_meta["github.com/copilot"].agentId`).
   const openAgents = new Map(); // tool call id -> { name, key: its own id once seen }
@@ -183,8 +191,9 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     return free[0][0];
   };
 
+  // A tool with an `askingMode` (tools.mjs) never leaves it, so its modes are not a choice to show.
   const setOptions = (list, by = null) => {
-    sessionOptions = list;
+    sessionOptions = tool.askingMode ? list.filter((option) => option.category !== 'mode') : list;
     emit({ type: 'session.options', options: sessionOptions, ...(by ? { by } : {}) });
   };
 
@@ -270,6 +279,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         emit({ type: 'usage', contextUsed: update.used, contextSize: update.size, ...(update.cost && update.cost.currency === 'USD' ? { costUsd: update.cost.amount } : {}) });
         break;
       case 'current_mode_update':
+        if (tool.askingMode && !loading && opening === false && update.currentModeId !== tool.askingMode) { leftAskingMode(); break; }
         emit({ type: 'notice', level: 'info', text: `Mode: ${update.currentModeId}` });
         break;
       case 'session_info_update': {
@@ -279,7 +289,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         break;
       }
       case 'config_option_update':
-        if (Array.isArray(update.configOptions)) setOptions(mapConfigOptions(update.configOptions));
+        if (Array.isArray(update.configOptions)) {
+          setOptions(mapConfigOptions(update.configOptions));
+          if (tool.askingMode && !loading && opening === false && ![null, tool.askingMode].includes(currentMode(update).id)) leftAskingMode();
+        }
         break;
       default: break; // available_commands_update, user_message_chunk
     }
@@ -399,6 +412,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     emit({ type: 'session.info', toolSessionId: sessionId, version: init.agentInfo?.version ?? null, model: options.model ?? null, modes,
       capabilities: Object.keys(agentCaps).filter((key) => agentCaps[key] && key !== '_meta') });
     if (options.agent) opened = await startAs(options.agent, opened);
+    if (tool.askingMode) opened = await holdAskingMode(opened);
     // What the person can choose in this session, then the choices made before it started.
     const legacy = Array.isArray(opened?.configOptions) ? null : legacyModelOption(opened?.models);
     legacyModels = Boolean(legacy);
@@ -442,6 +456,39 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     if (active === false) emit({ type: 'notice', level: 'warn', text: `${tool.name} did not start as ${agent}: this session uses the tool's own agent. Update ${tool.name}, then run Setup again in Cairn.` });
     emit({ type: 'session.info', agentActive: active });
     return after;
+  }
+
+  /**
+   * Put the agent in the mode where it asks before each change, and check that it is there: Cairn's levels answer
+   * requests, so they need them. No such mode, or an agent that stays elsewhere: the session does not start.
+   */
+  async function holdAskingMode(opened) {
+    const now = currentMode(opened);
+    let after = opened;
+    if (now.id !== tool.askingMode) {
+      try {
+        if (now.at) {
+          const result = await request('session/set_config_option', { sessionId, configId: now.at, value: tool.askingMode }, { timeoutMs: 30_000 });
+          after = { ...opened, configOptions: result?.configOptions ?? [] };
+          if (currentMode(after).id !== tool.askingMode) throw new Error('it stayed in another mode');
+        } else {
+          if (!opened?.modes?.availableModes?.some((mode) => mode.id === tool.askingMode)) throw new Error('it offers no such mode');
+          await request('session/set_mode', { sessionId, modeId: tool.askingMode }, { timeoutMs: 30_000 });
+        }
+      } catch (error) {
+        throw new Error(`${tool.name} could not be set to ask before it changes something (${error.message}), so Cairn did not start this session. ${tool.install}`);
+      }
+    }
+    opening = false;
+    return after;
+  }
+
+  /** The agent left the asking mode on its own: what it does next would not come to Cairn, so the session stops. */
+  function leftAskingMode() {
+    if (ended || stopping) return;
+    emit({ type: 'notice', level: 'error', text: `${tool.name} stopped asking before it changes something, so Cairn stopped this session.` });
+    stopping = true;
+    stopTree(child);
   }
 
   async function setOption(id, value, by) {
