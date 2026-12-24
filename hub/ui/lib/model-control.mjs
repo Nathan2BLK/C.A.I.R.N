@@ -110,3 +110,26 @@ export function signalAlerts(signals = []) {
 
 /** The go-to keys as the hint shows them after "g": [{ key, label }], rail order, only the screens that show now. */
 export const goKeys = (routes = [], shown = () => true) => routes.filter((r) => r.key && shown(r)).map((r) => ({ key: r.key, label: r.short || r.label, group: r.group }));
+
+const TONE_RANK = { error: 0, attention: 1, warn: 2 };
+/** The lines of Needs you, the most pressing first: what failed, what waits for the person, what to watch. Equals keep their order. */
+export const bySeverity = (signals = []) => signals.map((s, i) => [s, i])
+  .sort((a, b) => (TONE_RANK[a[0].tone] ?? 3) - (TONE_RANK[b[0].tone] ?? 3) || a[1] - b[1]).map(([s]) => s);
+
+/** Control's own tiles, in page order, as the line of parts names them. */
+export const OWN_PARTS = Object.freeze([
+  Object.freeze({ id: 'now', title: 'Now', icon: 'pulse' }), Object.freeze({ id: 'rights', title: 'Rights', icon: 'shield' }),
+  Object.freeze({ id: 'models', title: 'Models', icon: 'spark' }), Object.freeze({ id: 'spend', title: 'Spend', icon: 'usage' }),
+]);
+
+/**
+ * The parts of Control on one line, in page order: each with the most pressing mark of what it raised, how many
+ * lines it raised and the first one in words. `panels`: the shown panels ({ id, title, icon?, Page? }).
+ */
+export function glanceModel(signals = [], panels = []) {
+  const parts = [...OWN_PARTS.map((p) => ({ ...p, page: false })), ...panels.map((p) => ({ id: p.id, title: p.title, icon: p.icon || null, page: !!p.Page }))];
+  return parts.map((part) => {
+    const raised = bySeverity(signals.filter((s) => s.from === part.id));
+    return { ...part, tone: raised.length ? raised[0].tone : null, count: raised.length, why: raised.length ? raised[0].text : null };
+  });
+}

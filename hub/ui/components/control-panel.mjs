@@ -35,7 +35,7 @@ export function ControlTile({ id, title, lede, icon, href, open, foot, order = 0
   return html`<section class="card ctl-tile settle-in" data-k=${String(Math.min(order, 7))} aria-labelledby=${headId} data-tile=${id}>
     <header class="card-head ctl-tile-head">
       <h2 class="card-title" id=${headId}>${icon ? html`<span class="ctl-tile-icon" aria-hidden="true"><${Icon} name=${icon} size=${16} /></span>` : null}${title}</h2>
-      ${href ? html`<a class="card-link ctl-tile-open" href=${href} aria-label=${open || `Open ${title}`}>${open || 'Open'}<${Icon} name="arrowRight" size=${14} /></a>` : null}
+      ${href ? html`<a class="card-link ctl-tile-open" href=${href} aria-label=${open && open !== 'Open' ? open : `Open ${title}`}>${open || 'Open'}<${Icon} name="arrowRight" size=${14} /></a>` : null}
     </header>
     <div class="card-body ctl-tile-body">
       ${lede ? html`<p class="ctl-tile-lede">${lede}</p>` : null}
@@ -58,4 +58,19 @@ export function SignalList({ signals = [] }) {
       <${Icon} name="arrowRight" size=${14} />
     </a></li>`)}
   </ul>`;
+}
+
+/**
+ * <Glance parts current? onJump? hrefOf? /> The parts of Control on one line, each with the mark of what it raised:
+ * the whole screen read in one look, and one press to reach a part. On Control a part goes to its tile (`onJump`);
+ * on a panel's page the parts are links between the pages (`hrefOf`), the open one marked by `current`.
+ */
+export function Glance({ parts = [], current = null, onJump = null, hrefOf = null }) {
+  const inside = (p) => html`${p.icon ? html`<${Icon} name=${p.icon} size=${14} />` : null}<span>${p.title}</span>
+    ${p.tone ? html`<span class=${`ctl-glance-mark tone-${p.tone}`}><${Waymark} tone=${p.tone} size=${12} />${p.count > 1 ? html`<span class="num" aria-hidden="true">${p.count}</span>` : null}<span class="sr-only">: ${p.why}${p.count > 1 ? `, and ${p.count - 1} more` : ''}</span></span>` : null}`;
+  return html`<nav class="ctl-glance" aria-label="Parts of Control"><ul>
+    ${parts.map((p) => html`<li key=${p.id}>${hrefOf
+      ? html`<a class=${`ctl-glance-part ${p.tone ? 'is-raised' : ''}`} href=${hrefOf(p)} aria-current=${p.id === current ? 'page' : undefined} title=${p.why || undefined}>${inside(p)}</a>`
+      : html`<button type="button" class=${`ctl-glance-part ${p.tone ? 'is-raised' : ''}`} onClick=${() => onJump && onJump(p.id)} title=${p.why || undefined}>${inside(p)}</button>`}</li>`)}
+  </ul></nav>`;
 }
