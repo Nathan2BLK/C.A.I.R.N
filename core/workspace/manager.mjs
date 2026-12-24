@@ -13,7 +13,7 @@ import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
-import { handover } from './handover.mjs';
+import { handover, PASSES } from './handover.mjs';
 import { assess, decide, FULL_TRUST_MINUTES, seenAfter } from './autonomy.mjs';
 import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
 import { memory, processes, weigh } from './machine.mjs';
@@ -674,14 +674,16 @@ export class WorkspaceManager {
    * (handover.mjs), with the person's next message. Same approvals.
    * `fresh`: the same tool and agent with an empty context, when the conversation has grown too long to be worth
    * sending again. It keeps the model and settings chosen here; `option` changes one of those the tool offered.
+   * `pass`: what the next one is told, 'all' that was said or the person's 'requests' only (handover.mjs).
    */
-  switchTool(id, { tool: toolId, text, agent, preview = false, fresh = false, option = null } = {}) {
+  switchTool(id, { tool: toolId, text, agent, preview = false, fresh = false, option = null, pass = 'all' } = {}) {
     const rec = this.#record(id);
     const { state } = rec;
     const tool = toolById(fresh ? toolId ?? state.tool : toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${String(toolId).slice(0, 40)}.`);
     if (!preview && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
     if (fresh && tool.id !== state.tool) throw new WorkspaceError(400, 'not_fresh', 'A fresh start stays in the same tool. To change tools, leave fresh out.');
+    if (!PASSES.includes(pass)) throw new WorkspaceError(400, 'invalid_pass', 'pass is "all" or "requests".');
     if (option !== null && !fresh) throw new WorkspaceError(400, 'invalid_option', 'option goes with fresh: true.');
     const choices = fresh ? this.#freshChoices(rec, option) : null;
     const as = agent !== undefined ? agent : fresh ? (state.agentActive === false ? null : state.agentName ?? null) : defaultAgent(tool, { home: this.home });
@@ -690,13 +692,13 @@ export class WorkspaceManager {
     const from = toolById(state.tool)?.name ?? state.tool;
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
-    const brief = handover(state, { from, before: this.#earlierParts(state), fresh });
+    const brief = handover(state, { from, before: this.#earlierParts(state), fresh, pass });
     // A conversation on a separate copy goes on in the other tool on the same copy, never in the person's folder.
     const onCopy = this.#isCopySession(rec);
     const where = onCopy ? { cwd: rec.meta.source ?? state.source, place: 'copy', copy: rec.meta.copy ?? state.id } : { cwd: state.cwd, place: 'folder', copy: null };
     if (preview) {
       this.plan({ tool: tool.id, cwd: isChat ? null : where.cwd, agent: as, place: where.place, copy: where.copy }); // is the tool there, is the folder (or the copy) still fine
-      return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan } : null };
+      return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan, answers: brief.answers, check: brief.check } : null };
     }
     return this.start({
       tool: tool.id, cwd: isChat ? null : where.cwd, text, level: state.mode === 'full' ? 'ask' : state.mode ?? 'ask',

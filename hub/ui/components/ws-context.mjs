@@ -28,19 +28,19 @@ export function ContextGauge({ state, onOpen }) {
 function Actions({ advice, onAction, busy }) {
   return advice.actions.map((action, i) => (action.id === 'packs'
     ? html`<a key=${action.id} class="btn btn-sm btn-ghost" href="#/packs">${action.label}</a>`
-    : html`<${Button} key=${action.id} size="sm" variant=${i ? 'ghost' : 'secondary'} disabled=${Boolean(busy)} onClick=${() => onAction(action)}>${action.label}</${Button}>`));
+    : html`<${Button} key=${`${action.id}-${action.tool ?? action.value ?? ''}`} size="sm" variant=${i ? 'ghost' : 'secondary'} disabled=${Boolean(busy)} onClick=${() => onAction(action)}>${action.label}</${Button}>`));
 }
 
 /** One notice above the message box: the most urgent, until it is dismissed or no longer true. */
-export function ContextNotice({ state, tool, onAction, busy }) {
+export function ContextNotice({ state, tool, others = [], onAction, busy }) {
   const now = useNow(30_000);
   const [hidden, setHidden] = useState([]);
-  // Dismissed for this size: it comes back once the conversation has grown by a tenth of its room.
-  const key = (advice) => `${advice.id}:${Math.floor((contextView(state).percent ?? 0) / 10)}`;
-  const advice = contextAdvice(state, { now: now.getTime(), toolName: tool?.name || toolName(state.tool) }).find((a) => a.where === 'message' && !hidden.includes(key(a)));
+  // Dismissed for this size: it comes back once the conversation has grown by a tenth of its room, or with its own key.
+  const key = (advice) => advice.key ?? `${advice.id}:${Math.floor((contextView(state).percent ?? 0) / 10)}`;
+  const advice = contextAdvice(state, { now: now.getTime(), toolName: tool?.name || toolName(state.tool), others }).find((a) => a.where === 'message' && !hidden.includes(key(a)));
   if (!advice) return null;
   return html`<div class=${`ws-advice tone-${advice.tone}`} role="status">
-    <${Icon} name=${advice.id === 'cold' ? 'clock' : advice.id === 'stronger' ? 'improve' : 'usage'} size=${16} />
+    <${Icon} name=${advice.id === 'cold' ? 'clock' : advice.id === 'stronger' ? 'improve' : advice.id === 'rounds' ? 'refresh' : 'usage'} size=${16} />
     <div class="ws-advice-text"><p class="ws-advice-title">${advice.title}</p><p>${advice.body}</p>
       <div class="ws-advice-actions"><${Actions} advice=${advice} onAction=${onAction} busy=${busy} />
         <${Button} size="sm" variant="ghost" onClick=${() => setHidden([...hidden, key(advice)])}>Not now</${Button}></div></div>
@@ -75,12 +75,12 @@ function TurnCosts({ cost }) {
 }
 
 /** The Usage tab. */
-export function ContextPanel({ state, tool, onAction = null, busy = null }) {
+export function ContextPanel({ state, tool, others = [], onAction = null, busy = null }) {
   const now = useNow(30_000).getTime();
   const name = tool?.name || toolName(state.tool);
   const view = contextView(state, { now });
   const usage = usageModel(state.tool, state.usage, state.live);
-  const advice = contextAdvice(state, { now, toolName: name });
+  const advice = contextAdvice(state, { now, toolName: name, others });
   const minutes = view.cache && !view.cache.cold ? Math.max(1, Math.round((view.cache.coldAt - now) / 60_000)) : null;
   return html`<div class="ws-side-pad ws-ctx">
     <section aria-label="Context">

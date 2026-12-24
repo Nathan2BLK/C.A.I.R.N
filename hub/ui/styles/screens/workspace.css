@@ -573,8 +573,12 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-linked.is-failed p { flex-wrap: wrap; }
 .ws-handover { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--p-radius-md); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
 .ws-handover p { margin: 0; }
-.ws-handover-head { display: flex; gap: 8px; align-items: center; color: var(--text); }
+.ws-handover-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--text); }
+.ws-handover-head svg { flex: none; }
+.ws-handover-head strong { flex: 1 1 200px; }
 .ws-handover-head .btn { margin-left: auto; }
+.ws-handover-pass { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.ws-handover-pass > span { color: var(--text-3); min-width: 110px; }
 .ws-handover dl { display: grid; gap: 4px; margin: 0; }
 .ws-handover dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
 .ws-handover dt { color: var(--text-3); }

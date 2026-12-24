@@ -17,7 +17,7 @@ import { controlBoardHref, shellMode, workspaceWindowHref } from '../lib/shell-m
 import { keepUnsent, putBack, readUnsent } from '../lib/unsent.mjs';
 import { useNow, useStore } from '../lib/hooks.mjs';
 import { PageHeader, Notice, SampleNotice } from '../components/page.mjs';
-import { Button, IconButton } from '../components/controls.mjs';
+import { Button, IconButton, Segmented } from '../components/controls.mjs';
 import { Badge } from '../components/badge.mjs';
 import { EmptyState, ErrorState, Skeleton } from '../components/states.mjs';
 import { Icon, Stones, Waymark } from '../components/icons.mjs';
@@ -37,6 +37,7 @@ import { CopyBar } from '../components/ws-copy.mjs';
 import { CopyReview } from '../components/ws-review.mjs';
 import { AgentFace, DetailDial, PlanCairn } from '../components/agent-face.mjs';
 import { dialStops } from '../lib/agent-face.mjs';
+import { repairRounds } from '../lib/rounds.mjs';
 import { workspaceView } from '../lib/model-ws-projects.mjs';
 import { Overview, ProjectMark } from '../components/ws-overview.mjs';
 import { AddProject, CreationsView, ProjectView } from '../components/ws-project.mjs';
@@ -395,10 +396,14 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // The actions of a session that show nothing by themselves while they run: said next to its state.
 const DOING = { stop: 'Ending…', forget: 'Deleting…', settings: 'Changing…', continue: 'Reopening…' };
 
-const switchBody = (next) => (next.fresh ? { fresh: true, ...(next.option ? { option: next.option } : {}) } : { tool: next.id, agent: next.agent });
+const switchBody = (next) => ({ ...(next.fresh ? { fresh: true, ...(next.option ? { option: next.option } : {}) } : { tool: next.id, agent: next.agent }), pass: next.pass ?? 'all' });
+const PASS_OPTIONS = [
+  { value: 'all', label: 'The whole conversation', title: 'To go on where it stopped' },
+  { value: 'requests', label: 'My requests only', title: 'For work that is stuck: fresh eyes, without the reasoning that did not work' },
+];
 
 /** Before the switch: what the new tool will be told, what it will not, and the exact text. */
-function HandoverPreview({ id, state, next, onCancel }) {
+function HandoverPreview({ id, state, next, onPass, onCancel }) {
   const [res, setRes] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -406,18 +411,20 @@ function HandoverPreview({ id, state, next, onCancel }) {
     workspaceRequest(`/api/workspace/sessions/${encodeURIComponent(id)}/switch`, { preview: true, ...switchBody(next) })
       .then((env) => alive && setRes({ data: env.data }), (error) => alive && setRes({ error }));
     return () => { alive = false; };
-  }, [id, next.id, next.agent, next.fresh, state.lastSeq]);
+  }, [id, next.id, next.agent, next.fresh, next.pass, state.lastSeq]);
   const passed = res?.data?.passed;
   const kept = state.mode === 'full' ? 'the same folder (Full trust ends: the new session asks you)' : 'the same folder and approvals';
-  const gets = passed ? [`${plural(passed.messages, 'message')} of this conversation`, passed.files ? `the list of ${plural(passed.files, 'changed file')}` : null, passed.plan ? 'the plan' : null, kept].filter(Boolean).join(', ') : `Nothing was said yet; ${kept}`;
+  const clean = next.pass === 'requests';
+  const gets = passed ? [clean ? (passed.messages === 1 ? 'your message' : `your ${passed.messages} messages`) : `${plural(passed.messages, 'message')} of this conversation`, passed.check ? 'the check that keeps failing' : null, passed.files ? `the list of ${plural(passed.files, 'changed file')}` : null, passed.plan ? 'the plan' : null, kept].filter(Boolean).join(', ') : `Nothing was said yet; ${kept}`;
   return html`<div class="ws-handover" role="status">
     <p class="ws-handover-head"><${Icon} name="route" size=${14} /><strong>${next.fresh ? `Your next message starts fresh in ${next.label}.` : `${next.name} takes over from your next message.`}</strong>
       <${Button} size="sm" variant="ghost" onClick=${onCancel}>${next.fresh ? 'Keep this conversation' : `Stay in ${toolName(state.tool)}`}</${Button}></p>
     ${res?.error ? html`<p>This will not work now: ${res.error.message}</p>` : null}
     <${SignInNotice} key=${next.id} ids=${[next.id]} />
+    <div class="ws-handover-pass"><span>Pass on</span><${Segmented} size="sm" label="What it is told" value=${clean ? 'requests' : 'all'} options=${PASS_OPTIONS} onChange=${onPass} /></div>
     ${res?.data ? html`<dl>
       <div><dt>It gets</dt><dd>${gets}.${passed?.left ? ` ${plural(passed.left, 'message')} in the middle left out, for length.` : ''}${passed?.cut ? ` ${plural(passed.cut, 'long message')} shortened.` : ''}</dd></div>
-      <div><dt>It does not get</dt><dd>What the commands printed and the private reasoning${next.fresh ? '; it can read the files again' : ` and the model of ${toolName(state.tool)}`}. Secrets Cairn recognises are hidden.</dd></div>
+      <div><dt>It does not get</dt><dd>${clean ? `${passed?.answers ? `The ${plural(passed.answers, 'answer')} of ${toolName(state.tool)}` : `The answers of ${toolName(state.tool)}`}, the plan, what` : 'What'} the commands printed and the private reasoning${next.fresh ? '; it can read the files again' : ` and the model of ${toolName(state.tool)}`}. Secrets Cairn recognises are hidden.</dd></div>
       <div><dt>If it fails</dt><dd>This conversation stays open here, as it is.</dd></div>
     </dl>
     ${res.data.brief ? html`<details><summary>Read the exact text</summary><pre class="ws-output">${res.data.brief}</pre></details>` : null}` : null}
@@ -456,7 +463,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   // The tool the person picked for the next message; null: stay in this one.
   const [next, setNext] = useState(null);
   const input = useRef(null);
-  const pickNext = (target) => { setNext(target); setTimeout(() => input.current?.focus(), 0); };
+  // Work that keeps failing is handed over with fresh eyes, unless the person chooses otherwise.
+  const pickNext = (target) => { setNext(target && { ...target, pass: target.pass ?? (repairRounds(state) ? 'requests' : 'all') }); setTimeout(() => input.current?.focus(), 0); };
   const detailSeen = useRef(prefs.detail);
   useEffect(() => { if (detailSeen.current !== prefs.detail) { detailSeen.current = prefs.detail; setView('steps'); } }, [prefs.detail]);
   if (status === 'loading') return html`<section class="ws-main"><div class="ws-pad"><${Skeleton} lines=${8} block /></div></section>`;
@@ -467,13 +475,16 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const working = state.status === 'working' || state.status === 'needs-you';
   const can = live || summary?.canContinue || Boolean(next);
   const targets = switchTargets(state, tools);
+  const others = targets.filter((t) => !t.same);
   const startFresh = (action = {}) => {
     const name = tool?.name || toolName(state.tool);
     const choice = action.option ? (state.options || []).find((o) => o.id === action.option)?.choices.find((c) => c.value === action.value) : null;
-    pickNext({ id: state.tool, name, fresh: true, label: choice ? `${name} with ${choice.name}` : name, option: choice ? { id: action.option, value: action.value } : null });
+    pickNext({ id: state.tool, name, fresh: true, label: choice ? `${name} with ${choice.name}` : name, option: choice ? { id: action.option, value: action.value } : null, pass: action.pass });
   };
   const onAdvice = (action) => {
     if (action.id === 'fresh') startFresh(action);
+    else if (action.id === 'switch') pickNext({ ...targets.find((t) => t.id === action.tool), pass: action.pass });
+    else if (action.id === 'interrupt') act('interrupt', {}, 'Stop');
     else if (action.id === 'compact') act(live ? 'prompt' : 'continue', { text: '/compact' }, 'Summarising');
     else if (action.id === 'model') act('settings', { option: { id: action.option, value: action.value } }, 'Changing the model');
   };
@@ -494,7 +505,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     if (live && last) act('prompt', { text: last }, 'Send');
     else onNew({ tool: state.tool, cwd: state.scratch ? '' : state.cwd, agent: state.agentName, level: state.mode, model: state.model, text: last, retry: true });
   };
-  const placeholder = next?.fresh ? 'Write the next message; it starts a new conversation that knows this one.'
+  const placeholder = next?.pass === 'requests' ? `Write the next message for ${next.label}, for example what you already ruled out.`
+    : next?.fresh ? 'Write the next message; it starts a new conversation that knows this one.'
     : next ? `Write the next message; ${next.label} takes over with this conversation.`
     : !can ? (targets.length ? 'This session has ended and its tool cannot reopen it. Pick another tool below to go on.' : 'This session has ended and its tool cannot reopen it. Start a new chat.')
     : live ? (state.status === 'working' ? 'Write the next message; it is sent when the agent finishes this turn.' : 'Reply…')
@@ -545,8 +557,8 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
         <div class="ws-foot" data-width=${prefs.width}>
           ${state.signedOut && !working ? html`<${SignInNotice} key=${`${id}-${state.turn}`} refused ids=${[state.tool]} readyLabel="Send my message again" onReady=${sendAgain} />` : null}
           <${PlanLine} plan=${state.plan} />
-          ${next ? null : html`<${ContextNotice} key=${`ctx-${id}`} state=${state} tool=${tool} onAction=${onAdvice} busy=${busy} />`}
-          ${next ? html`<${HandoverPreview} id=${id} state=${state} next=${next} onCancel=${() => pickNext(null)} />` : null}
+          ${next ? null : html`<${ContextNotice} key=${`ctx-${id}`} state=${state} tool=${tool} others=${others} onAction=${onAdvice} busy=${busy} />`}
+          ${next ? html`<${HandoverPreview} id=${id} state=${state} next=${next} onPass=${(pass) => setNext({ ...next, pass })} onCancel=${() => pickNext(null)} />` : null}
           <${MessageBox} inputRef=${input} value=${text} onInput=${setText} onSend=${send} onStop=${() => act('interrupt', {}, 'Stop')} sendKey=${prefs.sendKey}
             placeholder=${placeholder} disabled=${!can} working=${working} queued=${summary?.queued ?? 0}
             primary=${{ busy: busy === 'prompt' || busy === 'continue' || busy === 'switch', stopping: busy === 'interrupt', label: next?.fresh ? 'Send and start fresh' : next ? `Send to ${next.name}` : live ? null : 'Continue' }}
@@ -556,7 +568,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       </div>
       ${showSide ? html`<${Resizer} panel="side" value=${prefs.sideWidth} limits=${SIDE_WIDTH} label="Width of the side panel"
           onLive=${(px) => applyWidth('--ws-side-w', px)} onDone=${(px) => onPrefs({ sideWidth: px })} />
-        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} onAdvice=${onAdvice} busy=${busy} />` : null}
+        <${SidePanel} state=${state} tool=${tool} tab=${prefs.sideTab} onTab=${(t) => onPrefs({ sideTab: t })} shown=${prefs.sideTabs} faces=${prefs.faces} others=${others} onAdvice=${onAdvice} busy=${busy} />` : null}
     </div>
   </section>`;
 }

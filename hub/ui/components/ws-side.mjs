@@ -70,7 +70,7 @@ function Details({ state, tool }) {
 export const SIDE_TAB_LABELS = { agents: 'Agents', plan: 'Plan', files: 'Creations', usage: 'Usage', details: 'Details' };
 
 /** <SidePanel state tool tab onTab onAdvice busy />: one tab at a time; counts on the tabs say where there is something. */
-export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'faces', onAdvice = null, busy = null }) {
+export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'faces', others = [], onAdvice = null, busy = null }) {
   const counts = { agents: state.agents.length, plan: state.plan.length || null, files: state.files.length || null };
   const all = ['agents', 'plan', 'files', 'usage', 'details'];
   const tabs = shown && shown.length ? all.filter((t) => shown.includes(t)) : all;
@@ -86,7 +86,7 @@ export function SidePanel({ state, tool, tab, onTab, shown = null, faces = 'face
       ${tab === 'files' ? html`<div class="ws-side-pad"><${Creations} key=${state.id} session=${state.id} refresh=${`${state.files.length}:${state.status}`} compact hint=${false} />
           ${state.files.length ? html`<h3 class="ws-side-head">Files changed</h3>` : null}</div>
           ${state.files.length ? html`<ul class="ws-files">${state.files.slice(0, 80).map((p) => html`<li key=${p} class="code" title=${p}>${relPath(state.cwd, p)}</li>`)}</ul>` : null}` : null}
-      ${tab === 'usage' ? html`<${ContextPanel} state=${state} tool=${tool} onAction=${onAdvice} busy=${busy} />` : null}
+      ${tab === 'usage' ? html`<${ContextPanel} state=${state} tool=${tool} others=${others} onAction=${onAdvice} busy=${busy} />` : null}
       ${tab === 'details' ? html`<${Details} state=${state} tool=${tool} />` : null}
     </div>
   </aside>`;

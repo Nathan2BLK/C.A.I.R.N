@@ -486,7 +486,7 @@ test('workspace switch: a running conversation goes on in another tool, and the 
 
   const before = m.list().length;
   const preview = m.switchTool(first.id, { tool: 'kiro', preview: true });
-  assert.deepEqual(preview.passed, { messages: 2, left: 0, cut: 0, files: 0, plan: 0 });
+  assert.deepEqual(preview.passed, { messages: 2, left: 0, cut: 0, files: 0, plan: 0, answers: 0, check: null });
   assert.equal(m.list().length, before, 'a preview starts nothing');
 
   const next = m.switchTool(first.id, { tool: 'kiro', text: 'echo please' });

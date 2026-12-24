@@ -7,6 +7,7 @@ import { describeCron, nextRun } from './cron.mjs';
 import { watchSoon } from './hub-watch.mjs';
 import { mockCompareLanding, mockComparisons } from './mock-compare.mjs';
 import { mockBring, mockReview } from './mock-review.mjs';
+import { repairRounds } from './rounds.mjs';
 import { mockScheduleAction, mockSchedulesView } from './mock-schedules.mjs';
 
 export const SCHEMA = 'cairn.hub/1';
@@ -638,9 +639,12 @@ async function mockWorkspace(path, body) {
   if (clean === '/api/workspace/rules') { mockRules = body.rules; return envelope('workspace/rules', { rules: mockRules, minutes: 60 }); }
   if (/\/switch$/.test(clean) && body.preview) {
     const { state } = (await mockGet(clean.replace(/\/switch$/, ''))).data;
-    const said = state.items.filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && item.text);
-    const brief = `You are taking over a conversation the person had with another tool. You work in the same folder.\n\n${said.map((item) => `${item.kind === 'user' ? 'Person' : 'Agent'}: ${item.text}`).join('\n\n')}\n\nThe person's next message:`;
-    return envelope('workspace/switch', { preview: true, tool: body.tool, agent: body.agent, brief, passed: { messages: said.length, left: 0, cut: 0, files: state.files.length, plan: state.plan.length } });
+    const asked = body.pass === 'requests';
+    const both = state.items.filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && item.text);
+    const said = both.filter((item) => !asked || item.kind === 'user');
+    const check = asked ? repairRounds(state)?.command ?? null : null;
+    const brief = `${asked ? 'You take over work the person started with another tool. You get what the person wrote, not what the tool answered.' : 'You are taking over a conversation the person had with another tool.'} You work in the same folder.\n\n${said.map((item) => `${item.kind === 'user' ? 'Person' : 'Agent'}: ${item.text}`).join('\n\n')}${check ? `\n\nStill failing: ${check}` : ''}\n\nThe person's next message:`;
+    return envelope('workspace/switch', { preview: true, tool: body.tool, agent: body.agent, brief, passed: { messages: said.length, left: 0, cut: 0, files: state.files.length, plan: asked ? 0 : state.plan.length, answers: both.length - said.length, check } });
   }
   // Team › Create on sample data: the request to the coach opens a made-up chat, so the page can be tried.
   if (clean === '/api/workspace/sessions' && /^Ask the coach to /.test(body.text || '')) return envelope('workspace/sessions', { session: { id: 'ws-mock-coach' } }, ['Sample data: a made-up chat with the coach. Nothing is created.']);
