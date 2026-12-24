@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { assessNodeVersion } from '../core/security/node-policy.mjs';
-import { EXCLUDED_PREFIXES, shippedFiles } from '../scripts/desktop-stage.mjs';
+import { download, EXCLUDED_PREFIXES, shippedFiles } from '../scripts/desktop-stage.mjs';
 
 // Static guards on the desktop app (desktop/): the Rust side is tested with cargo in the
 // desktop workflow; these checks keep its security settings and version from drifting
@@ -154,4 +154,20 @@ test('desktop workflow: tags run the Node tests first, and a release is publishe
   assert.doesNotMatch(publish.replace(/--latest=false/g, ''), /gh release create[^\n]*--latest/, 'never latest at creation');
   assert.match(publish, /\$prerelease = \$version\.Contains\('-'\)/);
   assert.match(publish, /-not \(\$prerelease -and \$_\.Name -eq 'latest\.json'\)/, 'a pre-release does not carry latest.json');
+});
+
+test('desktop stage: a dropped or busy download is tried again, a refusal is not, and the error says why', async () => {
+  const answers = (...list) => { const calls = []; return { calls, fetchFn: async (url) => { calls.push(url); const next = list[Math.min(calls.length, list.length) - 1]; if (next instanceof Error) throw next; return next; } }; };
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); };
+  const bytes = { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('licence').buffer };
+  const late = answers(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }), { ok: false, status: 429 }, bytes);
+  assert.equal((await download('https://example.test/a', { fetchFn: late.fetchFn, wait })).toString(), 'licence');
+  assert.deepEqual(waits, [2000, 4000]);
+  const missing = answers({ ok: false, status: 404 });
+  await assert.rejects(download('https://example.test/b', { fetchFn: missing.fetchFn, wait }), /HTTP 404/);
+  assert.equal(missing.calls.length, 1);
+  const down = answers({ ok: false, status: 503 });
+  await assert.rejects(download('https://example.test/c', { fetchFn: down.fetchFn, wait }), /HTTP 503 \(try 4 of 4\)/);
+  assert.equal(down.calls.length, 4);
 });

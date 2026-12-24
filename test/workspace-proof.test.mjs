@@ -475,6 +475,13 @@ test('proof: how a command ended is read in the shapes the tools use, and never 
   assert.equal(stepReport({ text: 'vite build\n<exited with exit code 0>', tool: 'copilot' }).exit, null, 'a command could print that line: no pass from it');
   assert.equal(stepReport({ text: 'vite build\n<exited with exit code 0>', raw: { shellExecution: { exitCode: 0 } }, tool: 'copilot' }).exit, 0, 'the field of the step is believed');
   assert.equal(stepReport({ text: 'ok\n<exited with exit code 0>', raw: { shellExecution: { exitCode: 1 } }, tool: 'copilot' }).exit, 1);
+  // The real Copilot CLI 1.0.129: its last line, and the part of its raw output that carries the exit status.
+  const ended = (exitCode) => ({ content: 'x', contents: [{ type: 'shell_exit', shellId: '0', exitCode, outputPreview: 'x' }], structuredContent: { shellId: '0' } });
+  assert.equal(stepReport({ text: 'boom\n<shellId: 0 completed with exit code 1>', raw: ended(1), tool: 'copilot' }).exit, 1);
+  assert.equal(stepReport({ text: 'fine\n<shellId: 0 completed with exit code 0>', raw: ended(0), tool: 'copilot' }).exit, 0);
+  assert.equal(stepReport({ text: 'boom\n<shellId: 0 completed with exit code 1>', tool: 'copilot' }).exit, 1);
+  assert.equal(stepReport({ text: 'fine\n<shellId: 0 completed with exit code 0>', tool: 'copilot' }).exit, null, 'a command could print that line');
+  assert.equal(stepReport({ text: 'x', raw: { contents: [{ type: 'text', exitCode: 0 }] }, tool: 'copilot' }).exit, null, 'only the part that says how the shell ended');
   assert.equal(stepReport({ text: 'boom\n<exited with exit code 2>', tool: 'kiro' }).exit, null, 'another tool does not write that line itself');
   assert.equal(stepReport({ text: 'boom\n<exited with exit code 2>' }).exit, null);
   for (const text of ['<exited with exit code 2>\nmore output', 'say <exited with exit code 2>', '<exited with exit code two>', 'exited with exit code 2', '']) {
