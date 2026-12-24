@@ -44,6 +44,7 @@ function holdersOf(raw) {
   if (!isHolder(raw)) return [];
   const list = [raw, raw.shellExecution, raw.metadata, raw.result, raw.output, raw.Json, raw.json];
   for (const item of Array.isArray(raw.items) ? raw.items.slice(0, 8) : []) list.push(item, item?.Json, item?.json);
+  for (const part of Array.isArray(raw.contents) ? raw.contents.slice(0, 8) : []) if (part?.type === 'shell_exit') list.push(part);
   return list.filter(isHolder);
 }
 
@@ -80,21 +81,21 @@ function parsedEnvelope(text) {
   try { const parsed = parseJson(value); return isHolder(parsed) && envelopeText(parsed) !== null ? parsed : null; } catch { return null; }
 }
 
-// GitHub Copilot CLI ends what a shell command printed with one line of its own.
-const COPILOT_END = /(?:^|\n)<exited with exit code (\d{1,10})>\s*$/;
+// GitHub Copilot CLI ends what a shell command printed with one line of its own (the second form: seen with 1.0.129).
+const COPILOT_END = /(?:^|\n)<(?:exited|shellId: [\w-]{1,40} completed) with exit code (\d{1,10})>\s*$/;
 
 /**
  * What a shell step reported, from the shapes the tools use: `{ exit, output }`.
  *
  * Said by the tool itself, in a field no command can write: believed whichever way it ended.
  * - a field of the raw result (Codex: `exit_code`; Kiro CLI: `exit_status` beside `stdout` and `stderr`; Copilot
- *   CLI: `shellExecution.exitCode`), or `_meta.terminal_exit` on the update. With such an envelope and no text
+ *   CLI: `shellExecution.exitCode`, or the `shell_exit` part of its `contents`), or `_meta.terminal_exit` on the update. With such an envelope and no text
  *   of its own, the output becomes what the command printed, so a test summary in it can be read.
  *
  * Read in the text of the step, where what the tool wrote and what the command printed share one string: believed
  * only when it says the command failed. A command could print the same words, so they never prove a pass.
  * - Kiro CLI: the same envelope given as the whole text;
- * - Copilot CLI: its last line `<exited with exit code N>`.
+ * - Copilot CLI: its last line `<exited with exit code N>` or `<shellId: 0 completed with exit code N>`.
  *
  * `exit` stays null in every other case: Cairn never guesses how a command ended.
  */
