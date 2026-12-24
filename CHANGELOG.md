@@ -42,7 +42,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - The names `brain-map`, `brain-adaptation`, `pack-recipes` and `forecast-calendar` left in `preferences.earlyFeatures` are ignored. Days off you had set in Settings › Usage forecast now always count in the forecast.
 - Known limits: a recipe with a slow text pattern can hold the brain tools up to 10 seconds; recipes and comparisons were tested with stand-in tools, not yet with every real AI tool; Codex was tried on Linux only.
 - Reviewing the changes of a separate copy needs nothing from you: *Bring everything back* works as before, also for copies made with an earlier version.
-- Nothing to do. These checks only read; `cairn guarantees --json` keeps its shape (`cairn.guarantees/1`) with four more rows.
+- `cairn guarantees`: the four new checks only read, and `cairn guarantees --json` keeps its shape (`cairn.guarantees/1`) with four more rows.
 
 ### Added
 - **Undo after *Bring back to my folder*.** The bar of a session on a separate copy now says what was brought and when, with **Undo**. It is all or nothing: if you edited the same lines since, nothing is touched and Cairn says so. The work is kept, on the copy and by Cairn, and **Put it back** returns it. In a terminal: `cairn workspace undo <session id>`.
@@ -154,6 +154,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **After steps that keep failing, handing the work to a stronger model comes first**, with your requests and the files. Going on in the same conversation with that model is still offered, second.
 - **What waits for you comes in order of urgency** on Control and on Home: what failed first, then what needs your answer, then what to keep an eye on.
 - A panel's tile on Control says **Open** once instead of repeating its title (a screen reader still hears the full name).
+- **Proof of done reads how a command ended with Copilot, Kiro and Codex.** These tools mark a command as completed whatever its exit status, so their answers often stayed *not verified*. Cairn now reads the exit status where each tool writes it, in a field of the step that no command can write: the `exit_code` of the Codex adapter, the `exit_status` Kiro CLI puts beside what the command printed (`0`, `exit status: 1`, `exit code: 1`, a signal), the `exitCode` of a Copilot CLI step, and the exit status of a terminal the tool shows itself (the next version of the agent protocol). A failed build behind "the build passes" is now *Contradicted* with these tools too, and a clean one *Proved*. Where the result comes wrapped (`{ exit_status, stdout, stderr }`), the session keeps what the command printed, so the tests' own summary is read. Two tools also say it in the text of the step (the last line `<exited with exit code N>` of Copilot CLI, Kiro's result given as text): Cairn believes that text only when it says the command failed, never as a pass, because a command could print the same words. Cairn still runs nothing for this, and a shape it does not know stays *not verified*.
 
 ### Security
 - **A new way out or a new program is a written decision.** Tests now fail when a source file that can reach the network, or that starts another program, is not on a closed list with its reason; only three files may start an AI tool. Each background job says whether it goes online.
@@ -352,7 +353,7 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - The names `brain-map`, `brain-adaptation`, `pack-recipes` and `forecast-calendar` left in `preferences.earlyFeatures` are ignored. Days off you had set in Settings › Usage forecast now always count in the forecast.
 - Known limits: a recipe with a slow text pattern can hold the brain tools up to 10 seconds; recipes and comparisons were tested with stand-in tools, not yet with every real AI tool; Codex was tried on Linux only.
 - Reviewing the changes of a separate copy needs nothing from you: *Bring everything back* works as before, also for copies made with an earlier version.
-- Nothing to do. These checks only read; `cairn guarantees --json` keeps its shape (`cairn.guarantees/1`) with four more rows.
+- `cairn guarantees`: the four new checks only read, and `cairn guarantees --json` keeps its shape (`cairn.guarantees/1`) with four more rows.
 
 ### Added
 - **Undo after *Bring back to my folder*.** The bar of a session on a separate copy now says what was brought and when, with **Undo**. It is all or nothing: if you edited the same lines since, nothing is touched and Cairn says so. The work is kept, on the copy and by Cairn, and **Put it back** returns it. In a terminal: `cairn workspace undo <session id>`.
@@ -464,6 +465,7 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **After steps that keep failing, handing the work to a stronger model comes first**, with your requests and the files. Going on in the same conversation with that model is still offered, second.
 - **What waits for you comes in order of urgency** on Control and on Home: what failed first, then what needs your answer, then what to keep an eye on.
 - A panel's tile on Control says **Open** once instead of repeating its title (a screen reader still hears the full name).
+- **Proof of done reads how a command ended with Copilot, Kiro and Codex.** These tools mark a command as completed whatever its exit status, so their answers often stayed *not verified*. Cairn now reads the exit status where each tool writes it, in a field of the step that no command can write: the `exit_code` of the Codex adapter, the `exit_status` Kiro CLI puts beside what the command printed (`0`, `exit status: 1`, `exit code: 1`, a signal), the `exitCode` of a Copilot CLI step, and the exit status of a terminal the tool shows itself (the next version of the agent protocol). A failed build behind "the build passes" is now *Contradicted* with these tools too, and a clean one *Proved*. Where the result comes wrapped (`{ exit_status, stdout, stderr }`), the session keeps what the command printed, so the tests' own summary is read. Two tools also say it in the text of the step (the last line `<exited with exit code N>` of Copilot CLI, Kiro's result given as text): Cairn believes that text only when it says the command failed, never as a pass, because a command could print the same words. Cairn still runs nothing for this, and a shape it does not know stays *not verified*.
 
 ### Security
 - **A new way out or a new program is a written decision.** Tests now fail when a source file that can reach the network, or that starts another program, is not on a closed list with its reason; only three files may start an AI tool. Each background job says whether it goes online.
