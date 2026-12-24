@@ -11,6 +11,7 @@ import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
+import { codexSettingsWarnings } from '../codex-settings.mjs';
 import { createCallNotes, onlyOpensPages } from '../pages.mjs';
 import { kiroContextPercent } from '../../../hub/ui/lib/context-model.mjs';
 import { clipOutput, exitOf, OUTPUT_CAP } from '../clip-output.mjs';
@@ -143,9 +144,9 @@ const inputName = (raw) => ['tool', 'toolName', 'tool_name', 'name'].map((key) =
 const agentOption = (configOptions) => (Array.isArray(configOptions) ? configOptions : []).find((option) => option?.id === 'agent' || /^_?agent$/.test(String(option?.category ?? ''))) ?? null;
 
 /**
- * @param {{ launch, tool: { id, name, args }, cwd, options: { level, agent, model, resume }, emit, spawnImpl?, env?, requestTimeoutMs? }} input
+ * @param {{ launch, tool: { id, name, args }, cwd, options: { level, agent, model, resume }, emit, spawnImpl?, env?, home?, requestTimeoutMs? }} input
  */
-export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnImpl, env = process.env, requestTimeoutMs = 120_000 }) {
+export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnImpl, env = process.env, home, requestTimeoutMs = 120_000 }) {
   // Agent, model and resume id go in session requests, not argv; they follow the same rules anyway.
   assertArgv({ agent: options.agent ?? null, model: options.model ?? null, resume: options.resume ?? null });
   const args = [...(tool.args ?? [])];
@@ -551,6 +552,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     start() {
       child = spawnLaunch(launch, args, { cwd, env, spawnImpl });
       emit({ type: 'session.started', tool: tool.id, cwd, command, agentName: options.agent ?? null, mode: options.level ?? 'ask', until: options.until ?? null, model: options.model ?? null, resumed: Boolean(options.resume) });
+      if (tool.id === 'codex') for (const text of codexSettingsWarnings({ cwd, env, home })) emit({ type: 'notice', level: 'warn', text });
       readLines(child.stdout, onLine);
       readLines(child.stderr, (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); });
       child.stdin.on('error', () => {});

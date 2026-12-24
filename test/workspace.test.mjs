@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createHub } from '../core/hub/server.mjs';
@@ -18,6 +18,7 @@ import { readToolOptions } from '../core/workspace/options.mjs';
 import { DEFAULT_SETTINGS, validateSettings } from '../core/hub/settings.mjs';
 import { defaultAgent, listWorkspaceTools, probeVersion, toolById, workspaceTools } from '../core/workspace/tools.mjs';
 import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
+import { codexSettingsWarnings } from '../core/workspace/codex-settings.mjs';
 import { askedInput, compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
 import { keepUnsent, readUnsent } from '../hub/ui/lib/unsent.mjs';
 import { nextDetail, normalizeWorkspacePrefs, rememberStart, withLayout, withPanel, WORKSPACE_PREFS_DEFAULT } from '../hub/ui/lib/workspace-prefs.mjs';
@@ -832,6 +833,39 @@ test('workspace manager: choosing a model never takes an agent out of the mode w
   const id = m.start({ tool: 'codex', cwd: box.project, level: 'plan', options: { model: 'two' }, text: `change ${file}` }).id;
   const kept = await until(() => m.get(id), (g) => g.summary.status === 'ready', { label: 'the turn with another model' });
   assert.equal(kept.state.options.find((option) => option.id === 'model').value, 'two', 'the model is still a choice');
+});
+
+test('workspace manager: a Codex session says what Codex allows without asking Cairn', async (t) => {
+  const box = sandbox(t);
+  const own = join(box.userHome, '.codex');
+  const env = { ...process.env, CODEX_HOME: '' };
+  const warnings = (cwd = box.project) => codexSettingsWarnings({ cwd, env, home: box.userHome });
+  const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+  assert.deepEqual(warnings(), [], 'nothing to say');
+
+  put(join(own, 'config.toml'), 'model = "x"');
+  put(join(own, 'rules', 'default.rules'), '# prefix_rule(pattern=["ls"], decision="allow")\nprefix_rule(pattern=["rm"], decision="forbidden")\n');
+  put(join(box.project, '.codex', 'agents', 'a.toml'), 'name = "a"');
+  assert.deepEqual(warnings(), [], 'strict rules, comments and agents allow nothing');
+  assert.deepEqual(warnings(box.userHome), [], 'the own folder is not a project\'s, even in a session opened in the home folder');
+
+  put(join(own, 'rules', 'default.rules'), 'prefix_rule(pattern=["rm"], decision="forbidden")\nprefix_rule(\n  pattern=["touch"],\n)\n');
+  assert.match(warnings().join('|'), /^Codex already allows some commands in its own rules \([^|]*\)[^|]*$/, 'a rule without a decision allows');
+  assert.equal(codexSettingsWarnings({ cwd: box.project, env: { CODEX_HOME: join(box.root, 'elsewhere') }, home: box.userHome }).length, 0, 'CODEX_HOME moves the folder');
+
+  mkdirSync(join(box.project, '.git'));
+  mkdirSync(join(box.project, 'app'));
+  put(join(box.project, '.codex', 'hooks.json'), '{}');
+  assert.match(warnings(join(box.project, 'app'))[1], /This project has its own Codex settings/, 'found from a folder inside the project');
+
+  const m = manager(t, box, { env });
+  const said = async (tool) => {
+    const id = m.start({ tool, cwd: box.project, level: 'plan', text: 'hello' }).id;
+    const end = await until(() => m.get(id), (g) => g.summary.status === 'ready', { label: `the ${tool} turn` });
+    return end.state.items.filter((item) => item.kind === 'notice' && /Codex/.test(item.text) && item.level === 'warn').length;
+  };
+  assert.equal(await said('codex'), 2, 'both are in the conversation');
+  assert.equal(await said('copilot'), 0, 'another tool does not read them');
 });
 
 test('workspace question: the change Copilot sends as JSON reads as a diff, anything else stays whole', () => {
