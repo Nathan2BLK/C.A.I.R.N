@@ -340,7 +340,8 @@ branches never sends anything of Cairn's. To keep the work as a branch, ask the 
 out** for each one (arrow keys, then `K` or `L`), then bring the ones you kept. What you left out, or did not decide
 on, waits on the copy: nothing is deleted. **Tell the agent** puts the files you left out in the message box, so you can
 say what you want instead. If the agent changes a file after you read it, your choice on it is dropped and you
-read it again; Cairn only ever brings the version you saw. Something that looks like a secret is hidden on the screen.
+read it again; Cairn only ever brings the version you saw. The screen says so when it does not show
+everything (a very long file or line, something that looks like a secret), and writes invisible characters as their code.
 You can read while the agent works, and bring back once it has finished its turn.
 
 Before bringing back, Cairn points out the files that can run commands or change how your tools behave once in

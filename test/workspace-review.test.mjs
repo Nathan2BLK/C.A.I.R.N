@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createCopy, getCopy } from '../core/workspace/copies.mjs';
-import { diffLines, MAX_DIFF_LINES } from '../core/workspace/copy-diff.mjs';
+import { diffLines, MAX_DIFF_LINES, MAX_LINE } from '../core/workspace/copy-diff.mjs';
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
 import { runWorkspace } from '../cli/commands/workspace.mjs';
+import { showHidden } from '../hub/ui/lib/visible-text.mjs';
 import { choiceOf, decide, isStale, keepRest, leftOutMessage, nextOpen, splitPath, tally } from '../hub/ui/lib/model-ws-review.mjs';
 
 const ID = 'ws-aaaa-1111';
@@ -144,4 +145,43 @@ test('review: a choice holds for the version it was made on, and a file that act
   assert.match(leftOutMessage([c]), /this file:\n- c\n/);
   assert.match(leftOutMessage(Array.from({ length: 25 }, (_, n) => ({ path: `f${n}` }))), /and 5 more/);
   assert.deepEqual(splitPath('src/lib/a.ts'), { folder: 'src/lib/', name: 'a.ts' });
+});
+
+test('review: a long line says how much of it is missing', (t) => {
+  const box = sandbox(t);
+  box.put('notes.md', `one\nshort${' '.repeat(1200)}end of the line\nwide${' '.repeat(5000)}far\n`);
+  const { file } = box.m.copyReview(ID, { path: 'notes.md' });
+  const added = file.lines.filter((l) => l.type === 'add');
+  assert.match(added[0].text, /end of the line$/, 'shown whole');
+  assert.equal(added[0].more, undefined);
+  assert.equal(added[1].text.length, MAX_LINE);
+  assert.equal(added[1].more, 4 + 5000 + 3 - MAX_LINE);
+  assert.equal(file.long, 1);
+});
+
+test('review: characters that show nothing or reorder the text are written as their code', (t) => {
+  const box = sandbox(t);
+  box.put('notes.md', 'one\na\u202eb\u2066c\u200bd\nsafe();\rmore();\nplain\u00a0é\t\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F\n');
+  const { file } = box.m.copyReview(ID, { path: 'notes.md' });
+  assert.deepEqual(file.lines.filter((l) => l.type === 'add').map((l) => l.text), ['a\u2039U+202E\u203Ab\u2039U+2066\u203Ac\u2039U+200B\u203Ad', 'safe();\u2039U+000D\u203Amore();', 'plain\u00a0é\t\u{1F469}\u200D\u{1F4BB} \u2764\uFE0F']);
+  assert.equal(file.hidden, 4);
+  assert.equal(file.endings, false);
+  assert.equal(showHidden('a\u200D\uFE0F\u{E0041}\u3164').count, 4);
+  box.put('notes.md', 'one\r\ntwo\nthree\r\n');
+  const mixed = box.m.copyReview(ID, { path: 'notes.md' }).file;
+  assert.deepEqual([mixed.hidden, mixed.endings], [0, true]);
+});
+
+test('review: a choice that would take another file away is refused and names it', (t) => {
+  const box = sandbox(t);
+  rmSync(join(box.copy, 'old.txt'));
+  mkdirSync(join(box.copy, 'old.txt'));
+  box.put('old.txt/inner.txt', 'x\n');
+  rmSync(join(box.copy, 'src'), { recursive: true });
+  box.put('src', 'now a file\n');
+  assert.throws(() => box.m.bringBack(ID, { paths: ['old.txt/inner.txt'] }), (e) => e.code === 'copy_goes_together' && e.status === 409 && /old\.txt/.test(e.message));
+  assert.throws(() => box.m.bringBack(ID, { paths: ['src'] }), (e) => e.code === 'copy_goes_together' && /src\/app\.js/.test(e.message));
+  assert.equal(box.mine('old.txt'), 'old\n');
+  assert.equal(box.m.bringBack(ID, { paths: ['old.txt', 'old.txt/inner.txt'] }).brought, 2, 'chosen together they land');
+  assert.equal(box.mine('old.txt/inner.txt'), 'x\n');
 });

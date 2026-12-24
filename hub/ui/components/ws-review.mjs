@@ -7,9 +7,10 @@ import { workspaceRequest } from '../lib/api.mjs';
 import { fmtInt, plural } from '../lib/format.mjs';
 import { folderName } from '../lib/model-workspace.mjs';
 import { choiceOf, decide, isStale, keepRest, leftOutMessage, nextOpen, splitPath, tally } from '../lib/model-ws-review.mjs';
+import { visible } from '../lib/visible-text.mjs';
 import { careWord } from '../lib/workspace-places.mjs';
 import { Button, Kbd } from './controls.mjs';
-import { DiffView } from './diff.mjs';
+import { ChangeNotes, DiffView } from './diff.mjs';
 import { Icon } from './icons.mjs';
 import { ErrorState, Skeleton } from './states.mjs';
 import { toast } from './toast.mjs';
@@ -31,11 +32,8 @@ function FileChange({ id, file, onRead }) {
   if (!res) return html`<${Skeleton} lines=${8} block />`;
   if (res.error) return html`<p class="ws-review-note is-bad">${res.error.message}</p>`;
   const v = res.data;
-  return html`<${DiffView} changes=${[{ path: file.path, op: OPS[v.change] ?? 'modify', lines: v.lines.map((l) => (l.type === 'gap' ? { type: 'ctx', text: '⋯' } : l)) }]} />
-    ${v.binary ? html`<p class="ws-review-note">This file is not text. Open it on the copy to look at it.</p>` : !v.lines.length ? html`<p class="ws-review-note">${v.program ? 'No line changed.' : 'No line changed: the file is empty, or only its permissions changed.'}</p>` : null}
-    ${v.program ? html`<p class="ws-review-note">It is marked as a program that can be run.</p>` : null}
-    ${v.cut ? html`<p class="ws-review-note">${fmtInt(v.cut)} more lines are not shown. Open the copy to read them.</p>` : null}
-    ${v.masked ? html`<p class="ws-review-note">Something that looks like a secret is hidden here. It is in the file, and comes with it if you keep it.</p>` : null}`;
+  return html`<${ChangeNotes} v=${v} />
+    <${DiffView} changes=${[{ path: file.path, op: OPS[v.change] ?? 'modify', lines: v.lines.map((l) => (l.type === 'gap' ? { type: 'ctx', text: '⋯' } : l)) }]} />`;
 }
 
 /** <CopyReview id state refresh onTell onClose onLanded />: takes the place of the conversation while the person reads. */
@@ -108,8 +106,8 @@ export function CopyReview({ id, state, refresh = 0, onTell, onClose, onLanded }
         <ul ref=${rows}>
           ${files.map((file) => {
             const choice = choiceOf(choices, file);
-            const { folder: dir, name } = splitPath(file.path);
-            return html`<li key=${file.path}><button type="button" data-path=${file.path} data-choice=${choice ?? 'open'} aria-current=${file === current ? 'true' : null} tabindex=${file === current ? 0 : -1} title=${file.path} onClick=${() => go(file.path)}>
+            const { folder: dir, name } = splitPath(visible(file.path));
+            return html`<li key=${file.path}><button type="button" data-path=${file.path} data-choice=${choice ?? 'open'} aria-current=${file === current ? 'true' : null} tabindex=${file === current ? 0 : -1} title=${visible(file.path)} onClick=${() => go(file.path)}>
               <span class="ws-review-mark" aria-hidden="true">${choice ? html`<${Icon} name=${MARK[choice][0]} size=${12} />` : null}</span>
               <span class="ws-review-name"><b>${name}</b>${dir ? html`<small>${dir}</small>` : null}${file.care ? html`<small class="is-care">${file.care === 'link' ? 'a link' : 'can run commands'}</small>` : null}${isStale(choices, file) ? html`<small class="is-care">changed since you decided</small>` : null}</span>
               <span class="ws-review-size num">${file.binary ? 'not text' : file.change === 'deleted' ? 'deleted' : html`<span class="diff-stat-add">+${fmtInt(file.add ?? 0)}</span> <span class="diff-stat-del">−${fmtInt(file.del ?? 0)}</span>`}</span>

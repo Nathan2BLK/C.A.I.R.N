@@ -4,6 +4,7 @@
 import { html, useEffect, useState } from '../vendor/preact-htm.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
 import { folderName } from '../lib/model-workspace.mjs';
+import { visible } from '../lib/visible-text.mjs';
 import { careWord, copyLine, workPlaces } from '../lib/workspace-places.mjs';
 import { PLATFORM } from '../lib/platform.mjs';
 import { Button } from './controls.mjs';
@@ -80,7 +81,7 @@ export function CopyBar({ id, state, live, reviewing = false, onReview, refresh 
     ${look && d?.care && !reviewing ? html`<div class="ws-copybar-more"><div class="ws-copybar-confirm" role="alert">
       <p><b>Look at ${count(d.care, 'file', 'files')} first.</b> Once in your folder, ${d.care === 1 ? 'it' : 'they'} can act there without asking you again.</p>
       <ul class="ws-files" aria-label="Files to look at before bringing back">
-        ${careFiles.slice(0, 20).map((f) => html`<li key=${f.path} class="code" title=${f.path}>${f.path} <span class="ws-copy-care">${careWord(f.care)}</span></li>`)}
+        ${careFiles.slice(0, 20).map((f) => html`<li key=${f.path} class="code" title=${visible(f.path)}>${visible(f.path)} <span class="ws-copy-care">${careWord(f.care)}</span></li>`)}
         ${d.care > 20 ? html`<li class="ws-chip-note">And ${d.care - 20} more.</li>` : null}
       </ul>
       <p class="ws-chip-note">${d.care === 1 ? 'It is' : 'They are'} on the copy at <span class="code ws-break">${d.path}</span>. Or read ${d.care === 1 ? 'it' : 'them'} here, file by file.</p>
@@ -90,7 +91,7 @@ export function CopyBar({ id, state, live, reviewing = false, onReview, refresh 
     </div></div>` : null}
     ${open && d ? html`<div class="ws-copybar-more">
       ${d.files.length ? html`<ul class="ws-files" aria-label="Changes not in your folder yet">
-        ${d.files.slice(0, 40).map((f) => html`<li key=${f.path} class="code" title=${f.path}><span class=${`ws-copy-change is-${f.change}`}>${f.change}</span> ${f.path}${f.care ? html` <span class="ws-copy-care">${careWord(f.care)}</span>` : null}</li>`)}
+        ${d.files.slice(0, 40).map((f) => html`<li key=${f.path} class="code" title=${visible(f.path)}><span class=${`ws-copy-change is-${f.change}`}>${f.change}</span> ${visible(f.path)}${f.care ? html` <span class="ws-copy-care">${careWord(f.care)}</span>` : null}</li>`)}
         ${d.files.length > 40 || d.more ? html`<li class="ws-chip-note">And ${d.files.length - 40 + d.more} more.</li>` : null}
       </ul>` : null}
       ${d.ignored ? html`<p class="ws-chip-note"><b>Only on the copy:</b> <span class="code ws-break">${d.ignoredFiles.slice(0, 8).join(', ')}${d.ignored > 8 ? `, and ${d.ignored - 8} more` : ''}</span>. Git ignores ${d.ignored === 1 ? 'it, or it is a git project of its own' : 'them, or they are git projects of their own'}, so bringing back leaves ${d.ignored === 1 ? 'it' : 'them'} there. Copy what you need yourself before removing the copy.</p>` : null}
