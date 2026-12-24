@@ -81,3 +81,8 @@ test('controls: hold to confirm needs the whole hold, by pointer or keyboard, an
   assert.match(ui('screens/settings.mjs'), /<\$\{HoldButton\} label="Hold to reset"/);
   assert.match(ui('styles/components.css'), /\.hold-btn\.is-holding \.hold-fill \{ transform: scaleX\(1\); transition: transform 900ms linear; \}/);
 });
+
+test('all sessions: a long session name is cut, it does not push the times and New session off the screen', () => {
+  const css = readFileSync(new URL('../hub/ui/styles/screens/workspace-projects.css', import.meta.url), 'utf8');
+  for (const name of ['wo-group', 'wo-rows']) assert.match(css, new RegExp(`\\.${name} \\{[^}]*grid-template-columns: minmax\\(0, 1fr\\)`), name);
+});
