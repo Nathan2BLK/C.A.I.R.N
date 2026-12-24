@@ -39,6 +39,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - The names `brain-map`, `brain-adaptation`, `pack-recipes` and `forecast-calendar` left in `preferences.earlyFeatures` are ignored. Days off you had set in Settings › Usage forecast now always count in the forecast.
 - Known limits: a recipe with a slow text pattern can hold the brain tools up to 10 seconds; recipes and comparisons were tested with stand-in tools, not yet with every real AI tool; Codex was tried on Linux only.
 - Reviewing the changes of a separate copy needs nothing from you: *Bring everything back* works as before, also for copies made with an earlier version.
+- Nothing to do. These checks only read; `cairn guarantees --json` keeps its shape (`cairn.guarantees/1`) with four more rows.
 
 ### Added
 - **Undo after *Bring back to my folder*.** The bar of a session on a separate copy now says what was brought and when, with **Undo**. It is all or nothing: if you edited the same lines since, nothing is touched and Cairn says so. The work is kept, on the copy and by Cairn, and **Put it back** returns it. In a terminal: `cairn workspace undo <session id>`.
@@ -99,6 +100,12 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **"npm test" failed 3 times, with changes in between.** When the same check (tests, build, lint, types) keeps failing and is no better than before, the conversation says so, and Control says it under *Needs you*. While the agent works you can stop it; afterwards you can hand the work over. Fixed rules: no model is asked, nothing stops by itself, and Cairn stays silent when there is progress or when it cannot tell.
 - **Pass on "My requests only".** When you change tool or start fresh, choose what the next one is told: the whole conversation, or your requests, the changed files and the failing check, without the answers that did not help. You read the exact text before you send. API: `pass` on `POST /api/workspace/sessions/<id>/switch`, `rounds` on a session.
 - **Read an agent's work before it reaches your folder, and keep only what you want.** When a session works on a separate copy, *Review the changes* shows what was added and removed in every file. Keep or leave out each one, with the mouse or from the keyboard, and bring the ones you kept. The rest waits on the copy, and *Tell the agent* prepares a message about what you left out. In a terminal: `cairn workspace bring <session id> --only <file>`.
+- **Control reads in one look.** A line under the title names every part of the screen (Now, Rights, Models, Spend and the panels), each with the mark of the most pressing thing it raised. A press takes you to that part, and the line stays in sight while the page moves. On a panel's own page the same line takes you back to Control or across to another panel.
+- **Four more promises you can check, for Learning, proof of done and portability** (`cairn guarantees`, and Guarantees on Control; twenty promises in all, sixteen checked on your computer).
+  - *Nothing learned without your yes*: says whether Learning reads your sessions, how many proposals wait and how many you kept, tries the doors an AI tool has to that list, and names a list other accounts of the computer could read.
+  - *Reminders, as you agreed*: asks what would come back at the start of a session, the way a session does. A note changed since you agreed to it is held back and named, so you read it before you say yes again.
+  - *Done is checked, not believed*: five made-up sessions go through the rules of your installation. A failed test run followed by "all tests pass" must come out Contradicted, and nothing may come out Proved on trust.
+  - *What each tool really applies*: for each AI tool found, how much the tool applies by itself, how much is only asked of the model, and whether that was seen with the real tool or read in its documentation. A tool that applies less than it documents, or that changed since its check, is named.
 
 ### Fixed
 - **Copilot specialists follow your rules.** An agent started by the coordinator in Copilot CLI did not receive your Cairn rules, and nothing said so. Each specialist now asks for them.
@@ -142,6 +149,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Learning proposes better sentences: it reads hurried typing (missing accents, "dont", "u"), understands more ways to state a habit, and passes over more one-off remarks. On 320 invented messages the rules had never met, 68% of the proposals are right (54% before) and 48% of the lasting sentences are found (33% before). `npm test` now measures it.
 - **A separate copy no longer adds a branch to your repository.** Pushing all your branches (`git push --all`) can no longer send a `cairn/...` branch to your team. Copies made before keep their branch until you remove them.
 - **After steps that keep failing, handing the work to a stronger model comes first**, with your requests and the files. Going on in the same conversation with that model is still offered, second.
+- **What waits for you comes in order of urgency** on Control and on Home: what failed first, then what needs your answer, then what to keep an eye on.
+- A panel's tile on Control says **Open** once instead of repeating its title (a screen reader still hears the full name).
 
 ### Security
 - **A new way out or a new program is a written decision.** Tests now fail when a source file that can reach the network, or that starts another program, is not on a closed list with its reason; only three files may start an AI tool. Each background job says whether it goes online.
@@ -150,6 +159,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **A rule for one agent holds in tools that do not name their agents.** Kiro and Codex do not say which agent asks: an *Ask me* or a *Never* set for one agent now holds for the whole session there.
 - **Hardening of Codex sessions in the Workspace.** Cairn holds the adapter in the mode that asks before each change, whatever approvals you chose, and does not run a session it cannot hold there. Codex answers are given once, never "always".
 - **Hardening of Accept edits and Assisted.** The settings folders of more AI tools are always asked, like those of Claude Code and Kiro.
+- **A Codex session says what Codex already allows on its own**: commands allowed in your Codex rules, hooks that answer for you, connected tools approved in advance, and settings a project brings. Codex runs those without asking Cairn.
 
 ## [Upcoming 1.3.0]
 
@@ -339,6 +349,7 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - The names `brain-map`, `brain-adaptation`, `pack-recipes` and `forecast-calendar` left in `preferences.earlyFeatures` are ignored. Days off you had set in Settings › Usage forecast now always count in the forecast.
 - Known limits: a recipe with a slow text pattern can hold the brain tools up to 10 seconds; recipes and comparisons were tested with stand-in tools, not yet with every real AI tool; Codex was tried on Linux only.
 - Reviewing the changes of a separate copy needs nothing from you: *Bring everything back* works as before, also for copies made with an earlier version.
+- Nothing to do. These checks only read; `cairn guarantees --json` keeps its shape (`cairn.guarantees/1`) with four more rows.
 
 ### Added
 - **Undo after *Bring back to my folder*.** The bar of a session on a separate copy now says what was brought and when, with **Undo**. It is all or nothing: if you edited the same lines since, nothing is touched and Cairn says so. The work is kept, on the copy and by Cairn, and **Put it back** returns it. In a terminal: `cairn workspace undo <session id>`.
@@ -399,6 +410,12 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **"npm test" failed 3 times, with changes in between.** When the same check (tests, build, lint, types) keeps failing and is no better than before, the conversation says so, and Control says it under *Needs you*. While the agent works you can stop it; afterwards you can hand the work over. Fixed rules: no model is asked, nothing stops by itself, and Cairn stays silent when there is progress or when it cannot tell.
 - **Pass on "My requests only".** When you change tool or start fresh, choose what the next one is told: the whole conversation, or your requests, the changed files and the failing check, without the answers that did not help. You read the exact text before you send. API: `pass` on `POST /api/workspace/sessions/<id>/switch`, `rounds` on a session.
 - **Read an agent's work before it reaches your folder, and keep only what you want.** When a session works on a separate copy, *Review the changes* shows what was added and removed in every file. Keep or leave out each one, with the mouse or from the keyboard, and bring the ones you kept. The rest waits on the copy, and *Tell the agent* prepares a message about what you left out. In a terminal: `cairn workspace bring <session id> --only <file>`.
+- **Control reads in one look.** A line under the title names every part of the screen (Now, Rights, Models, Spend and the panels), each with the mark of the most pressing thing it raised. A press takes you to that part, and the line stays in sight while the page moves. On a panel's own page the same line takes you back to Control or across to another panel.
+- **Four more promises you can check, for Learning, proof of done and portability** (`cairn guarantees`, and Guarantees on Control; twenty promises in all, sixteen checked on your computer).
+  - *Nothing learned without your yes*: says whether Learning reads your sessions, how many proposals wait and how many you kept, tries the doors an AI tool has to that list, and names a list other accounts of the computer could read.
+  - *Reminders, as you agreed*: asks what would come back at the start of a session, the way a session does. A note changed since you agreed to it is held back and named, so you read it before you say yes again.
+  - *Done is checked, not believed*: five made-up sessions go through the rules of your installation. A failed test run followed by "all tests pass" must come out Contradicted, and nothing may come out Proved on trust.
+  - *What each tool really applies*: for each AI tool found, how much the tool applies by itself, how much is only asked of the model, and whether that was seen with the real tool or read in its documentation. A tool that applies less than it documents, or that changed since its check, is named.
 
 ### Fixed
 - **Copilot specialists follow your rules.** An agent started by the coordinator in Copilot CLI did not receive your Cairn rules, and nothing said so. Each specialist now asks for them.
@@ -442,6 +459,8 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - Learning proposes better sentences: it reads hurried typing (missing accents, "dont", "u"), understands more ways to state a habit, and passes over more one-off remarks. On 320 invented messages the rules had never met, 68% of the proposals are right (54% before) and 48% of the lasting sentences are found (33% before). `npm test` now measures it.
 - **A separate copy no longer adds a branch to your repository.** Pushing all your branches (`git push --all`) can no longer send a `cairn/...` branch to your team. Copies made before keep their branch until you remove them.
 - **After steps that keep failing, handing the work to a stronger model comes first**, with your requests and the files. Going on in the same conversation with that model is still offered, second.
+- **What waits for you comes in order of urgency** on Control and on Home: what failed first, then what needs your answer, then what to keep an eye on.
+- A panel's tile on Control says **Open** once instead of repeating its title (a screen reader still hears the full name).
 
 ### Security
 - **A new way out or a new program is a written decision.** Tests now fail when a source file that can reach the network, or that starts another program, is not on a closed list with its reason; only three files may start an AI tool. Each background job says whether it goes online.
@@ -450,6 +469,7 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **A rule for one agent holds in tools that do not name their agents.** Kiro and Codex do not say which agent asks: an *Ask me* or a *Never* set for one agent now holds for the whole session there.
 - **Hardening of Codex sessions in the Workspace.** Cairn holds the adapter in the mode that asks before each change, whatever approvals you chose, and does not run a session it cannot hold there. Codex answers are given once, never "always".
 - **Hardening of Accept edits and Assisted.** The settings folders of more AI tools are always asked, like those of Claude Code and Kiro.
+- **A Codex session says what Codex already allows on its own**: commands allowed in your Codex rules, hooks that answer for you, connected tools approved in advance, and settings a project brings. Codex runs those without asking Cairn.
 
 ## [1.1.0-rc.5] - 2026-12-23 (pre-release)
 
