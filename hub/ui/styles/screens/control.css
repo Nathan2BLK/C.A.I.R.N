@@ -1,7 +1,24 @@
 /* Control: what needs the person on top, then a grid of tiles (classes ctl-). Building blocks: components/control-panel.mjs. */
 .ctl-page .page-head { margin-bottom: var(--p-space-5); }
-.ctl-crumb { margin: var(--p-space-2) 0 0; }
-.ctl-crumb .card-link { gap: 4px; }
+/* The line of parts: the whole screen in one look. It stays under the top bar while the page moves, so what each
+   part raised is always in sight and one press away. */
+.ctl-glance { position: sticky; top: var(--topbar-h); z-index: 6; margin: calc(-1 * var(--p-space-2)) calc(-1 * var(--p-space-2)) var(--p-space-3); padding: var(--p-space-2); background: color-mix(in oklab, var(--bg) 92%, transparent); backdrop-filter: blur(10px); border-radius: var(--p-radius-md); }
+.ctl-glance ul { display: flex; flex-wrap: wrap; gap: var(--p-space-1); margin: 0; padding: 0; list-style: none; }
+.ctl-glance-part { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--p-space-3); border: 1px solid transparent; border-radius: var(--p-radius-md); background: none; color: var(--text-2); font: inherit; font-size: var(--p-text-sm); font-weight: 500; text-decoration: none; cursor: pointer; transition: background-color var(--dur-tap) var(--ease-shift), color var(--dur-tap) var(--ease-shift), border-color var(--dur-tap) var(--ease-shift); }
+.ctl-glance-part:hover { background: var(--surface-2); color: var(--text); }
+.ctl-glance-part:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ctl-glance-part.is-raised { border-color: var(--line); color: var(--text); }
+.ctl-glance-part[aria-current="page"] { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+.ctl-glance-part > .icon { color: var(--text-3); }
+.ctl-glance-part[aria-current="page"] > .icon { color: inherit; }
+.ctl-glance-mark { display: inline-flex; align-items: center; gap: 3px; font-size: var(--p-text-xs); font-weight: 600; }
+.ctl-glance-mark.tone-attention { color: var(--attention, var(--p-blaze-400)); } .ctl-glance-mark.tone-warn { color: var(--warn); } .ctl-glance-mark.tone-error { color: var(--error); }
+.ctl-tile { scroll-margin-top: calc(var(--topbar-h) + 64px); }
+.ctl-tile .card-title:focus { outline: none; }
+@media (max-width: 900px), (max-height: 620px) { .ctl-glance { position: static; } .ctl-tile { scroll-margin-top: calc(var(--topbar-h) + 12px); } }
+/* Narrow: the parts stay on one line that slides sideways, so the line never takes the place of the page. */
+@media (max-width: 900px) { .ctl-glance ul { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .ctl-glance li { flex: none; } }
+@media print { .ctl-glance { display: none; } }
 
 /* What needs you: one band, one line per thing, each a link to where it is answered. */
 .ctl-needs { margin-bottom: var(--grid-gap); padding: var(--p-space-4) var(--p-space-5); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface-1); }

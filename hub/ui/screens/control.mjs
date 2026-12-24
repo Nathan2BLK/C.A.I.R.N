@@ -4,17 +4,16 @@
 import { html, useEffect, useRef } from '../vendor/preact-htm.mjs';
 import { useResource, useStore } from '../lib/hooks.mjs';
 import { href } from '../lib/router.mjs';
-import { nowModel, rightsModel, modelsModel, haltTargets } from '../lib/model-control.mjs';
+import { nowModel, rightsModel, modelsModel, haltTargets, glanceModel } from '../lib/model-control.mjs';
 import { useFeatures } from '../lib/features.mjs';
 import { settings, workspacePrefs } from '../lib/settings.mjs';
 import { confirmAction } from '../lib/ui.mjs';
 import { plural } from '../lib/format.mjs';
 import { PANELS } from '../panels/index.mjs';
 import { PageHeader } from '../components/page.mjs';
-import { ControlTile, Readout, ReadoutRow, SignalList } from '../components/control-panel.mjs';
+import { ControlTile, Glance, Readout, ReadoutRow, SignalList } from '../components/control-panel.mjs';
 import { AgentFace } from '../components/agent-face.mjs';
 import { Badge } from '../components/badge.mjs';
-import { Icon } from '../components/icons.mjs';
 import { Skeleton, EmptyState } from '../components/states.mjs';
 import { Boundary } from '../components/boundary.mjs';
 import { useWorkspace } from '../components/ws-live.mjs';
@@ -105,17 +104,18 @@ function SpendTile({ meters, loading }) {
 function PanelTile({ panel, order }) {
   const Tile = panel.Tile;
   return html`<${ControlTile} id=${panel.id} order=${order} title=${panel.title} icon=${panel.icon} lede=${panel.lede}
-    href=${panel.Page ? `${href('control')}/${panel.id}` : null} open=${`Open ${panel.title}`}><${Tile} /></${ControlTile}>`;
+    href=${panel.Page ? `${href('control')}/${panel.id}` : null} open="Open"><${Tile} /></${ControlTile}>`;
 }
 
-// One panel's own page: Control gives the title, the sentence and the way back; the panel draws the rest.
-function PanelPage({ panel, route }) {
+// One panel's own page: Control gives the title, the sentence and the line of parts, to go back to Control or
+// across to another panel's page with what each one raised still in sight; the panel draws the rest.
+function PanelPage({ panel, route, parts }) {
   const Page = panel.Page;
   useEffect(() => { document.title = `${panel.title} · Control · Cairn Hub`; }, [panel.id]);
   return html`<div class=${`page ctl-page ctl-page-${panel.id}`}>
-    <${PageHeader} title=${panel.title} lede=${panel.lede}>
-      <p class="ctl-crumb"><a class="card-link" href=${href('control')}><${Icon} name="arrowLeft" size=${14} />Control</a></p>
-    </${PageHeader}>
+    <${PageHeader} title=${panel.title} lede=${panel.lede} />
+    <${Glance} parts=${[{ id: 'control', title: 'Control', icon: 'control' }, ...parts.filter((p) => p.page)]} current=${panel.id}
+      hrefOf=${(p) => (p.id === 'control' ? href('control') : `${href('control')}/${p.id}`)} />
     <${Boundary} what=${panel.title.toLowerCase()} resetKey=${route.raw}><${Page} route=${route} /></${Boundary}>
   </div>`;
 }
@@ -129,7 +129,8 @@ export function ControlScreen({ route }) {
   const id = route && route.params && route.params.id;
   const page = id ? panels.find((panel) => panel.id === id && panel.Page) : null;
   useEffect(() => { if (!page) document.title = 'Control · Cairn Hub'; }, [page]);
-  if (page) return html`<${PanelPage} panel=${page} route=${route} />`;
+  const parts = glanceModel(signals, panels);
+  if (page) return html`<${PanelPage} panel=${page} route=${route} parts=${parts} />`;
   if (id) {
     return html`<div class="page ctl-page"><${PageHeader} title="Control" sample=${false} />
       <${EmptyState} icon="route" title="This panel is not here" body="It may wait for a later version of Cairn, or its switch is off in Settings." action=${{ label: 'Back to Control', href: href('control') }} /></div>`;
@@ -146,8 +147,17 @@ export function ControlScreen({ route }) {
     addEventListener('pointerup', free);
     addEventListener('pointercancel', free);
   };
+  // A part of the line above: its tile comes under the bar, and its title takes the focus so the keyboard goes on from there.
+  const jump = (part) => {
+    const tile = document.querySelector(`.ctl-tile[data-tile="${CSS.escape(part)}"]`);
+    if (!tile) return;
+    tile.scrollIntoView({ block: 'start' });
+    const title = tile.querySelector('.card-title');
+    if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
+  };
   return html`<div class="page ctl-page">
     <${PageHeader} title="Control" lede="What your agents do, what they may do, which models they use and what it costs. See it, answer it and set it from one place." />
+    <${Glance} parts=${parts} onJump=${jump} />
     <section ref=${needs} class="ctl-needs" aria-labelledby="ctl-needs-title">
       <h2 id="ctl-needs-title" class="ctl-needs-title">${signals.length ? 'Needs you' : 'All clear'}${signals.length ? html`<span class="card-count num">${signals.length}</span>` : null}</h2>
       ${loading && !signals.length ? html`<${Skeleton} lines=${1} />` : html`<${SignalList} signals=${signals} />`}
