@@ -23,7 +23,8 @@ import { validAgent, validModel, validOptionValue, validToolSessionId } from './
 import { rememberToolOptions } from './options.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
-import { COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, workPlaces } from './copies.mjs';
+import { changedFiles, COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, treeOf, workPlaces } from './copies.mjs';
+import { diffLines, lineCounts } from './copy-diff.mjs';
 import { bringBack, land, lastLandingOf, landingView, putBackLanding, undoLanding } from './landings.mjs';
 import { ProjectStore, PROJECT_COLORS, PROJECT_ID, cleanName, projectFolder, projectId } from './projects.mjs';
 import { CreationIndex } from './creations.mjs';
@@ -880,13 +881,36 @@ export class WorkspaceManager {
   }
 
   /**
-   * Apply the copy's work to the person's folder (all or nothing). Never while the agent is mid-turn, and
+   * What the person reads before bringing work back: every waiting file with its lines added and removed, or
+   * with `path` that file's change as lines (against what is already in the folder). `tree` names the exact
+   * state read; given back to bringBack as `seen`, nothing else can land.
+   */
+  copyReview(id, { path = null } = {}) {
+    const { copy } = this.#sessionCopy(id);
+    const { status, from } = this.#copyCall(() => ({ status: copyStatus(copy), from: copy.brought?.tree ?? treeOf(copy, copy.base) }));
+    if (!status.exists) throw new WorkspaceError(409, 'copy_gone', 'The separate copy is no longer on this computer.');
+    if (!status.known) throw new WorkspaceError(409, 'copy_unreadable', `Cairn could not read the copy (${status.why}).`);
+    const busy = this.#busyOn(copy);
+    if (path === null) {
+      const sizes = lineCounts(copy, from, status.tree);
+      // `version` tells two states of a file apart, so a choice made on one is not kept for another.
+      const versions = new Map(changedFiles(copy, from, status.tree, { objects: true }).map((file) => [file.path, `${file.mode}-${file.oid}`]));
+      return { tree: status.tree, busy, files: status.files.map((file) => ({ ...file, ...(sizes.get(file.path) ?? { add: 0, del: 0 }), version: versions.get(file.path) })), more: status.more, path: status.path };
+    }
+    const file = changedFiles(copy, from, status.tree, { objects: true }).find((row) => row.path === path);
+    if (!file) throw new WorkspaceError(404, 'not_on_copy', 'That file is not among the changes waiting on this copy any more.');
+    const { mode, oid, ...shown } = file;
+    return { tree: status.tree, busy, file: { ...shown, version: `${mode}-${oid}`, ...diffLines(copy, from, status.tree, path) } };
+  }
+
+  /**
+   * Apply the copy's work, or the files in `paths`, to the person's folder (all or nothing). Never while the agent is mid-turn, and
    * only with `confirm` when the work holds files that steer a tool or links (409 copy_needs_look names them).
    */
-  bringBack(id, { confirm = false } = {}) {
+  bringBack(id, { paths = null, seen = null, confirm = false } = {}) {
     const { copy } = this.#sessionCopy(id);
     if (this.#busyOn(copy)) throw new WorkspaceError(409, 'copy_busy', 'The agent is still working on the copy. Wait for it to finish its turn, or stop it, then bring the work back.');
-    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, id: copy.id, confirm: confirm === true, now: this.now }));
+    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, id: copy.id, paths, seen, confirm: confirm === true, now: this.now }));
     return { brought: result.brought, files: result.files, landing: result.landing, undoWhy: result.undoWhy, copy: { ...result.status, busy: false, landing: result.landing } };
   }
 

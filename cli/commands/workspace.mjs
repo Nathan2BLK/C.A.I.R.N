@@ -4,7 +4,7 @@
 //   cairn workspace list [--json] [--home <dir>]
 //   cairn workspace run --tool <id> [--cwd <dir>] [--copy] [--level ask|edits|plan|auto] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
 //   cairn workspace copies [--tidy] [--json] [--home <dir>]
-//   cairn workspace bring <session id> [--yes] [--home <dir>]
+//   cairn workspace bring <session id> [--only <file>]... [--yes] [--home <dir>]
 //   cairn workspace undo <session id> [--home <dir>]
 //   cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
 // `run` starts one session, prints each step, asks you on this terminal when the agent needs approval
@@ -26,7 +26,7 @@ const USAGE = `Usage:
   cairn workspace list [--json] [--home <dir>]
   cairn workspace run --tool <claude-code|copilot|kiro|codex> [--cwd <dir>] [--copy] [--level ${CLI_LEVELS.join('|')}] [--agent <name>] [--model <id>] [--json] [--home <dir>] "<message>"
   cairn workspace copies [--tidy] [--json] [--home <dir>]
-  cairn workspace bring <session id> [--yes] [--home <dir>]
+  cairn workspace bring <session id> [--only <file>]... [--yes] [--home <dir>]
   cairn workspace undo <session id> [--home <dir>]
   cairn workspace proof <session id> [--turn <n>] [--json] [--home <dir>]
 
@@ -37,6 +37,8 @@ have no session left. A copy with work that was not brought back, or with files 
 only there, is never removed by --tidy.
 bring names the files that can run commands or steer a tool in your folder (tool settings, CI workflows,
 hooks, env files, package.json) and links, and brings nothing until you repeat it with --yes.
+--only brings just that file (a path as \`git status\` shows it on the copy; repeat it for more); the rest waits on
+the copy.
 undo takes what the last bring added out of your folder again, and nothing else; when the same lines changed
 since, it stops and touches nothing. Run it again to put the work back.
 proof sets what the agent said at the end of a turn (tests pass, it builds, committed, done) against what the
@@ -44,7 +46,7 @@ session shows: the commands that ran, how each ended, the files changed after. E
 verified or contradicted, with the reason. Cairn runs nothing for it. Exit code: 0 proved or nothing
 claimed, 2 not verified, 3 contradicted (1: no such session or turn).`;
 
-const VALUE_OPTIONS = new Set(['--home', '--tool', '--cwd', '--level', '--agent', '--model', '--turn']);
+const VALUE_OPTIONS = new Set(['--home', '--only', '--tool', '--cwd', '--level', '--agent', '--model', '--turn']);
 
 const PROOF_MARK = { proved: '[proved]      ', unverified: '[not verified]', contradicted: '[contradicted]' };
 const PROOF_EXIT = { none: 0, proved: 0, unverified: 2, contradicted: 3 };
@@ -73,7 +75,8 @@ function parse(args) {
     else if (VALUE_OPTIONS.has(argument)) {
       const value = args[i + 1];
       if (value === undefined || value.startsWith('--')) throw new Error(`${argument} needs a value.`);
-      options[argument.slice(2)] = value;
+      if (argument === '--only') options.only = [...(options.only ?? []), value];
+      else options[argument.slice(2)] = value;
       i += 1;
     } else if (argument.startsWith('--')) throw new Error(`Unknown workspace option: ${argument}`);
     else options.words.push(argument);
@@ -185,10 +188,10 @@ export async function runWorkspace(args = [], {
     const id = options.words[0];
     if (!id) { writeErr(`bring needs a session id (see \`cairn workspace copies\`).\n${USAGE}\n`); return 1; }
     try {
-      const result = makeManager({ cairnHome: home, env }).bringBack(id, { confirm: options.yes === true });
+      const result = makeManager({ cairnHome: home, env }).bringBack(id, { paths: options.only ?? null, confirm: options.yes === true });
       write(result.brought ? `Brought ${result.brought} changed ${result.brought === 1 ? 'file' : 'files'} back to ${result.copy.source}. They are ordinary uncommitted changes there.${result.landing ? ` To take them out again: cairn workspace undo ${id}` : ` ${result.undoWhy}`}\n` : 'Nothing new to bring back.\n');
       return 0;
-    } catch (error) { writeErr(`${error.message}${error.code === 'copy_needs_look' ? `\nTo bring everything back: cairn workspace bring ${id} --yes` : ''}\n`); return 1; }
+    } catch (error) { writeErr(`${error.message}${error.code === 'copy_needs_look' ? `\nTo bring ${options.only ? 'them' : 'everything'} back: repeat the command with --yes` : ''}\n`); return 1; }
   }
 
   if (verb === 'undo') {

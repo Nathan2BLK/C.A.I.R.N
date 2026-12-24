@@ -683,6 +683,8 @@ textarea.input, textarea.field-input { height: auto; min-height: 72px; padding: 
 .diff-line.is-add .diff-mark, .diff-line.is-add code { color: var(--diff-add-ink); }
 .diff-line.is-del { background: var(--diff-del); }
 .diff-line.is-del .diff-mark, .diff-line.is-del code { color: var(--diff-del-ink); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--diff-del-ink) 50%, transparent); }
+.diff-more { color: var(--warn); font-family: var(--font-body); font-style: normal; font-size: var(--p-text-2xs); }
+.diff-notes { margin: 0; padding: 8px 12px; border-radius: var(--p-radius-md); background: var(--surface-2); color: var(--text); font-size: var(--p-text-xs); display: grid; gap: 4px; }
 .diff-empty { display: flex; align-items: center; gap: 8px; padding: var(--p-space-3) var(--p-space-4); border-radius: var(--p-radius-md); background: var(--surface-sunk); color: var(--text-2); font-size: var(--p-text-sm); }
 
 /* =========================================================

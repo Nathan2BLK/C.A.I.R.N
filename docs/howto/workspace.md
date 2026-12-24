@@ -324,9 +324,9 @@ When a chat has a project folder, the **Works** chip next to it asks where the a
 
 - **In my folder**: directly in your files. Quickest, good for small things you watch as they happen.
 - **On a separate copy**: like a photocopy of your project on a second desk. The agent works on the copy and your
-  own files stay as they are. When you are happy, **Bring back to my folder** adds the copy's changes to your
-  folder, all of them or none: if you changed the same places in the meantime, nothing is touched and the work
-  waits on the copy. The changes arrive as ordinary unsaved changes, for you to review and commit.
+  own files stay as they are. When you are happy, **Review the changes** or **Bring everything back** adds the
+  copy's changes to your folder, all of the ones you chose or none: if you changed the same places in the meantime,
+  nothing is touched and the work waits on the copy. The changes arrive as ordinary unsaved changes, for you to review and commit.
 - **In a closed room**: not available yet. Cairn cannot yet lock a tool in on Windows or on every Linux, and it does
   not show a room that would only look closed.
 
@@ -336,9 +336,18 @@ have not committed and files git ignores (installed dependencies, `.env`) are no
 `~/.cairn/workspace/copies/`. Cairn adds no branch to your repository, so pushing all your
 branches never sends anything of Cairn's. To keep the work as a branch, ask the agent for one, or run `git switch -c` in the copy.
 
+**Review the changes** shows every changed file with what was added and removed in it. Choose **Keep** or **Leave
+out** for each one (arrow keys, then `K` or `L`), then bring the ones you kept. What you left out, or did not decide
+on, waits on the copy: nothing is deleted. **Tell the agent** puts the files you left out in the message box, so you can
+say what you want instead. If the agent changes a file after you read it, your choice on it is dropped and you
+read it again; Cairn only ever brings the version you saw. The screen says so when it does not show
+everything (a very long file or line, something that looks like a secret), and writes invisible characters as their code.
+You can read while the agent works, and bring back once it has finished its turn.
+
 Before bringing back, Cairn points out the files that can run commands or change how your tools behave once in
 your folder (tool settings such as `.claude/` or `.vscode/`, CI workflows, hooks, `.env` files, `package.json`)
-and links, and waits for a second click (`--yes` in a terminal). Look at them on the copy first.
+and links, and waits for a second click (`--yes` in a terminal). In the review, such a file can only be kept once you
+have opened it.
 
 **Undo** takes what you brought back out of your folder again: exactly those changes, nothing you did elsewhere. If
 the same lines changed since, Cairn touches nothing and says so. The work is not lost: it counts as not brought back
@@ -364,6 +373,7 @@ cairn workspace list                   # past sessions
 cairn workspace run --tool kiro --cwd E:\Code\my-app --copy "Add the export"   # on a separate copy
 cairn workspace copies                 # the copies and what each holds; --tidy removes the empty ones
 cairn workspace bring <session id>     # add a copy's changes to your folder
+cairn workspace bring <session id> --only src/app.ts   # just that file; repeat --only for more
 cairn workspace undo <session id>      # take them out again; once more puts them back
 cairn workspace proof <session id>     # what the agent said, set against what the session shows
 ```

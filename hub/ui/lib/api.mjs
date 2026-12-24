@@ -6,6 +6,7 @@
 import { describeCron, nextRun } from './cron.mjs';
 import { watchSoon } from './hub-watch.mjs';
 import { mockCompareLanding, mockComparisons } from './mock-compare.mjs';
+import { mockBring, mockReview } from './mock-review.mjs';
 import { mockScheduleAction, mockSchedulesView } from './mock-schedules.mjs';
 
 export const SCHEMA = 'cairn.hub/1';
@@ -613,6 +614,7 @@ async function mockWorkspace(path, body) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
     if (clean === '/api/workspace/machine') return envelope('workspace/machine', await mockMachine());
+    if (/\/review$/.test(clean)) return envelope('workspace/review', mockReview(MOCK_COPY, new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (/\/copy$/.test(clean)) return envelope('workspace/copy', structuredClone(MOCK_COPY));
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
@@ -631,6 +633,7 @@ async function mockWorkspace(path, body) {
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
   }
+  if (/\/copy$/.test(clean) && body.action === 'bring') return envelope('workspace/copy', structuredClone(mockBring(MOCK_COPY, body)), ['Sample data: no file changes.']);
   if (/\/sleep$/.test(clean)) { mockAsleep.add(clean.split('/')[4]); return envelope('workspace/session', { status: 'asleep' }, ['Sample data: nothing is stopped.']); }
   if (clean === '/api/workspace/rules') { mockRules = body.rules; return envelope('workspace/rules', { rules: mockRules, minutes: 60 }); }
   if (/\/switch$/.test(clean) && body.preview) {
