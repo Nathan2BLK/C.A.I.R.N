@@ -19,7 +19,8 @@
 //!
 //! Signed updates: the signature is checked against the public key built into the app, and its
 //! signed version must match the announced one. Cairn's engine is stopped only once the download
-//! is complete, just before the installer replaces its files.
+//! is complete, just before the installer replaces its files. On Linux an AppImage replaces its own file;
+//! a .deb goes through the system's password prompt (deb.rs).
 
 use crate::{background, cairn, current_cairn, fail, start_cairn, update, window_visible, Phase};
 use serde::Serialize;
@@ -401,6 +402,13 @@ async fn install(app: &AppHandle) {
         }
     };
     set_view(app, |v| v.phase = UpdatePhase::Installing);
+    #[cfg(target_os = "linux")]
+    if matches!(
+        tauri::utils::platform::bundle_type(),
+        Some(tauri::utils::config::BundleType::Deb)
+    ) {
+        return install_deb(app, &found, bytes).await;
+    }
     update(app, |s| {
         s.phase = Phase::Updating;
         s.update = Some(version.clone());
@@ -424,6 +432,43 @@ async fn install(app: &AppHandle) {
         return background(app, |app| start_cairn(&app));
     }
     app.restart();
+}
+
+/// A .deb: Cairn goes on working while the system asks for the password, and restarts once the new
+/// version is in place. Refused or failed, nothing changed and nothing has to start again.
+#[cfg(target_os = "linux")]
+async fn install_deb(app: &AppHandle, found: &Update, bytes: Vec<u8>) {
+    use crate::deb::Failure;
+    let installed = match found.verify(&bytes) {
+        Ok(()) => tauri::async_runtime::spawn_blocking(move || crate::deb::install(&bytes))
+            .await
+            .unwrap_or_else(|e| Err(Failure::Failed(format!("{e}.")))),
+        Err(e) => Err(Failure::Failed(format!("{e}."))),
+    };
+    let message = match installed {
+        Ok(()) => {
+            if let Some(cairn) = current_cairn(app) {
+                let _ = cairn.call(&["service", "stop"]);
+            }
+            app.restart();
+        }
+        // The window already says that nothing changed, and which version stays.
+        Err(Failure::Refused) => {
+            "The system did not get your permission to install it.".to_string()
+        }
+        Err(Failure::Failed(why)) => {
+            crate::journal::event(
+                "app.update",
+                "error",
+                serde_json::json!({ "ok": false, "error": "install-failed" }),
+            );
+            format!("{why} You can download the .deb from the releases page and open it.")
+        }
+    };
+    set_view(app, |v| {
+        v.phase = UpdatePhase::Error;
+        v.error = Some(message);
+    });
 }
 
 /// Background checks: two minutes after start, then every six hours, while the user wants to hear

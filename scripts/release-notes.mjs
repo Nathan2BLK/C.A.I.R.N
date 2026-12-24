@@ -7,7 +7,8 @@
 //
 //   node scripts/release-notes.mjs <version> [--changelog <path>]
 //   node scripts/release-notes.mjs <version> --github [--repo <owner/name>]   the GitHub release body
-//     (banner, highlights, compatibility, folded sections, links: core/release/github-notes.mjs)
+//     (banner, highlights, compatibility, folded sections, links: core/release/github-notes.mjs); --linux when
+//     the release carries the Linux packages
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +28,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const changelog = readFileSync(path, 'utf8');
     // The GitHub layout is loaded only when asked: release.mjs runs this script with the parser alone.
     const github = rest.includes('--github') ? (await import('../core/release/github-notes.mjs')).githubReleaseNotes : null;
-    process.stdout.write(github ? github(changelog, version, { repository }) : `${releaseNotes(changelog, version)}\n`);
+    process.stdout.write(github ? github(changelog, version, { repository, linux: rest.includes('--linux') }) : `${releaseNotes(changelog, version)}\n`);
   } catch (error) {
     console.error(error.message);
     process.exit(1);

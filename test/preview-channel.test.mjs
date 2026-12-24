@@ -60,7 +60,7 @@ test('desktop workflow: test builds get a preview version, the preview key, and 
   assert.match(signPreview, /signer sign --app-version \$version/);
   assert.match(signPreview, /releases\/download\/test-pr-\$env:PR\/Cairn-setup-x64\.exe/);
   const sign = workflow.slice(workflow.indexOf('\n  sign:'), workflow.indexOf('\n  publish:'));
-  assert.match(sign, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(sign, /if: >-\n\s+startsWith\(github\.ref, 'refs\/tags\/v'\) && /);
   const testBuild = workflow.slice(workflow.indexOf('\n  test-build:'));
   // Label "no preview": built and published on its page, never signed for the channel, so never offered.
   assert.match(signPreview, /!contains\(github\.event\.pull_request\.labels\.\*\.name, 'no preview'\)/);

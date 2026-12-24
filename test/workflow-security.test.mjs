@@ -21,6 +21,8 @@ const job = (text, name) => {
 test('workflows: every action is pinned to a full commit SHA with its version', () => {
   for (const { name, text } of workflows) {
     for (const line of text.split('\n').filter((item) => /^\s*(- )?uses:/.test(item))) {
+      // A workflow of this repository, at the same commit: nothing to pin.
+      if (/uses: \$\/\.github\/workflows\/[\w-]+\.yml$/.test(line)) continue;
       assert.match(line, /uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d/, `${name}: ${line.trim()}`);
     }
   }
@@ -55,14 +57,14 @@ test('workflows: no expression is spliced into a script (values go through env)'
 test('desktop workflow: the updater key reaches one step of the tag-only, environment-protected sign job', () => {
   const { text } = workflows.find(({ name }) => name === 'desktop.yml');
   const sign = job(text, 'sign');
-  assert.match(sign, /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(sign, /if: >-\n\s+startsWith\(github\.ref, 'refs\/tags\/v'\) && /);
   assert.match(sign, /environment: release/);
   assert.doesNotMatch(sign, /contents: write/);
   for (const secret of ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD']) {
     assert.equal(text.split(`secrets.${secret} }}`).length - 1, 1, `${secret} is set once`);
     assert.ok(sign.includes(`secrets.${secret} }}`), `${secret} only in the sign job`);
   }
-  for (const name of ['rust', 'windows', 'publish', 'test-build']) {
+  for (const name of ['rust', 'windows', 'linux', 'publish', 'test-build']) {
     assert.doesNotMatch(job(text, name), /secrets\./, `${name} sees no secret`);
   }
   assert.match(job(text, 'windows'), /permissions:\n      contents: read\n/);

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Removing the package stops the Cairn that runs from it (the app, its background hub, AI tools' connections),
+# as the Windows installer does: a program whose files are gone fails in odd ways. An update stops nothing here,
+# the app restarts itself. Your Cairn folder (~/.cairn) is never touched.
+set -e
+[ "$1" = remove ] || exit 0
+for link in /proc/[0-9]*/exe; do
+  case "$(readlink "$link" 2>/dev/null)" in
+    /usr/bin/Cairn* | /usr/lib/Cairn/*)
+      pid=${link#/proc/}
+      kill "${pid%/exe}" 2>/dev/null || true
+      ;;
+  esac
+done
+exit 0

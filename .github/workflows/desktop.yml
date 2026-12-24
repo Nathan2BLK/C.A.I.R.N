@@ -34,6 +34,11 @@ name: Desktop app
 # Label "no preview" (set before the push): the test build is still built, checked and published on its
 # page, but it is not offered to preview apps. For when people should be testing a release candidate.
 #
+# Linux: when the repository variable CAIRN_LINUX_RELEASES is `true`, a version tag also builds and tests the
+# .deb and the AppImage (desktop-linux.yml, `linux` job), and the release waits for them: they are signed
+# next to the installer, listed in latest.json and published with it. Without the variable that job is skipped,
+# and so is every step about Linux: a release is what it was before.
+#
 # Releases are gated: a version tag fails without signed self-updates, and, once Authenticode signing
 # is set up (SignPath variables and token, or CAIRN_REQUIRE_AUTHENTICODE=true), without a valid
 # Authenticode signature on the installer. See docs/CODE-SIGNING.md.
@@ -352,12 +357,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The Linux packages of a release, built and tested on two Ubuntu versions. No secret, read-only token.
+  linux:
+    name: desktop / linux packages (version tags)
+    needs: tests
+    if: startsWith(github.ref, 'refs/tags/v') && vars.CAIRN_LINUX_RELEASES == 'true'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/desktop-linux.yml
+    with:
+      release: true
+
   # Version tags only. The environment `release` holds the signing secrets (it can require an approval
   # and admit only v* tags); each secret is set on the single step that uses it. Read-only token.
   sign:
     name: desktop / sign the release (version tags)
-    needs: windows
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    # `linux` is skipped unless Linux releases are on; when it runs, it must succeed.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') && !cancelled() && needs.windows.result == 'success' &&
+      (needs.linux.result == 'success' || needs.linux.result == 'skipped')
     runs-on: windows-latest
     timeout-minutes: 80
     environment: release
@@ -383,6 +402,11 @@ jobs:
         with:
           name: cairn-desktop-windows-unsigned
           path: desktop/unsigned
+      - if: needs.linux.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cairn-desktop-linux-unsigned
+          path: desktop/unsigned-linux
       # Authenticode signing through SignPath (free for open source, SignPath Foundation certificate)
       # runs once the repository holds its settings; see docs/CODE-SIGNING.md.
       - name: Authenticode signing configured?
@@ -442,6 +466,12 @@ jobs:
           if (($required -or $env:AUTHENTICODE -eq 'true') -and $authenticode -ne 'Valid') {
             throw "Release refused: the installer's Authenticode signature is $authenticode (CAIRN_REQUIRE_AUTHENTICODE or SignPath is set)"
           }
+      - name: Collect the Linux packages
+        if: needs.linux.result == 'success'
+        run: |
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          node ../scripts/linux-release.mjs collect --from unsigned-linux --out out --version $version
+          if ($LASTEXITCODE -ne 0) { throw 'Release refused: the Linux packages are not complete' }
       - name: Sign the installer for the updater
         # The only step that sees the updater key. The signature is made on the final file (after
         # Authenticode signing, which changes its bytes). --app-version binds the signature to this
@@ -449,6 +479,7 @@ jobs:
         # signature without it (0.12.1 shipped without).
         env:
           NAME: ${{ needs.windows.outputs.name }}
+          LINUX: ${{ needs.linux.result }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
@@ -456,6 +487,12 @@ jobs:
           $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
           node "$env:RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" signer sign --app-version $version "out/$env:NAME"
           if ($LASTEXITCODE -ne 0) { throw 'Could not sign the installer for the updater' }
+          if ($env:LINUX -eq 'success') {
+            foreach ($package in @("Cairn_$($version)_amd64.deb", "Cairn_$($version)_amd64.AppImage")) {
+              node "$env:RUNNER_TEMP/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" signer sign --app-version $version "out/$package"
+              if ($LASTEXITCODE -ne 0) { throw "Could not sign $package for the updater" }
+            }
+          }
       - name: Write latest.json
         env:
           NAME: ${{ needs.windows.outputs.name }}
@@ -477,6 +514,14 @@ jobs:
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 out/latest.json
           Get-ChildItem out | Format-Table Name, Length
+      - name: Add Linux to latest.json
+        if: needs.linux.result == 'success'
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          node ../scripts/linux-release.mjs manifest --out out --version $version --repo $env:REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Release refused: latest.json could not list the Linux packages' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cairn-desktop-windows
@@ -488,8 +533,11 @@ jobs:
   # it builds nothing and sees no signing secret.
   publish:
     name: desktop / publish the release (version tags)
-    needs: [windows, sign]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, sign]
+    # Said in full because `linux` may be skipped, and a job after a skipped one is skipped too.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') && !cancelled() &&
+      needs.windows.result == 'success' && needs.sign.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -521,18 +569,25 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
           NAME: ${{ needs.windows.outputs.name }}
+          LINUX: ${{ needs.linux.result }}
         run: |
           $repo = $env:REPOSITORY
           $version = $env:TAG.TrimStart('v')
           $prerelease = $version.Contains('-')
           # The GitHub layout of the notes (banner, highlights, compatibility, folded sections, the pre-release
           # note or the install line, compare link): core/release/github-notes.mjs, from CHANGELOG.md.
-          $notes = (node ../scripts/release-notes.mjs $version --github --repo $repo) -join "`n"
+          $linux = @(if ($env:LINUX -eq 'success') { '--linux' })
+          $notes = (node ../scripts/release-notes.mjs $version --github --repo $repo @linux) -join "`n"
           if ($LASTEXITCODE -ne 0) { throw "CHANGELOG.md has no notes for $version" }
           Set-Content -Encoding utf8 "$env:RUNNER_TEMP/notes.md" $notes
           $files = @(Get-ChildItem out | Where-Object { -not ($prerelease -and $_.Name -eq 'latest.json') })
           $expected = @($files | ForEach-Object { $_.Name })
-          foreach ($required in @($env:NAME, 'Cairn-setup-x64.exe', "$env:NAME.sha256", "$env:NAME.sig")) {
+          $needed = @($env:NAME, 'Cairn-setup-x64.exe', "$env:NAME.sha256", "$env:NAME.sig")
+          if ($env:LINUX -eq 'success') {
+            foreach ($package in @("Cairn_$($version)_amd64.deb", "Cairn_$($version)_amd64.AppImage")) { $needed += @($package, "$package.sha256", "$package.sig") }
+            $needed += @('Cairn-linux-x64.deb', 'Cairn-linux-x64.AppImage')
+          }
+          foreach ($required in $needed) {
             if ($expected -notcontains $required) { throw "Release refused: $required was not built" }
           }
           if (-not $prerelease -and $expected -notcontains 'latest.json') { throw 'Release refused: latest.json was not built' }
