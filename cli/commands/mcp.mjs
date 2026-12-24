@@ -27,13 +27,14 @@ export async function runMcp(args = []) {
     }
     vault = resolve(value);
   }
-  vault ??= findVault();
-  if (!vault || !existsSync(vault)) {
-    process.stderr.write('No vault found. Set --vault, CAIRN_BRAIN, or run inside a v2 vault.\n');
+  if (vault && !existsSync(vault)) {
+    process.stderr.write('No vault found at the folder given with --vault.\n');
     return 1;
   }
+  const find = () => { const found = findVault(); return found && existsSync(found) ? found : null; };
+  if (!vault && !find()) process.stderr.write('No brain is connected yet: no brain tool until one is (cairn setup).\n');
   try {
-    await serveMcp({ vault });
+    await serveMcp({ vault, findVault: find });
     return 0;
   } catch (cause) {
     process.stderr.write(`${cause.message}\n`);

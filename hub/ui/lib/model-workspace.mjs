@@ -30,6 +30,17 @@ export function groupSessions(sessions = []) {
   return GROUPS.map((group) => ({ ...group, rows: sessions.filter((s) => group.states.includes(s.status)).sort(newest) })).filter((group) => group.rows.length);
 }
 
+/**
+ * What a tool asks to do, as text to read. Copilot sends an edit as `{ fileName, diff }`: the diff itself is
+ * shown, with its lines. Anything else is shown as it came, so nothing the tool sent goes unseen.
+ */
+export function askedInput(text) {
+  let input = null;
+  try { input = JSON.parse(text); } catch { return text; }
+  const alone = input && typeof input === 'object' && Object.keys(input).sort().join() === 'diff,fileName';
+  return alone && typeof input.diff === 'string' && typeof input.fileName === 'string' && input.diff.includes(input.fileName) ? input.diff.trim() : text;
+}
+
 export const TOOL_NAMES = { 'claude-code': 'Claude Code', copilot: 'Copilot CLI', kiro: 'Kiro CLI', codex: 'Codex' };
 export const toolName = (id) => TOOL_NAMES[id] || id || 'Unknown tool';
 

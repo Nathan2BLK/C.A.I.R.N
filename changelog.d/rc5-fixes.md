@@ -1,5 +1,0 @@
-### Fixed
-- **Cairn starts faster with a large pack.** Getting ready read every pack again for each agent and each tool (about 180,000 file operations with one pack of 60 agents and 40 skills). Each pack is now read once: 25 times fewer file operations, which matters most on a computer whose antivirus looks at every file. `cairn install`, `cairn check` and `cairn doctor` gain too.
-- **A brain's page says what is true now.** The first visit after a while could still say "Everything is on the remote" when notes had changed since, and a note written in Obsidian showed only on the second visit.
-- **Separate copy: nothing is left out silently.** A git project made or cloned inside the copy used to come back as an empty folder; it now stays on the copy, is named, and removing the copy asks you first. Files written in the folder of a submodule count as work too. A folder that is not in the last commit yet is refused before the session starts, with the reason. Paths longer than 260 characters work on Windows.
-- **Messages name your main vault** instead of its internal id ("own saved to origin/main").

@@ -163,6 +163,7 @@
 /* Each bar fills with its tool's own colour (lib/model-tools.mjs registry). */
 .unit-bars .bar-fill.tone-series-1 { fill: var(--series-1); } .unit-bars .bar-fill.tone-series-2 { fill: var(--series-2); }
 .unit-bars .bar-fill.tone-series-3 { fill: var(--series-3); } .unit-bars .bar-fill.tone-series-4 { fill: var(--series-4); }
+.unit-bars .bar-fill.tone-series-5 { fill: var(--series-5); }
 .unit-head .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 
 /* ---------- Sessions ---------- */
@@ -258,6 +259,7 @@
 .fuel-trace-ground { stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .fuel-trace-bar { fill: var(--series-1); opacity: 0.75; }
 .fuel-trace.series-2 .fuel-trace-bar { fill: var(--series-2); } .fuel-trace.series-3 .fuel-trace-bar { fill: var(--series-3); } .fuel-trace.series-4 .fuel-trace-bar { fill: var(--series-4); }
+.fuel-trace.series-5 .fuel-trace-bar { fill: var(--series-5); }
 .fuel-trace-bar.is-weekend { opacity: 0.4; }
 .fuel-trace-bar.is-today { opacity: 1; }
 .fuel-goal { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
@@ -285,6 +287,7 @@
 .trend-name { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 4px; }
 .trend.series-2 .trend-bar { fill: var(--series-2); } .trend.series-3 .trend-bar { fill: var(--series-3); } .trend.series-4 .trend-bar { fill: var(--series-4); }
 .trend.series-1 .trend-bar { fill: var(--series-1); }
+.trend.series-5 .trend-bar { fill: var(--series-5); }
 .trend.is-single .trend-bar:not(.is-on) { opacity: 0.72; }
 .trend.is-single .trend-bar.is-weekend:not(.is-on) { opacity: 0.45; }
 

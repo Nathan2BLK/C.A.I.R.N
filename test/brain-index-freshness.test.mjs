@@ -208,10 +208,10 @@ test('an unusable cache answers from the notes directly and says so; a corrupt o
   }
 });
 
-function mcpSession(vault) {
+function mcpSession(vault, findVault) {
   const input = new PassThrough();
   const output = new PassThrough();
-  const done = serveMcp({ vault, input, output });
+  const done = serveMcp({ vault, findVault, input, output });
   const waiters = new Map();
   let buffer = '';
   let id = 0;
@@ -227,13 +227,15 @@ function mcpSession(vault) {
       waiters.delete(message.id);
     }
   });
+  const request = (method, params) => {
+    id += 1;
+    const answer = new Promise((resolve) => waiters.set(id, resolve));
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    return answer;
+  };
   return {
-    call(name, args) {
-      id += 1;
-      const answer = new Promise((resolve) => waiters.set(id, resolve));
-      input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })}\n`);
-      return answer;
-    },
+    request,
+    call: (name, args) => request('tools/call', { name, arguments: args }),
     async close() {
       input.end();
       await done;
@@ -249,6 +251,26 @@ async function eventually(probe, accept, timeout = 3_000) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
+
+test('MCP: with no brain yet the server stays, offers nothing, and finds the brain once it is connected', async () => {
+  const vault = sandboxVault();
+  let connected = null;
+  const session = mcpSession(null, () => connected);
+  const names = async () => (await session.request('tools/list', {})).tools.map((tool) => tool.name).filter((name) => name.startsWith('brain_'));
+  try {
+    assert.equal((await session.request('initialize', { protocolVersion: '2025-06-18' })).serverInfo.name, 'cairn-brain');
+    assert.deepEqual(await names(), []);
+    const early = await session.call('brain_search', { query: 'regional failover' });
+    assert.equal(early.isError, true);
+    assert.match(early.content[0].text, /No brain is connected/);
+    connected = vault;
+    assert.ok((await names()).includes('brain_search'));
+    assert.equal((await session.call('brain_search', { query: 'regional failover', limit: 3 })).structuredContent.results[0].path, 'Knowledge/SQL failover.md');
+  } finally {
+    await session.close();
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
 
 test('MCP: brain_new is searchable at once; external edits and deletions reach brain_search', async () => {
   const vault = sandboxVault();

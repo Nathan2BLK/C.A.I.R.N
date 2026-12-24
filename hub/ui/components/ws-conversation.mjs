@@ -3,7 +3,7 @@
 // can open (or every step, or every step with what it returned), a question for you as the one blaze card.
 // And the message box under it. Shared by the Workspace screen and Team › Create.
 import { html, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.mjs';
-import { conversationBlocks, KIND_ICON, KIND_WORD, outcomeWords, relPath, toolName, workTime } from '../lib/model-workspace.mjs';
+import { askedInput, conversationBlocks, KIND_ICON, KIND_WORD, outcomeWords, relPath, toolName, workTime } from '../lib/model-workspace.mjs';
 import { fmtDurationMs, fmtTime, plural } from '../lib/format.mjs';
 import { useNow } from '../lib/hooks.mjs';
 import { messageStart, sendGate, tooLongNote } from '../lib/unsent.mjs';
@@ -105,7 +105,7 @@ export function AskCard({ item, state, onAnswer, busy, faces = 'faces' }) {
       <span><strong>${item.agent && faces !== 'none' ? `${friendlyAgentName(asker)} asks` : `${toolName(state.tool)} asks`}:</strong> ${item.title}</span>
     </div>
     <${RiskLine} item=${item} />
-    ${item.command ? html`<pre class="ws-output">${item.command}</pre>` : null}
+    ${item.command ? html`<pre class="ws-output">${askedInput(item.command)}</pre>` : null}
     ${item.detail ? html`<pre class="ws-output">${item.detail}</pre>` : null}
     ${item.agentNote ? html`<p class="wsc-step-detail">Written by the agent: “${item.agentNote}”</p>` : null}
     <div class="wsc-ask-options">

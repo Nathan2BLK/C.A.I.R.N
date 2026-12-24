@@ -1,6 +1,7 @@
 import { cairnHome } from '../../core/install/state.mjs';
+import { readIgnoredTools } from '../../core/tools/ignored.mjs';
 import { CHECKS, CHECK_TIMEOUT_SECONDS, checkTool } from '../../core/portability/check.mjs';
-import { PORTABLE_TOOLS } from '../../core/portability/promises.mjs';
+import { PORTABLE_TOOLS, TOOL_TITLE } from '../../core/portability/promises.mjs';
 import { formatCheck, formatReport, isBroken, portabilityReport, programOf, saveCheck } from '../../core/portability/report.mjs';
 
 function parse(args) {
@@ -37,7 +38,10 @@ export async function runPortability(args, { env = process.env, platform = proce
     }
     const home = cairnHome(options.home, env);
     const results = [];
-    for (const tool of options.tool ? [options.tool] : Object.keys(CHECKS)) {
+    // A tool the person told Cairn to leave alone is never started, even by name.
+    const leftAlone = readIgnoredTools({ home, env });
+    if (leftAlone.includes(options.tool)) throw new Error(`${TOOL_TITLE[options.tool]} is on your list of tools to leave alone (ignoredTools), so it was not started. To change that: Setup › Your tools, or \`cairn config set ignoredTools\`.`);
+    for (const tool of options.tool ? [options.tool] : Object.keys(CHECKS).filter((id) => !leftAlone.includes(id))) {
       // Read before the run: a tool that updates itself while it is checked must not look unchanged afterwards.
       const program = programs(tool, { env, platform });
       const result = await check({ tool, env, platform, timeoutSeconds: options.timeout });

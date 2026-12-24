@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { brainPeople, shareOut, tendBrain } from '../core/brain/tend.mjs';
+import { setBrainNote } from '../core/brain/write.mjs';
 import { tendModel } from '../hub/ui/lib/model-tend.mjs';
 import { previewModel } from '../hub/ui/lib/model.mjs';
 import { git, push, read, team, write } from './support/collab.mjs';
@@ -146,6 +147,15 @@ test('hub: GET /api/brain/tend, then "Still true" records the check after a prev
     assert.equal(done.status, 200, JSON.stringify(done.json));
     assert.match(readFileSync(join(vault, 'K', 'alpha.md'), 'utf8'), /\nverified: 2026-12-23\n/);
     assert.ok(!(await call('GET', '/api/brain/tend')).json.data.items.some((i) => i.canCheck), 'read again: nothing left to check');
+    // A note written by hand without a source: a date can still be recorded, and nothing else moves.
+    note('beta', 3);
+    const beta = join(vault, 'K', 'beta.md');
+    writeFileSync(beta, readFileSync(beta, 'utf8').replace('sources: [a test]\n', ''));
+    await call('POST', '/api/refresh', {});
+    const gap = await checked({ path: 'K/beta.md' });
+    assert.equal(gap.status, 200, JSON.stringify(gap.json));
+    assert.match(readFileSync(beta, 'utf8'), /\nverified: 2026-12-23\n/);
+    assert.throws(() => setBrainNote(vault, 'K/beta.md', ['status=active']), /MISSING_SOURCES/, 'any other edit still asks for the source');
     assert.equal((await checked({ path: 'K/secret.md', preview: true })).status, 404, 'a private note is not even confirmed to exist');
     assert.equal((await checked({ path: '../brain/K/alpha.md' })).status, 404);
     assert.equal((await checked({ path: '_brain/config.json' })).status, 404);

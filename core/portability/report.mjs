@@ -7,9 +7,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeFileAtomic } from '../fs/atomic.mjs';
 import { parseJson, readFileWithStat } from '../fs/json.mjs';
-import { userHome } from '../install/paths.mjs';
+import { isRealProfile, userHome } from '../install/paths.mjs';
 import { cairnHome } from '../install/state.mjs';
 import { toolPresent } from '../mcp/status.mjs';
+import { readIgnoredTools } from '../tools/ignored.mjs';
+import { detectTools } from '../tools/presence.mjs';
 import { resolveLaunch } from '../workspace/launch.mjs';
 import { CHECKS, UNCHECKABLE } from './check.mjs';
 import { LEVELS, PORTABLE_TOOLS, PROMISES, START, TOOL_TITLE } from './promises.mjs';
@@ -96,7 +98,11 @@ function warningsFor(tool, { user, env, installed }) {
   if (tool === 'codex' && isFile(join(user, '.codex', 'AGENTS.override.md'))) {
     warnings.push(`${join(user, '.codex', 'AGENTS.override.md')} replaces AGENTS.md, so your Cairn rules are not read. Move its text into AGENTS.md and delete it.`);
   }
-  if (!installed) warnings.push('The team is not installed here yet. Run `cairn install --apply`.');
+  if (!installed) {
+    // The one tool Cairn skips until its own folder exists.
+    const skipped = tool === 'codex' && !existsSync(join(user, '.codex'));
+    warnings.push(skipped ? 'Codex was never started here, so Cairn installed nothing in it. Start it once, then run `cairn install --apply`.' : 'The team is not installed here yet. Run `cairn install --apply`.');
+  }
   return warnings;
 }
 
@@ -111,16 +117,22 @@ const record = (tool) => {
 };
 
 /**
- * @param {{ home?: string, tool?: string, env?: object, platform?: string, checks?: object, programs?: (tool: string) => object | null }} options
- *   `checks` and `programs` are test seams.
+ * @param {{ home?: string, tool?: string, env?: object, platform?: string, checks?: object, programs?: (tool: string) => object | null, detect?: Function }} options
+ *   `checks`, `programs` and `detect` are test seams.
  */
-export function portabilityReport({ home, tool, env = process.env, platform = process.platform, checks, programs } = {}) {
+export function portabilityReport({ home, tool, env = process.env, platform = process.platform, checks, programs, detect = detectTools } = {}) {
   const root = cairnHome(home, env);
   const user = userHome(root);
   const saved = checks ?? readChecks(root);
   const program = programs ?? ((id) => programOf(id, { env, platform }));
+  // A tool is here when its folder is, or its program (never started yet), as Setup and doctor find it. Without the
+  // Windows list of installed programs, which takes starting `reg`: this report starts nothing.
+  let detected = {};
+  try { detected = detect({ home: user, env, platform, realProfile: isRealProfile(root, env), uninstallNames: [] }) ?? {}; } catch { /* the folders still say */ }
+  const leftAlone = readIgnoredTools({ home: root, env });
   const tools = (tool ? [tool] : PORTABLE_TOOLS).map((id) => {
-    const present = toolPresent(root, id, env);
+    const ignored = leftAlone.includes(id);
+    const present = !ignored && (toolPresent(root, id, env) || detected[id]?.present === true);
     const installed = isFile(join(user, ...INSTALLED[id]));
     const check = saved[id]?.current ?? null;
     const now = CHECKS[id] ? program(id) : null;
@@ -139,7 +151,7 @@ export function portabilityReport({ home, tool, env = process.env, platform = pr
     });
     const { verified = null } = record(id) ?? {};
     return {
-      id, title: TOOL_TITLE[id], present, installed, start: START[id],
+      id, title: TOOL_TITLE[id], present, ignored, installed, start: START[id],
       check: { state, ...(check ? { version: check.version, at: check.at } : {}), ...(now?.package ? { installedVersion: now.package } : {}), ...(UNCHECKABLE[id] ? { reason: UNCHECKABLE[id] } : {}) },
       documentedOn: verified,
       counts: Object.fromEntries(LEVELS.map((level) => [level, promises.filter((item) => item.level === level).length])),
@@ -163,7 +175,7 @@ function checkLine({ id, check, documentedOn }) {
 
 export function formatReport({ tools }, { all = false } = {}) {
   const lines = ['What holds in each tool: yes = the tool applies it, asked = only written in the instructions, no = not there.', ''];
-  const shown = tools.filter(({ present }) => present || tools.length === 1);
+  const shown = tools.filter(({ present, ignored }) => present || (tools.length === 1 && !ignored));
   if (shown.length > 1) {
     const width = Math.max(...PROMISES.map(({ title }) => title.length));
     lines.push(`${''.padEnd(width)}  ${shown.map(({ title }) => title.padEnd(12)).join('')}`.trimEnd());
@@ -182,7 +194,10 @@ export function formatReport({ tools }, { all = false } = {}) {
     for (const item of tool.promises.filter(({ level, broken }) => !broken && (all || level !== 'applied'))) lines.push(`  ${MARK[item.level].padEnd(5)} ${item.title}. ${item.note}`);
     lines.push('');
   }
-  const absent = tools.filter((entry) => !shown.includes(entry)).map(({ title }) => title);
+  const names = (kept) => tools.filter((entry) => !shown.includes(entry) && kept(entry)).map(({ title }) => title);
+  const absent = names(({ ignored }) => !ignored);
+  const leftAlone = names(({ ignored }) => ignored);
+  if (leftAlone.length) lines.push(`Left alone, as you asked: ${leftAlone.join(', ')}.`);
   if (absent.length) lines.push(`Not on this computer: ${absent.join(', ')}.`);
   if (shown.length === 0) lines.push('No AI tool was found on this computer.');
   return lines.join('\n').trimEnd();
