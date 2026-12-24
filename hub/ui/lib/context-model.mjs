@@ -7,6 +7,7 @@
 //   Codex         the total and the size of the window (ACP `usage_update`); no parts
 //   Kiro CLI      a percentage only
 // A number the tool counted is `exact`; one worked out from text length is not, and a missing one says so.
+import { countsWords, repairRounds } from './rounds.mjs';
 
 /** Rough size of a text in tokens: about four characters each. An estimate, always shown as one. */
 export const tokensOf = (chars) => Math.ceil((Number(chars) || 0) / 4);
@@ -244,9 +245,9 @@ export function contextSummary(state) {
 // ---- models ----
 
 /** Claude's families from light to strong. Copilot CLI and Kiro offer them too, under their own ids. */
-const LADDER = ['haiku', 'sonnet', 'opus', 'fable'];
-const FAMILY_NAME = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
-const familyOf = (value) => LADDER.find((family) => new RegExp(`(^|[^a-z])${family}([^a-z]|$)`, 'i').test(String(value ?? ''))) ?? null;
+export const LADDER = ['haiku', 'sonnet', 'opus', 'fable'];
+export const FAMILY_NAME = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
+export const familyOf = (value) => LADDER.find((family) => new RegExp(`(^|[^a-z])${family}([^a-z]|$)`, 'i').test(String(value ?? ''))) ?? null;
 
 /** The next model up or down that this session really offers: { value, name, option }. Null when there is none. */
 export function neighbourModel(state, step) {
@@ -267,6 +268,7 @@ const COLD_TOKENS = 50_000;
 const HEAVY_FIXED = 30_000;
 const FAILED_IN_A_ROW = 4;
 
+const clipped = (text, max = 60) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const short = (n) => (n < 1000 ? String(Math.round(n)) : n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace(/\.0$/, '')}k` : `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`);
 const ago = (ms) => { const min = Math.round(ms / 60_000); return min < 90 ? `${min} min` : min < 60 * 36 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} days`; };
 
@@ -298,9 +300,11 @@ function smallWork(state) {
 /**
  * What is worth telling the person now, most urgent first. Fixed rules on numbers the tool or Cairn has: no model
  * is asked, nothing changes by itself. `where: 'message'` shows above the message box; `panel` only in the panel.
- * Actions: fresh (a new conversation with a summary), compact (the tool's own summary), model, packs.
+ * Actions: fresh (a new conversation with a summary), compact (the tool's own summary), model, packs, switch
+ * (another tool), interrupt (stop this turn). `pass: 'requests'` on fresh and switch: hand over what the person
+ * asked and the files, not what was concluded (handover.mjs). `others`: the tools the conversation can go on in.
  */
-export function contextAdvice(state, { now = Date.now(), toolName = 'The tool' } = {}) {
+export function contextAdvice(state, { now = Date.now(), toolName = 'The tool', others = [] } = {}) {
   const view = contextView(state, { now });
   const working = state.turnOpen || state.status === 'needs-you' || state.status === 'working';
   const over = Boolean(state.to);
@@ -309,6 +313,20 @@ export function contextAdvice(state, { now = Date.now(), toolName = 'The tool' }
   const compact = ['claude-code', 'copilot'].includes(state.tool) && !['ended', 'failed', 'stopped'].includes(state.status) ? [{ id: 'compact', label: `Let ${toolName} summarise now` }] : [];
   const lighter = view.fresh && view.used && view.fresh < view.used * 0.7 ? ` A new conversation starts at about ${short(view.fresh)} tokens instead of ${short(view.used)}.` : '';
   if (over) return out;
+
+  const up = neighbourModel(state, 1);
+  const rounds = repairRounds(state);
+  if (rounds) {
+    const counts = countsWords(rounds);
+    const hands = [
+      ...(up ? [{ ...fresh, label: `Hand it to ${up.name}`, option: up.option, value: up.value, pass: 'requests' }] : []),
+      ...others.slice(0, up ? 1 : 2).map((other) => ({ id: 'switch', label: `Hand it to ${other.label ?? other.name}`, tool: other.id, pass: 'requests' })),
+    ];
+    out.push({ id: 'rounds', key: `rounds:${rounds.callId}`, where: 'message', tone: 'attention', title: `"${clipped(rounds.command)}" failed ${rounds.runs} times, with changes in between`,
+      body: `${counts ? `Last run: ${counts}, no better than before. ` : ''}The repairs may be aimed at the wrong cause. ${working ? 'You can stop it and say what you know, or hand the work over.'
+        : hands.length ? 'Fresh eyes get your requests, the changed files and the failing check, not the reasoning that did not work. Or say what you know in your next message.' : 'Say what you know in your next message, or start with a smaller step.'}`,
+      actions: working ? [{ id: 'interrupt', label: 'Stop it' }] : hands });
+  }
 
   const full = view.percent !== null && (view.percent >= FULL_PERCENT || (view.left !== null && view.left <= 3 && view.percent >= 60));
   if (full) {
@@ -323,11 +341,10 @@ export function contextAdvice(state, { now = Date.now(), toolName = 'The tool' }
   const steps = lastSteps(state);
   const failed = steps.findIndex((step) => step.status !== 'failed');
   const inARow = failed === -1 ? steps.length : failed;
-  const up = neighbourModel(state, 1);
-  if (inARow >= FAILED_IN_A_ROW && !working && up) {
+  if (!rounds && inARow >= FAILED_IN_A_ROW && !working && up) {
     out.push({ id: 'stronger', where: 'message', tone: 'attention', title: `The last ${inARow} steps failed`,
-      body: `${up.name} is stronger than ${up.from} on hard work. It starts by reading this conversation once at full price; a fresh start is cheaper.`,
-      actions: [...(up.live ? [{ id: 'model', label: `Go on with ${up.name}`, option: up.option, value: up.value }] : []), { ...fresh, label: `Start fresh with ${up.name}`, option: up.option, value: up.value }] });
+      body: `${up.name} is stronger than ${up.from} on hard work. It usually does better with your requests and the files than with this whole conversation, which it would read once at full price.`,
+      actions: [{ ...fresh, label: `Hand it to ${up.name}`, option: up.option, value: up.value, pass: 'requests' }, ...(up.live ? [{ id: 'model', label: `Go on here with ${up.name}`, option: up.option, value: up.value }] : [])] });
   }
   const down = neighbourModel(state, -1);
   if (!out.length && down && familyOf(state.context?.model ?? state.model) !== 'sonnet' && smallWork(state) && !working) {

@@ -5,7 +5,7 @@ import { useResource } from '../lib/hooks.mjs';
 import { useFeatures } from '../lib/features.mjs';
 import { overviewModel } from '../lib/model.mjs';
 import { toolMeters } from '../lib/model-home.mjs';
-import { ownSignals, haltTargets } from '../lib/model-control.mjs';
+import { ownSignals, haltTargets, bySeverity } from '../lib/model-control.mjs';
 import { PANELS, cleanSignal } from '../panels/index.mjs';
 import { toast } from './toast.mjs';
 
@@ -57,7 +57,7 @@ export function useControlSignals(ws) {
   const meters = m ? toolMeters(m.credits, usage.data) : [];
   const own = ownSignals({ workspace: ws.data, pending: m ? m.pending : 0, meters });
   const panels = fromPanels.filter((signal, i) => signal && shown(PANELS[i].feature));
-  return { signals: [...own, ...panels], meters, loading: ws.status === 'loading' || overview.status === 'loading', usageLoading: usage.status === 'loading' };
+  return { signals: bySeverity([...own, ...panels]), meters, loading: ws.status === 'loading' || overview.status === 'loading', usageLoading: usage.status === 'loading' };
 }
 
 /**

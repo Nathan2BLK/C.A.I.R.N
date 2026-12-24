@@ -51,6 +51,8 @@ test('portability panel: a tool without the team is counted and does not ring, a
   const m = portabilityModel(report);
   assert.deepEqual([m.ready, m.tools.length, m.absent, m.signal], [1, 2, ['Kiro'], null]);
   assert.equal(m.headline, 'Your team is in 1 of 2 tools');
+  Object.assign(report.tools[2], { ignored: true });
+  assert.deepEqual([portabilityModel(report).absent, portabilityModel(report).leftAlone], [[], ['Kiro']]);
   const none = portabilityModel({ tools: [] });
   assert.deepEqual([none.headline, none.rows.length, none.signal], ['No AI tool found on this computer', 0, null]);
   assert.equal(portabilityModel(null).tools.length, 0);

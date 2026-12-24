@@ -78,7 +78,12 @@ test('updates are proposed, never imposed: the update window only reads, install
   ]);
   const updates = read(tauriDir, 'src', 'updates.rs');
   // The only call that installs is behind the install_update command (the user's click).
-  assert.equal((updates.match(/\binstall\(&/g) ?? []).length, 1);
+  assert.equal((updates.match(/(?<!deb::)\binstall\(&/g) ?? []).length, 1);
+  // A .deb is installed by the same click, from inside that install, and only after its signature is checked.
+  assert.equal((updates.match(/deb::install\(/g) ?? []).length, 1);
+  assert.equal((updates.match(/return install_deb\(/g) ?? []).length, 1);
+  assert.match(updates, /async fn install_deb[\s\S]*?match found\.verify\(&bytes\) \{\s*Ok\(\(\)\) =>[^\n]*deb::install\(&bytes\)/);
+  assert.doesNotMatch(read(tauriDir, 'src', 'deb.rs').replace(/^\/\/!.*$/gm, ''), /sudo|zenity|kdialog/, 'only the system asks for the password');
   assert.match(updates, /pub fn install_update[\s\S]*?install\(&app\)/);
   assert.doesNotMatch(updates, /download_and_install/);
   assert.equal(conf.bundle.windows.allowDowngrades, true, 'an older installer may replace a newer version');

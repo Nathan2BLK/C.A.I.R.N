@@ -982,8 +982,8 @@ export async function runAction(name, body, hub) {
     if (typeof body.path !== 'string' || !body.path || body.path.length > 1024) bad('path is required: the note, as the list gives it');
     const { root, plan } = data.brainNoteChecked(body.path);
     if (preview) return { status: 200, notes: [], data: { action: name, preview: true, plan, command: plan.command, writes: [plan.path] } };
-    // A note with another field to fix first is refused by the same checks as `cairn brain set`: said, not a crash.
-    try { setBrainNote(root, plan.path, [plan.set]); } catch (error) { throw new HubError(409, 'refused', `The note was not changed: ${error.message}`); }
+    // Only a date is added: what the note already lacked (a source, say) is for the garden, not a reason to refuse.
+    try { setBrainNote(root, plan.path, [plan.set], { keepFindings: true }); } catch (error) { throw new HubError(409, 'refused', `The note was not changed: ${error.message}`); }
     data.invalidate('brain');
     return { status: 200, notes: [], data: { action: name, preview: false, result: { path: plan.path, title: plan.title } } };
   }

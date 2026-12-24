@@ -21,7 +21,9 @@
 //                                                        no cwd: a chat, in an empty folder Cairn makes for it
 //                                                        place "copy": on a separate copy of cwd (a git worktree); copy: <id> reuses one
 //   GET  /api/workspace/sessions/<id>/copy               what the session's separate copy holds (files not brought back yet)
-//   POST /api/workspace/sessions/<id>/copy               { action: "bring", confirm } applies the copy's work to the folder, all or nothing
+//   GET  /api/workspace/sessions/<id>/review?path=       the waiting files with their sizes, or one file's change as lines (secrets masked)
+//   POST /api/workspace/sessions/<id>/copy               { action: "bring", paths, seen, confirm } applies the copy's work, or the files in
+//                                                          paths, to the folder, all or nothing (409 copy_moved when it is no longer what was seen)
 //                                                          (409 copy_needs_look until confirm when files there steer a tool)
 //                                                        | { action: "remove", discard }: refused (409 copy_has_work) while work was
 //                                                          not brought back, unless discard is true
@@ -32,6 +34,7 @@
 //                                                          tool's own options (model, effort, speed, mode) mid-session
 //                                                        | switch { tool, text, agent }: carry the conversation on in another tool
 //                                                        | switch { fresh: true, text, option }: again in the same tool, with an empty context
+//                                                          pass: 'requests' with either: told the person's requests, not the answers
 import { workspaceTools, PERMISSION_LEVELS } from '../workspace/tools.mjs';
 import { FULL_TRUST_MINUTES } from '../workspace/autonomy.mjs';
 import { normalizeRules, rulesProblem } from '../../hub/ui/lib/autonomy-rules.mjs';
@@ -40,6 +43,7 @@ import { WorkspaceError, WorkspaceManager } from '../workspace/manager.mjs';
 import { workPlaces } from '../workspace/copies.mjs';
 import { openPath, OPEN_WAYS } from '../support/open.mjs';
 import { compareRoutes } from './compare-routes.mjs';
+import { MAX_COPY_FILES } from '../workspace/copies.mjs';
 import { LANDING_ID } from '../workspace/landings.mjs';
 import { CREATION_ID, CREATION_KINDS } from '../workspace/creations.mjs';
 import { PROJECT_ID } from '../workspace/projects.mjs';
@@ -216,11 +220,21 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
         envelope(res, 'workspace/proof', { data: ensure().proof(id, { turn: turn === null ? null : Number(turn) }) });
         return true;
       }
+      if (verb === 'review') {
+        if (method !== 'GET') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
+        envelope(res, 'workspace/review', { data: ensure().copyReview(id, { path: params.get('path') }) });
+        return true;
+      }
       if (verb === 'copy') {
         if (method === 'GET') { envelope(res, 'workspace/copy', { data: ensure().copy(id) }); return true; }
         if (method !== 'POST') throw new HubError(405, 'method_not_allowed', `${method} is not allowed on ${path}`);
         const body = await readBody(req);
-        if (body.action === 'bring') envelope(res, 'workspace/copy', { data: ensure().bringBack(id, { confirm: body.confirm === true }) });
+        if (body.action === 'bring') {
+          const { paths = null, seen = null } = body;
+          if (paths !== null && (!Array.isArray(paths) || !paths.length || paths.length > MAX_COPY_FILES || paths.some((p) => typeof p !== 'string' || !p))) throw new HubError(400, 'invalid_paths', 'paths must be a list of files from the review.');
+          if (seen !== null && !/^[0-9a-f]{40,64}$/.test(seen)) throw new HubError(400, 'invalid_seen', 'seen must be the tree of a review.');
+          envelope(res, 'workspace/copy', { data: ensure().bringBack(id, { paths, seen, confirm: body.confirm === true }) });
+        }
         else if (body.action === 'remove') envelope(res, 'workspace/copy', { data: ensure().removeCopy(id, { discard: body.discard === true }) });
         else throw new HubError(400, 'invalid_action', 'action must be "bring" or "remove".');
         return true;
@@ -236,8 +250,8 @@ export function createWorkspaceRoutes({ home, userHome, env = process.env, manag
             : verb === 'stop' ? m.stop(id)
               : verb === 'continue' ? m.continue(id, { text: body.text })
                 : verb === 'settings' ? m.configure(id, { level: body.level ?? null, model: body.model ?? null, option: body.option ?? null, confirm: body.confirm === true })
-                  : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, fresh: body.fresh === true, option: body.option ?? null, ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
-                  : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, fresh: body.fresh === true, option: body.option ?? null, ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
+                  : verb === 'switch' && body.preview === true ? m.switchTool(id, { tool: body.tool, preview: true, fresh: body.fresh === true, option: body.option ?? null, pass: body.pass ?? 'all', ...(body.agent === undefined ? {} : { agent: body.agent || null }) })
+                  : verb === 'switch' ? { session: m.switchTool(id, { tool: body.tool, text: body.text, fresh: body.fresh === true, option: body.option ?? null, pass: body.pass ?? 'all', ...(body.agent === undefined ? {} : { agent: body.agent || null }) }) }
                     : m.forget(id, { discard: body.discard === true });
       envelope(res, `workspace/${verb}`, { data });
       return true;

@@ -55,6 +55,8 @@
   .rail-group + .rail-group { padding-top: 6px; }
   .rail-item { gap: 0; padding-block: 3px; }
   .rail-icon { height: 22px; }
+  /* The count stays inside its own entry: higher, it would touch the name of the entry above. */
+  .rail-item .rail-badge { top: 0; right: -7px; height: 15px; }
 }
 /* Lower still: icons only; the name stays in the tooltip. */
 @media (max-height: 740px) { .rail-label { display: none; } }
@@ -248,6 +250,7 @@ a.chip:hover .chip-value, button.chip:hover .chip-value { text-decoration: under
 /* Series swatches for charts and per-tool meters: .swatch.series-1..4 */
 .swatch.series-1 { background: var(--series-1); } .swatch.series-2 { background: var(--series-2); }
 .swatch.series-3 { background: var(--series-3); } .swatch.series-4 { background: var(--series-4); }
+.swatch.series-5 { background: var(--series-5); }
 
 /* Checkbox: a 3 px square, accent when checked. Native input kept for keyboard and forms. */
 .check { position: relative; display: inline-flex; align-items: flex-start; gap: var(--p-space-3); cursor: pointer; }
@@ -518,6 +521,7 @@ textarea.input, textarea.field-input { height: auto; min-height: 72px; padding: 
 .meter-bar.series-2 .meter-fill { fill: var(--series-2); } .meter-bar.series-2 .meter-proj { stroke: var(--series-2); }
 .meter-bar.series-3 .meter-fill { fill: var(--series-3); } .meter-bar.series-3 .meter-proj { stroke: var(--series-3); }
 .meter-bar.series-4 .meter-fill { fill: var(--series-4); } .meter-bar.series-4 .meter-proj { stroke: var(--series-4); }
+.meter-bar.series-5 .meter-fill { fill: var(--series-5); } .meter-bar.series-5 .meter-proj { stroke: var(--series-5); }
 .meter-bar.tone-warn .meter-fill { fill: var(--warn-fill); } .meter-bar.tone-error .meter-fill { fill: var(--error); }
 .meter-bar.tone-attention .meter-fill { fill: var(--attention); }
 
@@ -679,6 +683,8 @@ textarea.input, textarea.field-input { height: auto; min-height: 72px; padding: 
 .diff-line.is-add .diff-mark, .diff-line.is-add code { color: var(--diff-add-ink); }
 .diff-line.is-del { background: var(--diff-del); }
 .diff-line.is-del .diff-mark, .diff-line.is-del code { color: var(--diff-del-ink); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--diff-del-ink) 50%, transparent); }
+.diff-more { color: var(--warn); font-family: var(--font-body); font-style: normal; font-size: var(--p-text-2xs); }
+.diff-notes { margin: 0; padding: 8px 12px; border-radius: var(--p-radius-md); background: var(--surface-2); color: var(--text); font-size: var(--p-text-xs); display: grid; gap: 4px; }
 .diff-empty { display: flex; align-items: center; gap: 8px; padding: var(--p-space-3) var(--p-space-4); border-radius: var(--p-radius-md); background: var(--surface-sunk); color: var(--text-2); font-size: var(--p-text-sm); }
 
 /* =========================================================

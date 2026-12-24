@@ -12,6 +12,7 @@ import { CHECKS, UNCHECKABLE, checkEnv, checkTool, readEvidence } from '../core/
 import { startFakeModel } from '../core/portability/fake-model.mjs';
 import { LEVELS, PORTABLE_TOOLS, PROMISES, START, TOOL_TITLE } from '../core/portability/promises.mjs';
 import { compareChecks, formatCheck, formatReport, isBroken, portabilityReport, readChecks, saveCheck } from '../core/portability/report.mjs';
+import { setToolIgnored } from '../core/tools/ignored.mjs';
 import { TOOL_IDS } from '../core/tools/presence.mjs';
 
 const FAKE = fileURLToPath(new URL('./fixtures/portability/fake-codex.mjs', import.meta.url));
@@ -150,6 +151,45 @@ test('report: a check replaces a claim, an update makes it old, and less than do
 
   assert.equal(saveCheck(home, { tool: 'codex', status: 'failed', at: 'x' }, program), null);
   assert.equal(readChecks(home).codex.current.version, '2.0.0', 'a failed check replaces nothing');
+});
+
+test('report: a tool installed but never started is on this computer', (t) => {
+  const home = join(folder(t), '.cairn');
+  const detect = () => ({ codex: { present: true }, copilot: { present: true } });
+  const report = portabilityReport({ home, env: {}, programs: () => null, detect });
+  assert.deepEqual(report.tools.filter(({ present }) => present).map(({ id }) => id).sort(), ['codex', 'copilot']);
+  const text = formatReport(report);
+  assert.doesNotMatch(text, /No AI tool was found/);
+  assert.match(text, /Codex was never started here, so Cairn installed nothing in it\. Start it once, then run `cairn install --apply`/);
+  assert.match(text, /The team is not installed here yet/, 'the others get their files without a first start');
+  assert.match(text, /^Not on this computer: (?!.*(Codex|Copilot))/m);
+});
+
+test('report: looking for the tools starts no program', (t) => {
+  const seen = [];
+  portabilityReport({ home: join(folder(t), '.cairn'), env: {}, programs: () => null, detect: (options) => { seen.push(options); return {}; } });
+  assert.deepEqual([seen.length, seen[0].uninstallNames, seen[0].realProfile], [1, [], false]);
+});
+
+test('report and check: a tool the person leaves alone is not shown and never started', async (t) => {
+  const user = folder(t);
+  const home = join(user, '.cairn');
+  mkdirSync(join(user, '.codex'));
+  setToolIgnored('codex', true, { home, env: {} });
+  const report = portabilityReport({ home, env: {}, programs: () => null });
+  assert.deepEqual(report.tools.filter(({ ignored }) => ignored).map(({ id, present }) => [id, present]), [['codex', false]]);
+  assert.match(formatReport(report), /^Left alone, as you asked: Codex\.$/m);
+  assert.doesNotMatch(formatReport(report), /^Not on this computer: .*Codex/m);
+
+  t.mock.method(console, 'log', () => {});
+  const errors = t.mock.method(console, 'error', () => {});
+  const started = [];
+  const seams = { env: {}, programs: () => program, check: async ({ tool }) => { started.push(tool); return check('applied', { tool }); } };
+  assert.equal(await runPortability(['check', '--home', home], seams), 0);
+  assert.deepEqual(started.sort(), Object.keys(CHECKS).filter((id) => id !== 'codex').sort());
+  assert.equal(await runPortability(['check', 'codex', '--home', home], seams), 1);
+  assert.equal(started.includes('codex'), false);
+  assert.match(errors.mock.calls.at(-1).arguments[0], /leave alone/);
 });
 
 test('report: a damaged file of checks counts as none', (t) => {

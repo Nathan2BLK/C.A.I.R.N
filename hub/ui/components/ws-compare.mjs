@@ -6,12 +6,13 @@ import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { apiMode, workspaceRequest } from '../lib/api.mjs';
 import { folderName, stateMeta } from '../lib/model-workspace.mjs';
 import { allOf, CHECK_WORDS, decisionWords, isMixed, kindLabel, picksOf, runCost, runName, runState, TASK_KINDS, timeWords } from '../lib/model-ws-compare.mjs';
+import { visible } from '../lib/visible-text.mjs';
 import { careWord } from '../lib/workspace-places.mjs';
 import { fmtInt, plural, relTime } from '../lib/format.mjs';
 import { useNow } from '../lib/hooks.mjs';
 import { Markdown } from './brain-markdown.mjs';
 import { Button } from './controls.mjs';
-import { DiffView } from './diff.mjs';
+import { ChangeNotes, DiffView } from './diff.mjs';
 import { Icon, Waymark } from './icons.mjs';
 import { Notice } from './page.mjs';
 import { EmptyState, ErrorState, Skeleton } from './states.mjs';
@@ -131,10 +132,8 @@ function Versions({ id, row, runs }) {
       const v = res.data.versions[run.key];
       return html`<div key=${run.key} class="wcmp-version">
         ${!v ? html`<p class="wcmp-untouched"><b>${runName(run)}</b> did not change this file.</p>`
-          : html`<${DiffView} changes=${[{ path: row.alike ? 'the same way in every result' : runName(run), op: OPS[v.change] ?? 'modify', lines: v.lines.map((l) => (l.type === 'gap' ? { type: 'ctx', text: '⋯' } : l)) }]} />
-            ${v.binary ? html`<p class="ws-chip-note">Not text: open it on the copy to look at it.</p>` : null}
-            ${v.cut ? html`<p class="ws-chip-note">${fmtInt(v.cut)} more lines: open the copy to read them.</p>` : null}
-            ${v.masked ? html`<p class="ws-chip-note">Something that looks like a secret is hidden here.</p>` : null}`}
+          : html`<${ChangeNotes} v=${v} />
+            <${DiffView} changes=${[{ path: row.alike ? 'the same way in every result' : runName(run), op: OPS[v.change] ?? 'modify', lines: v.lines.map((l) => (l.type === 'gap' ? { type: 'ctx', text: '⋯' } : l)) }]} />`}
       </div>`;
     })}
   </div>`;
@@ -156,7 +155,7 @@ function Files({ comparison: c, choice, setChoice, locked }) {
         const picked = choice[row.path] ?? null;
         return html`<div key=${row.path} role="rowgroup" class=${`wcmp-rowgroup ${open === row.path ? 'is-open' : ''}`}>
           <div role="row" class="wcmp-row">
-            <span role="cell" class="wcmp-file"><button type="button" aria-expanded=${String(open === row.path)} onClick=${() => setOpen(open === row.path ? null : row.path)}><${Icon} name=${open === row.path ? 'chevronDown' : 'chevronRight'} size=${13} /><code title=${row.path}>${row.path}</code></button>
+            <span role="cell" class="wcmp-file"><button type="button" aria-expanded=${String(open === row.path)} onClick=${() => setOpen(open === row.path ? null : row.path)}><${Icon} name=${open === row.path ? 'chevronDown' : 'chevronRight'} size=${13} /><code title=${visible(row.path)}>${visible(row.path)}</code></button>
               ${row.care ? html`<span class="ws-copy-care">${careWord(row.care)}</span>` : null}${row.alike ? html`<span class="ws-tag">same in ${Object.keys(row.versions).length === runs.length ? 'all' : Object.keys(row.versions).length}</span>` : null}</span>
             ${runs.map((run) => {
               const v = row.versions[run.key];

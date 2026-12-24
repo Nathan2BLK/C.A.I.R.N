@@ -31,13 +31,53 @@ Fixed rules, in `contextAdvice`. Each has a test in `test/workspace-context.test
 |---|---|---|
 | Nearly full | 80 % of the room, or three messages left and 60 % | start fresh, or the tool's own summary |
 | Low-price copy expired | nothing sent for longer than the cache lasts, and at least 50,000 tokens | start fresh |
-| Steps keep failing | the last four steps or more of the turn failed, and a stronger model of a known family is offered | that model, here or at a fresh start |
+| Repairs do not work | the same check failed again after two rounds of changes, no better than before (below) | a stronger model or another tool, with fresh eyes; *Stop it* while the agent works |
+| Steps keep failing | the last four steps or more of the turn failed, and a stronger model of a known family is offered | that model with fresh eyes, or here |
 | Lighter model is enough | three short questions in a row with nothing edited or run, on Opus or Fable | a lighter model at a fresh start |
 | Heavy before a word | agents, skills, services and instruction files take 30,000 tokens or more | the packs, and the largest entries by name |
 
 Reading a cached conversation costs a tenth of the input price or less; writing it again costs 1.25 times (five
 minutes) or twice (one hour) the input price. Hence "at least 12 times". A change of model loses the cache too, so
 a lighter model is only offered at a fresh start.
+
+## When repairs do not work
+
+`repairRounds` (`hub/ui/lib/rounds.mjs`) looks at the checks of the current turn that `proof.mjs` recognises (tests,
+build, lint, types). It speaks when the same command failed at least three times, with a file changed between the
+runs, and the last run is no better than the one two rounds before: not fewer failures, not more tests passing. A run
+whose end is hidden does not count, a pass starts again from zero. Tests: `test/workspace-rounds.test.mjs`.
+
+Why these rules, from work published in 2026 (other models and benchmarks than yours; read, not measured by Cairn):
+
+- Two repair rounds bring 76 to 95 % of what repairing can bring ([2604.10508](https://arxiv.org/abs/2604.10508)).
+- In 1,184 failed runs, repairing the wrong problem and repeating the same approach made up 39 % and 29 % of the steps
+  wasted once the run could no longer succeed ([2607.09510](https://arxiv.org/abs/2607.09510)).
+- A weaker model handing over to a stronger one on SWE-bench Verified ([2608.24358](https://arxiv.org/abs/2608.24358)):
+  given the whole trajectory, the stronger model won back 47 % (Claude) and 36 % (GPT) of the gap between the two; given
+  only the request and the files as they were left, 64 % and 84 %. From a stronger model to a lighter one it is the
+  other way round, so *Start fresh* with a lighter model keeps passing the whole conversation.
+- What does **not** work: guessing early that a run will fail, or starting the same model again from nothing
+  ([2610.35971](https://arxiv.org/abs/2610.35971)). So Cairn waits for a check that really failed, proposes no restart
+  of the same model, and stops nothing by itself.
+
+What it does not see: a change made by a command instead of an edit, the same count of failures in different tests
+(it may be progress), a failure the agent never checks, and runs more than 400 entries of the conversation apart.
+
+## Which model before the first message
+
+Rules in `modelAdvice`, tests in `test/model-advice.test.mjs`. One session is one task, judged on the proof of its last
+answer. The kind of task is guessed from the words. In this order:
+
+| Advice | When |
+|---|---|
+| The one you keep | the person's own comparisons on the same task are clear (sign test, 5 %) |
+| A stronger model | three contradicted answers or more, and at least 40 % of those a check could judge |
+| A lighter model | five judged tasks or more, and the lower end of a 90 % Wilson interval of the proved share is 60 % or more (5 of 5, 6 of 7, not 5 of 6) |
+
+Two models are never ranked by how their tasks ended: hard tasks tend to go to stronger models, so the shares do not
+compare. Prices are shown only when both models have three tasks with a cost (Claude Code gives one). Limits: a session
+led by the Cairn coordinator counts for the coordinator's model, although other models did parts of the work; only the
+Claude families are known by name, so a GPT or Gemini model is only advised from the person's comparisons.
 
 ## What Cairn itself adds
 

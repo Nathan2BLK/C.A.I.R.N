@@ -357,7 +357,7 @@
     "models": null,
     "defaultAgent": null,
     "unit": "tokens",
-    "install": "Install the Codex CLI and its ACP adapter (`npm install -g @zed-industries/codex-acp`).",
+    "install": "Install the Codex CLI and its ACP adapter (`npm install -g @agentclientprotocol/codex-acp`).",
     "note": "Driven through the codex-acp adapter; a native app-server driver is planned.",
     "options": [],
     "optionsAt": null
@@ -865,6 +865,88 @@
     "queued": 0,
     "canContinue": true,
     "project": "pr-1a2b3c4d5e04"
+   },
+   {
+    "id": "ws-mock-rounds",
+    "tool": "claude-code",
+    "cwd": "C:\\Users\\you\\code\\trail-notes",
+    "title": "Two notes edited offline on the same day end up merged into one. Fix the sync and make the",
+    "status": "ready",
+    "agentName": null,
+    "agentActive": null,
+    "mode": "edits",
+    "from": null,
+    "to": null,
+    "model": "sonnet",
+    "toolSessionId": null,
+    "toolTitle": null,
+    "group": null,
+    "scratch": false,
+    "signedOut": false,
+    "place": null,
+    "source": null,
+    "trustUntil": null,
+    "startedAt": "@now(-16m)",
+    "updatedAt": "@now(-9m)",
+    "endedAt": null,
+    "turns": 1,
+    "agents": 1,
+    "calls": 6,
+    "files": 2,
+    "usage": {
+     "costUsd": null,
+     "inputTokens": null,
+     "outputTokens": null,
+     "cacheReadTokens": null,
+     "cacheWriteTokens": null,
+     "contextUsed": null,
+     "contextSize": null
+    },
+    "live": true,
+    "context": {
+     "used": null,
+     "size": null,
+     "limit": null,
+     "percent": null,
+     "exact": false,
+     "model": null,
+     "turns": [
+      {
+       "turn": 1,
+       "used": null,
+       "percent": null,
+       "costUsd": null,
+       "summaries": 0
+      }
+     ],
+     "calledAt": null,
+     "cacheTtl": null,
+     "summaries": 0,
+     "since": 0,
+     "base": null,
+     "spent": null,
+     "parts": [],
+     "partsFrom": null
+    },
+    "pending": 0,
+    "question": null,
+    "last": "Two tests still fail. The dates are right now, so I would look at the rounding of the seconds next.",
+    "proof": null,
+    "rounds": {
+     "command": "npm test",
+     "kind": "test",
+     "runs": 3,
+     "repairs": 2,
+     "counts": {
+      "passed": 38,
+      "failed": 2
+     },
+     "callId": "x3"
+    },
+    "lastSeq": 19,
+    "queued": 0,
+    "canContinue": true,
+    "project": "pr-1a2b3c4d5e01"
    }
   ],
   "levels": [
@@ -883,7 +965,7 @@
     "named": true,
     "added": true,
     "color": "heather",
-    "sessions": 2,
+    "sessions": 3,
     "live": 1,
     "needs": 1,
     "lastAt": "@now(-5m)"

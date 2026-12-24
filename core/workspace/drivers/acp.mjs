@@ -11,9 +11,10 @@ import { editsAllowed } from '../../security/edit-scope.mjs';
 import { assertArgv } from '../argv-values.mjs';
 import { parseJson } from '../../fs/json.mjs';
 import { isSignedOutError } from '../signed-out.mjs';
+import { codexSettingsWarnings } from '../codex-settings.mjs';
 import { createCallNotes, onlyOpensPages } from '../pages.mjs';
 import { kiroContextPercent } from '../../../hub/ui/lib/context-model.mjs';
-import { clipOutput, exitOf, OUTPUT_CAP } from '../clip-output.mjs';
+import { clipOutput, exitOf, stepReport, OUTPUT_CAP } from '../clip-output.mjs';
 
 const COMMAND_CAP = 4000;
 const KNOWN_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other']);
@@ -90,6 +91,13 @@ export function mapConfigOptions(configOptions) {
   return out;
 }
 
+/** The mode the agent is in: `{ id, at }`, `at` being its config option when it has one, else null (session/set_mode). */
+export function currentMode(opened) {
+  const option = (Array.isArray(opened?.configOptions) ? opened.configOptions : []).find((one) => one?.category === 'mode' || one?.id === 'mode');
+  if (option) return { id: option.currentValue ?? null, at: option.id };
+  return { id: opened?.modes?.currentModeId ?? null, at: null };
+}
+
 /** Agents from before config options (Kiro's v2 engine) list models as `models.availableModels`. */
 export function legacyModelOption(models) {
   const list = Array.isArray(models?.availableModels) ? models.availableModels : [];
@@ -136,9 +144,9 @@ const inputName = (raw) => ['tool', 'toolName', 'tool_name', 'name'].map((key) =
 const agentOption = (configOptions) => (Array.isArray(configOptions) ? configOptions : []).find((option) => option?.id === 'agent' || /^_?agent$/.test(String(option?.category ?? ''))) ?? null;
 
 /**
- * @param {{ launch, tool: { id, name, args }, cwd, options: { level, agent, model, resume }, emit, spawnImpl?, env?, requestTimeoutMs? }} input
+ * @param {{ launch, tool: { id, name, args }, cwd, options: { level, agent, model, resume }, emit, spawnImpl?, env?, home?, requestTimeoutMs? }} input
  */
-export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnImpl, env = process.env, requestTimeoutMs = 120_000 }) {
+export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnImpl, env = process.env, home, requestTimeoutMs = 120_000 }) {
   // Agent, model and resume id go in session requests, not argv; they follow the same rules anyway.
   assertArgv({ agent: options.agent ?? null, model: options.model ?? null, resume: options.resume ?? null });
   const args = [...(tool.args ?? [])];
@@ -165,11 +173,15 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   const said = createCallNotes();
   let sessionOptions = []; // Cairn's shape
   let legacyModels = false; // the agent only knows session/set_model
+  let opening = true; // until the agent is in its asking mode, when the tool has one
+  let modeListed = false; // that mode is one of its config options, so each list it sends must say so again
   // Sub-agents. Copilot starts one with a tool call that names an agent type, then marks that agent's own calls
   // and messages with an id of its own (`_meta["github.com/copilot"].agentId`).
   const openAgents = new Map(); // tool call id -> { name, key: its own id once seen }
   const agentKeys = new Map(); // its own id -> tool call id
   const callCommands = new Map(); // tool call id -> the whole command it runs
+  const callTerminals = new Map(); // terminal id -> the tool call that shows it
+  const terminalExits = new Map(); // terminal id -> how it ended, when that came before its tool call
   const callAgents = new Map(); // tool call id -> the sub-agent that made it
   const agentFor = (update) => {
     const key = update?._meta?.['github.com/copilot']?.agentId;
@@ -183,8 +195,9 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     return free[0][0];
   };
 
+  // A tool with an `askingMode` (tools.mjs) never leaves it, so its modes are not a choice to show.
   const setOptions = (list, by = null) => {
-    sessionOptions = list;
+    sessionOptions = tool.askingMode ? list.filter((option) => option.category !== 'mode') : list;
     emit({ type: 'session.options', options: sessionOptions, ...(by ? { by } : {}) });
   };
 
@@ -243,11 +256,20 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         openAgents.set(id, { name: helper.agent_type, key: null });
         emit({ type: 'agent.started', id, parent: agent || 'main', name: helper.agent_type.slice(0, 80), description: typeof helper.description === 'string' ? helper.description.slice(0, 200) : null });
       }
-      if (opening) return;
     }
-    const output = textOf(update.content) || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
+    // A terminal the agent runs says how it ended on its own update (ACP v2 `terminal_update`): tie it to its call.
+    for (const part of Array.isArray(update.content) ? update.content : []) {
+      if (part?.type !== 'terminal' || typeof part.terminalId !== 'string') continue;
+      if (callTerminals.size > 500) callTerminals.clear();
+      callTerminals.set(part.terminalId, id);
+      if (terminalExits.has(part.terminalId)) { emit({ type: 'tool.update', id, exit: terminalExits.get(part.terminalId) }); terminalExits.delete(part.terminalId); }
+    }
+    if (opening) return;
     // `exit`: how the command ended, only when the tool says it (many mark a call completed whatever its exit status).
-    const exit = exitOf(update.rawOutput);
+    // Read from what the step reported, in the shapes the tools use (clip-output.mjs); never from an approval.
+    const report = stepReport({ text: textOf(update.content), raw: update.rawOutput, meta: update._meta, tool: tool.id });
+    const output = report.output || (update.rawOutput != null ? inputSummary(update.rawOutput) : '');
+    const exit = report.exit;
     emit({ type: 'tool.update', id, status: STATUS[update.status] ?? undefined, title: update.title ?? undefined,
       output: output ? clipOutput(output) : undefined, ...(exit === null ? {} : { exit }), outputChars: output.length > OUTPUT_CAP ? output.length : undefined, locations: pathsOf(update.locations) });
     if (openAgents.has(id) && (update.status === 'completed' || update.status === 'failed')) {
@@ -263,6 +285,15 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'agent_thought_chunk': case 'agent_thought': chunk('thought', update.content, update.messageId, agentFor(update)); break;
       case 'tool_call': toolCall(update, true); break;
       case 'tool_call_update': toolCall(update, false); break;
+      case 'terminal_update': {
+        const exit = exitOf({ exitStatus: update.exitStatus });
+        if (exit === null || typeof update.terminalId !== 'string') break;
+        const callId = callTerminals.get(update.terminalId);
+        if (callId) emit({ type: 'tool.update', id: callId, exit });
+        else { if (terminalExits.size > 500) terminalExits.clear(); terminalExits.set(update.terminalId, exit); }
+        break;
+      }
+      case 'terminal_output_chunk': break; // the live bytes of that terminal: the tool call carries what is kept
       case 'plan': case 'plan_update':
         emit({ type: 'plan', entries: (update.entries || []).map((entry) => ({ text: entry.content ?? entry.text ?? '', status: entry.status })) });
         break;
@@ -270,6 +301,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         emit({ type: 'usage', contextUsed: update.used, contextSize: update.size, ...(update.cost && update.cost.currency === 'USD' ? { costUsd: update.cost.amount } : {}) });
         break;
       case 'current_mode_update':
+        if (tool.askingMode && !loading && opening === false && update.currentModeId !== tool.askingMode) { leftAskingMode(); break; }
         emit({ type: 'notice', level: 'info', text: `Mode: ${update.currentModeId}` });
         break;
       case 'session_info_update': {
@@ -279,7 +311,10 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         break;
       }
       case 'config_option_update':
-        if (Array.isArray(update.configOptions)) setOptions(mapConfigOptions(update.configOptions));
+        if (Array.isArray(update.configOptions)) {
+          setOptions(mapConfigOptions(update.configOptions));
+          checkMode(update.configOptions);
+        }
         break;
       default: break; // available_commands_update, user_message_chunk
     }
@@ -324,17 +359,19 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         }
         auto = null;
       }
+      // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one,
+      // nor by a tool that keeps the answer in its own settings, beyond this session and its level (askingMode).
+      const shown = once(offered, options.level, why || each || tool.askingMode);
       emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, pagesOnly, title, detail: where.length ? where.join('\n') : null,
         command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null,
-        // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one.
-        options: once(offered, options.level, why || each), risk, why });
+        options: shown, risk, why });
       if (auto) {
         write({ id: msg.id, result: { outcome: { outcome: 'selected', optionId: auto.option.id } } });
         emit({ type: 'permission.resolved', id, optionId: auto.option.id, outcome: auto.outcome, by: 'cairn', why: auto.why });
         if (answer === 'ask') emit({ type: 'notice', level: 'info', text: `${auto.why} (${title})` });
         return;
       }
-      permissions.set(id, { rpcId: msg.id, options: offered });
+      permissions.set(id, { rpcId: msg.id, options: shown });
       return;
     }
     // Not offered by Cairn (no fs or terminal capability): say so, so the agent uses its own tools.
@@ -399,6 +436,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     emit({ type: 'session.info', toolSessionId: sessionId, version: init.agentInfo?.version ?? null, model: options.model ?? null, modes,
       capabilities: Object.keys(agentCaps).filter((key) => agentCaps[key] && key !== '_meta') });
     if (options.agent) opened = await startAs(options.agent, opened);
+    if (tool.askingMode) opened = await holdAskingMode(opened);
     // What the person can choose in this session, then the choices made before it started.
     const legacy = Array.isArray(opened?.configOptions) ? null : legacyModelOption(opened?.models);
     legacyModels = Boolean(legacy);
@@ -444,6 +482,47 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     return after;
   }
 
+  /**
+   * Put the agent in the mode where it asks before each change, and check that it is there: Cairn's levels answer
+   * requests, so they need them. No such mode, or an agent that stays elsewhere: the session does not start.
+   */
+  async function holdAskingMode(opened) {
+    const now = currentMode(opened);
+    let after = opened;
+    if (now.id !== tool.askingMode) {
+      try {
+        if (now.at) {
+          const result = await request('session/set_config_option', { sessionId, configId: now.at, value: tool.askingMode }, { timeoutMs: 30_000 });
+          after = { ...opened, configOptions: result?.configOptions ?? [] };
+          if (currentMode(after).id !== tool.askingMode) throw new Error('it stayed in another mode');
+        } else {
+          if (!opened?.modes?.availableModes?.some((mode) => mode.id === tool.askingMode)) throw new Error('it offers no such mode');
+          await request('session/set_mode', { sessionId, modeId: tool.askingMode }, { timeoutMs: 30_000 });
+        }
+      } catch (error) {
+        throw new Error(`${tool.name} could not be set to ask before it changes something (${error.message}), so Cairn did not start this session. ${tool.install}`);
+      }
+    }
+    modeListed = currentMode(after).at !== null;
+    opening = false;
+    return after;
+  }
+
+  /** Each list of options the agent sends says its mode: another one, or none any more, ends the session. */
+  function checkMode(configOptions) {
+    if (!tool.askingMode || loading || opening) return;
+    const now = currentMode({ configOptions });
+    if (now.at === null ? modeListed : now.id !== tool.askingMode) leftAskingMode();
+  }
+
+  /** The agent left the asking mode on its own: what it does next would not come to Cairn, so the session stops. */
+  function leftAskingMode() {
+    if (ended || stopping) return;
+    emit({ type: 'notice', level: 'error', text: `${tool.name} stopped asking before it changes something, so Cairn stopped this session.` });
+    stopping = true;
+    stopTree(child);
+  }
+
   async function setOption(id, value, by) {
     const option = sessionOptions.find((o) => o.id === id);
     if (!option) throw new Error(`${tool.name} does not offer "${id}" in this session.`);
@@ -456,6 +535,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     const result = await request('session/set_config_option', { sessionId, configId: id, value }, { timeoutMs: 30_000 });
     // The answer is the whole list: one change can alter the others (a model changes the effort levels).
     setOptions(Array.isArray(result?.configOptions) ? mapConfigOptions(result.configOptions) : sessionOptions.map((o) => (o.id === id ? { ...o, value } : o)), by);
+    if (Array.isArray(result?.configOptions)) checkMode(result.configOptions);
   }
 
   // `brief`: what an earlier conversation said, sent with the message and kept apart from the person's words.
@@ -465,6 +545,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     emit({ type: 'turn.started', turn, text });
     try {
       await ready;
+      if (stopping) return; // stopped while it was opening: the message must not reach it
       const result = await request('session/prompt', { sessionId, prompt: [{ type: 'text', text: brief ? `${brief}\n\n${text}` : text }] }, { timeoutMs: 0 });
       closeStream();
       const usage = result.usage || {};
@@ -491,6 +572,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     start() {
       child = spawnLaunch(launch, args, { cwd, env, spawnImpl });
       emit({ type: 'session.started', tool: tool.id, cwd, command, agentName: options.agent ?? null, mode: options.level ?? 'ask', until: options.until ?? null, model: options.model ?? null, resumed: Boolean(options.resume) });
+      if (tool.id === 'codex') for (const text of codexSettingsWarnings({ cwd, env, home })) emit({ type: 'notice', level: 'warn', text });
       readLines(child.stdout, onLine);
       readLines(child.stderr, (line) => { stderr.push(line); if (stderr.length > 30) stderr.shift(); });
       child.stdin.on('error', () => {});

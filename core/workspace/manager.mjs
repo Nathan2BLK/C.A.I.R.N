@@ -13,7 +13,7 @@ import { createAcpDriver } from './drivers/acp.mjs';
 import { createClaudeDriver } from './drivers/claude-code.mjs';
 import { displayCommand, resolveLaunch } from './launch.mjs';
 import { defaultAgent, PERMISSION_LEVELS, toolById } from './tools.mjs';
-import { handover } from './handover.mjs';
+import { handover, PASSES } from './handover.mjs';
 import { assess, decide, FULL_TRUST_MINUTES, seenAfter } from './autonomy.mjs';
 import { normalizeWorkspacePrefs } from '../../hub/ui/lib/workspace-prefs.mjs';
 import { memory, processes, weigh } from './machine.mjs';
@@ -23,7 +23,8 @@ import { validAgent, validModel, validOptionValue, validToolSessionId } from './
 import { rememberToolOptions } from './options.mjs';
 import { isInside, realPathOf } from '../security/real-path.mjs';
 import { parseJson } from '../fs/json.mjs';
-import { COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, workPlaces } from './copies.mjs';
+import { changedFiles, COPY_ID, CopyError, copyNotes, copyStatus, createCopy, getCopy, inspectSource, linkSession, listCopies, removeCopy, tidyCopies, treeOf, workPlaces } from './copies.mjs';
+import { diffLines, lineCounts } from './copy-diff.mjs';
 import { bringBack, land, lastLandingOf, landingView, putBackLanding, undoLanding } from './landings.mjs';
 import { ProjectStore, PROJECT_COLORS, PROJECT_ID, cleanName, projectFolder, projectId } from './projects.mjs';
 import { CreationIndex } from './creations.mjs';
@@ -610,7 +611,7 @@ export class WorkspaceManager {
       const meta = COPY_ID.test(String(copy)) ? getCopy(this.copiesDir, copy) : null;
       if (!meta || !existsSync(meta.path)) throw new WorkspaceError(409, 'copy_gone', 'That separate copy is no longer on this computer.');
       if ((realPathOf(meta.source) ?? meta.source) !== (realPathOf(source) ?? source)) throw new WorkspaceError(409, 'copy_mismatch', 'That copy was made from another folder.');
-      return { place: 'copy', copy: { id: meta.id, cwd: meta.cwd, existing: true }, notes: [`Works on the separate copy already made for this work (${meta.branch}).`] };
+      return { place: 'copy', copy: { id: meta.id, cwd: meta.cwd, existing: true }, notes: [`Works on the separate copy already made for this work.`] };
     }
     const inspected = inspectSource(source);
     if (!inspected.ok) throw new WorkspaceError(409, inspected.code, inspected.why);
@@ -673,14 +674,16 @@ export class WorkspaceManager {
    * (handover.mjs), with the person's next message. Same approvals.
    * `fresh`: the same tool and agent with an empty context, when the conversation has grown too long to be worth
    * sending again. It keeps the model and settings chosen here; `option` changes one of those the tool offered.
+   * `pass`: what the next one is told, 'all' that was said or the person's 'requests' only (handover.mjs).
    */
-  switchTool(id, { tool: toolId, text, agent, preview = false, fresh = false, option = null } = {}) {
+  switchTool(id, { tool: toolId, text, agent, preview = false, fresh = false, option = null, pass = 'all' } = {}) {
     const rec = this.#record(id);
     const { state } = rec;
     const tool = toolById(fresh ? toolId ?? state.tool : toolId);
     if (!tool) throw new WorkspaceError(400, 'unknown_tool', `Unknown tool ${String(toolId).slice(0, 40)}.`);
     if (!preview && (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_IN)) throw new WorkspaceError(400, 'invalid_text', `Write a message of at most ${MAX_TEXT_IN} characters.`);
     if (fresh && tool.id !== state.tool) throw new WorkspaceError(400, 'not_fresh', 'A fresh start stays in the same tool. To change tools, leave fresh out.');
+    if (!PASSES.includes(pass)) throw new WorkspaceError(400, 'invalid_pass', 'pass is "all" or "requests".');
     if (option !== null && !fresh) throw new WorkspaceError(400, 'invalid_option', 'option goes with fresh: true.');
     const choices = fresh ? this.#freshChoices(rec, option) : null;
     const as = agent !== undefined ? agent : fresh ? (state.agentActive === false ? null : state.agentName ?? null) : defaultAgent(tool, { home: this.home });
@@ -689,13 +692,13 @@ export class WorkspaceManager {
     const from = toolById(state.tool)?.name ?? state.tool;
     const isChat = Boolean(state.scratch || rec.meta.scratch);
     const owner = rec.meta.scratchOf ?? state.id;
-    const brief = handover(state, { from, before: this.#earlierParts(state), fresh });
+    const brief = handover(state, { from, before: this.#earlierParts(state), fresh, pass });
     // A conversation on a separate copy goes on in the other tool on the same copy, never in the person's folder.
     const onCopy = this.#isCopySession(rec);
     const where = onCopy ? { cwd: rec.meta.source ?? state.source, place: 'copy', copy: rec.meta.copy ?? state.id } : { cwd: state.cwd, place: 'folder', copy: null };
     if (preview) {
       this.plan({ tool: tool.id, cwd: isChat ? null : where.cwd, agent: as, place: where.place, copy: where.copy }); // is the tool there, is the folder (or the copy) still fine
-      return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan } : null };
+      return { preview: true, tool: tool.id, name: tool.name, agent: as, brief: brief?.text ?? null, passed: brief ? { messages: brief.messages, left: brief.left, cut: brief.cut, files: brief.files, plan: brief.plan, answers: brief.answers, check: brief.check } : null };
     }
     return this.start({
       tool: tool.id, cwd: isChat ? null : where.cwd, text, level: state.mode === 'full' ? 'ask' : state.mode ?? 'ask',
@@ -742,7 +745,7 @@ export class WorkspaceManager {
     const common = { launch, cwd, options: { ...options, turn: rec.state.turn, rules: rec.rules, judge: (request) => this.#judge(rec, request) }, emit, env: this.env, ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}) };
     return tool.protocol === 'claude-stream'
       ? createClaudeDriver(common)
-      : createAcpDriver({ ...common, tool: { ...tool, commandName: tool.commands[0] } });
+      : createAcpDriver({ ...common, home: this.home, tool: { ...tool, commandName: tool.commands[0] } });
   }
 
   /** Continue an ended session in its tool (Claude Code --resume, ACP session/load). */
@@ -880,13 +883,36 @@ export class WorkspaceManager {
   }
 
   /**
-   * Apply the copy's work to the person's folder (all or nothing). Never while the agent is mid-turn, and
+   * What the person reads before bringing work back: every waiting file with its lines added and removed, or
+   * with `path` that file's change as lines (against what is already in the folder). `tree` names the exact
+   * state read; given back to bringBack as `seen`, nothing else can land.
+   */
+  copyReview(id, { path = null } = {}) {
+    const { copy } = this.#sessionCopy(id);
+    const { status, from } = this.#copyCall(() => ({ status: copyStatus(copy), from: copy.brought?.tree ?? treeOf(copy, copy.base) }));
+    if (!status.exists) throw new WorkspaceError(409, 'copy_gone', 'The separate copy is no longer on this computer.');
+    if (!status.known) throw new WorkspaceError(409, 'copy_unreadable', `Cairn could not read the copy (${status.why}).`);
+    const busy = this.#busyOn(copy);
+    if (path === null) {
+      const sizes = lineCounts(copy, from, status.tree);
+      // `version` tells two states of a file apart, so a choice made on one is not kept for another.
+      const versions = new Map(changedFiles(copy, from, status.tree, { objects: true }).map((file) => [file.path, `${file.mode}-${file.oid}`]));
+      return { tree: status.tree, busy, files: status.files.map((file) => ({ ...file, ...(sizes.get(file.path) ?? { add: 0, del: 0 }), version: versions.get(file.path) })), more: status.more, path: status.path };
+    }
+    const file = changedFiles(copy, from, status.tree, { objects: true }).find((row) => row.path === path);
+    if (!file) throw new WorkspaceError(404, 'not_on_copy', 'That file is not among the changes waiting on this copy any more.');
+    const { mode, oid, ...shown } = file;
+    return { tree: status.tree, busy, file: { ...shown, version: `${mode}-${oid}`, ...diffLines(copy, from, status.tree, path) } };
+  }
+
+  /**
+   * Apply the copy's work, or the files in `paths`, to the person's folder (all or nothing). Never while the agent is mid-turn, and
    * only with `confirm` when the work holds files that steer a tool or links (409 copy_needs_look names them).
    */
-  bringBack(id, { confirm = false } = {}) {
+  bringBack(id, { paths = null, seen = null, confirm = false } = {}) {
     const { copy } = this.#sessionCopy(id);
     if (this.#busyOn(copy)) throw new WorkspaceError(409, 'copy_busy', 'The agent is still working on the copy. Wait for it to finish its turn, or stop it, then bring the work back.');
-    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, id: copy.id, confirm: confirm === true, now: this.now }));
+    const result = this.#copyCall(() => bringBack({ copiesDir: this.copiesDir, landingsDir: this.landingsDir, id: copy.id, paths, seen, confirm: confirm === true, now: this.now }));
     return { brought: result.brought, files: result.files, landing: result.landing, undoWhy: result.undoWhy, copy: { ...result.status, busy: false, landing: result.landing } };
   }
 

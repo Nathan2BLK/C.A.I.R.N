@@ -2,7 +2,7 @@
 // (core/brain/lessons.mjs), the queue and the person's yes (core/learn/learn.mjs), what comes back at the start of
 // a session (cairn hook session-start) and the hub's route and actions.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { homedir } from 'node:os';
@@ -116,6 +116,20 @@ test('learn: off by default, and nothing is read while it is off', (t) => {
   const result = look(box, { on: false });
   assert.deepEqual([result.on, result.messages, result.found], [false, 0, 0]);
   assert.ok(!existsSync(learnPath(box.home)), 'nothing is written either');
+});
+
+test('learn: only regular session files are read; a pipe in their place does not hold the look', { skip: process.platform === 'win32', timeout: 10_000 }, (t) => {
+  const box = sandbox(t);
+  claude(box, 'one', [line(LESSON, 100)]);
+  for (const name of [join(box.roots.copilot, 'cp', 'events.jsonl'), join(box.roots.kiro, 'ws', 'k1', 'session.json'), join(box.roots.kiro, 'ws', 'k1', 'messages.jsonl')]) {
+    mkdirSync(join(name, '..'), { recursive: true });
+    execFileSync('mkfifo', [name]);
+  }
+  // In a process of its own: a read that waits would hold this one too, and no timeout could end it.
+  const script = `import { typedMessages } from ${JSON.stringify(new URL('../core/transcripts/typed.mjs', import.meta.url).href)};
+    const { messages } = typedMessages(${JSON.stringify({ roots: box.roots, home: box.home })});
+    console.log(messages.length);`;
+  assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 8_000 }).trim(), '1');
 });
 
 test('learn: the same lesson said in two sessions is one proposal, seen twice, and a second look counts nothing again', (t) => {
@@ -289,4 +303,38 @@ test('hub: the route asks for the token, the actions preview first, and "still t
   assert.equal((await call('POST', '/api/actions/note-still-true', { note })).status, 200);
   assert.deepEqual(readFileSync(join(box.vault, note), 'utf8').split('\n').filter((row) => !before.includes(row)).length, 1);
   assert.equal((await call('POST', '/api/actions/learn-clear', {})).status, 200, 'the queue can be emptied while learning is off');
+});
+
+test('the rules read hurried typing and pass over one-off remarks', () => {
+  for (const text of ['dont use tabs in the config files, spaces only', 'evite de creer des fichiers sans me demander', 'i want short answers wen you explain code']) assert.ok(lessonOf(text), text);
+  for (const text of ['never mind i found the file already', 'attention je vais redemarrer la machine', 'put the title in blue not in red']) assert.equal(lessonOf(text), null, text);
+  assert.equal(lessonOf('dont je parle dans le fichier de config'), null, 'the French "dont" is not "don\'t"');
+});
+
+// Invented messages, written by someone who had not seen the rules. When they were first measured the rules scored
+// 0.67 right and 0.48 found. The floors catch a step back; tuning on these messages makes the figures mean nothing,
+// so measure a change on new ones.
+test('the proposals stay as good as measured, in English and in French', () => {
+  for (const [language, floors] of Object.entries({ en: { right: 0.62, found: 0.43 }, fr: { right: 0.64, found: 0.44 } })) {
+    const messages = JSON.parse(readFileSync(new URL(`./fixtures/lessons/${language}.json`, import.meta.url), 'utf8'));
+    let [proposed, right, found, lasting] = [0, 0, 0, 0];
+    for (const message of messages) {
+      const finds = lessonsIn(message.text).lessons.map(({ text }) => text);
+      const same = (left, right_) => left.includes(right_) || right_.includes(left) || sameLesson(lessonWords(left), lessonWords(right_));
+      proposed += finds.length;
+      right += finds.filter((find) => message.lasting.some((expected) => same(find, expected))).length;
+      lasting += message.lasting.length;
+      found += message.lasting.filter((expected) => finds.some((find) => same(find, expected))).length;
+    }
+    const figures = `${language}: ${right}/${proposed} right, ${found}/${lasting} found`;
+    assert.ok(right / proposed >= floors.right, figures);
+    assert.ok(found / lasting >= floors.found, figures);
+  }
+});
+
+test('lessons: a message with a very long run of spaces is read in no time', () => {
+  const started = performance.now();
+  lessonsIn(`we never use tabs${' '.repeat(40_000)}x`);
+  assert.ok(performance.now() - started < 2_000);
+  assert.deepEqual(lessonsIn('fix the header,    btw we never use tabs in this project').lessons.map(({ text }) => text), ['btw we never use tabs in this project']);
 });

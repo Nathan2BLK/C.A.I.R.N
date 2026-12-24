@@ -289,6 +289,25 @@ export function remindersFor({ home, vault, cwd = null }) {
   return out;
 }
 
+/**
+ * Where each note set to come back stands on this computer, without reading the rest of the brain: 'on' (the
+ * text agreed to), 'changed' (edited since: it waits for a yes), 'shared', 'other-brain', or why it is held back.
+ * @returns {{ note: string, state: string }[]}
+ */
+export function reminderStates({ home, vault }) {
+  const wanted = readLearn(home).kept.filter(({ remind, brain }) => remind && brain === 'own');
+  if (!wanted.length) return [];
+  const shared = collaborationOf(vault) === 'shared';
+  const vaultId = loadVaultConfig(vault).vault_id ?? null;
+  return wanted.map((entry) => {
+    if (shared) return { note: entry.note, state: 'shared' };
+    if (entry.vault !== vaultId) return { note: entry.note, state: 'other-brain' };
+    let note = null;
+    try { note = readRule(vault, entry.note); } catch { /* unreadable counts as missing */ }
+    return { note: entry.note, state: heldBack(note) ?? (fingerprint(note) === entry.print ? 'on' : 'changed') };
+  });
+}
+
 /** Say yes to a note as it is now, or stop it coming back. `note` names it by its path in your own brain. */
 export function setReminder({ home, vault, note: path, on }, { now = new Date() } = {}) {
   if (typeof path !== 'string' || !path) throw new LearnError('invalid_arguments', 'note is required');

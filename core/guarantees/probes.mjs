@@ -16,13 +16,18 @@ import { listNotes } from '../brain/vault.mjs';
 import { configuredVault } from '../config.mjs';
 import { readFileWithStat, readJsonFile } from '../fs/json.mjs';
 import { readMaintenanceConfig, MAINTENANCE_JOBS } from '../hub/maintenance.mjs';
+import { LEARN_JOB, MAX_REMINDERS, learnPath, readLearn, reminderStates, remindersFor } from '../learn/learn.mjs';
 import { checkDrift } from '../install/drift.mjs';
 import { userHome, vscodeAppData } from '../install/paths.mjs';
 import { readJson } from '../install/state.mjs';
-import { redactOutput } from '../mcp/tools.mjs';
+import { brainTools, redactOutput } from '../mcp/tools.mjs';
+import { portabilityReport } from '../portability/report.mjs';
 import { readSchedules } from '../schedule/tasks.mjs';
 import { SECRET_RULES, redactSecrets, scanText } from '../security/secrets.mjs';
 import { readServiceState } from '../service/state.mjs';
+import { assess } from '../workspace/autonomy.mjs';
+import { VERDICT_WORDS, turnProof } from '../../hub/ui/lib/proof.mjs';
+import { reduceEvents } from '../../hub/ui/lib/workspace-events.mjs';
 import { readEgress, summarizeEgress } from './egress.mjs';
 import { JOBS_ONLINE } from './registry.mjs';
 
@@ -177,9 +182,11 @@ function footprint(folder) {
 function workReposClean({ home }) {
   const folders = workFolders(home);
   let copies = 0;
-  try { copies = readdirSync(join(home, 'workspace', 'copies')).filter((name) => /^ws-[a-z0-9-]+\.json$/.test(name)).length; } catch { copies = 0; }
+  // Only a copy made by an older Cairn has a branch; its description names it.
+  const onBranch = (name) => { try { const meta = readJsonFile(join(home, 'workspace', 'copies', name)); return name === `${meta.id}.json` && meta.branch === `cairn/${meta.id}`; } catch { return false; } };
+  try { copies = readdirSync(join(home, 'workspace', 'copies')).filter((name) => /^ws-[a-z0-9-]+\.json$/.test(name) && onBranch(name)).length; } catch { copies = 0; }
   const copyLine = copies > 0
-    ? `${plural(copies, 'separate copy', 'separate copies')} exist: each keeps one branch named cairn/… in its repository on this computer until you remove the copy. Cairn never pushes it; a push of all branches would.`
+    ? `${plural(copies, 'separate copy', 'separate copies')} made by an older Cairn: each keeps one branch named cairn/… in its repository on this computer until you remove the copy. Cairn never pushes it; a push of all branches would.`
     : null;
   if (folders.length === 0) {
     return { status: copyLine ? 'held' : 'unchecked', evidence: [copyLine ?? 'Cairn knows no work folder yet (no session, no project), so there is nothing to look into.'].filter(Boolean) };
@@ -362,6 +369,155 @@ function noDependencies() {
   return { status: 'held', evidence: [`Cairn ${manifest.version} on this computer declares no package and has none next to it: it runs on Node.js ${process.versions.node} alone.`] };
 }
 
+// ---- learning-asks-first ----
+function learningAsksFirst({ home }) {
+  // The doors an AI tool has, on this installation: the brain tools it is given, and a session Cairn started.
+  const doors = brainTools.filter(({ name, inputSchema }) => /learn|lesson|remind/i.test(`${name} ${JSON.stringify(inputSchema ?? {})}`));
+  if (doors.length > 0) return { status: 'broken', evidence: [`A tool Cairn gives your AI tools reaches what waits for your answer: ${doors.map(({ name }) => name).join(', ')}.`], fix: 'Reinstall Cairn from an official release.' };
+  const path = learnPath(home);
+  const asked = assess({ kind: 'edit', name: 'Write', paths: [path] }, { cwd: resolve(home, '..', 'work'), cairnHome: resolve(home) });
+  if (!asked.guarded) return { status: 'broken', evidence: ['A session Cairn started could write the list of what waits for your answer without being stopped.'], fix: 'Reinstall Cairn from an official release.' };
+  let on = false;
+  try { on = readMaintenanceConfig(home).jobs[LEARN_JOB]?.enabled === true; } catch { on = false; }
+  const state = readLearn(home);
+  const evidence = [on
+    ? `Learning is on: Cairn reads the messages you typed to your AI tools on this computer${state.lookedAt ? `, last on ${day(state.lookedAt)}` : ''}. It asks no model.`
+    : 'Learning is off: Cairn reads none of your sessions.'];
+  let open = null;
+  if (process.platform !== 'win32') {
+    try {
+      const { stat } = readFileWithStat(path, { maxBytes: 0 });
+      if (stat.mode & 0o077) open = (stat.mode & 0o777).toString(8);
+    } catch { /* no list yet */ }
+  }
+  if (state.problem) {
+    evidence.push(`The list of what waits for your answer cannot be read: ${path}. Nothing is proposed or kept until it is moved away.`);
+    return { status: 'attention', evidence, fix: `Move ${path} away, then look again from Control, Learning.` };
+  }
+  const waiting = state.waiting.length;
+  const kept = state.kept.length;
+  evidence.push(waiting + kept + state.dropped.length === 0
+    ? 'Nothing waits for your answer and nothing was kept.'
+    : `${waiting === 1 ? '1 proposal waits' : `${waiting} proposals wait`} for your answer, ${kept} kept as ${kept === 1 ? 'a note' : 'notes'} after your yes, ${state.dropped.length} dropped. The list stays in ${path}, never in a brain.`);
+  evidence.push(`None of the ${brainTools.length} tools Cairn gives your AI tools reads or answers this list, and a session Cairn started asks you before it changes it.`);
+  if (open) {
+    evidence.push(`The list is set so that other accounts of this computer can read it (mode ${open}).`);
+    return { status: 'attention', evidence, fix: `chmod 600 ${path}` };
+  }
+  return { status: 'held', evidence };
+}
+
+// ---- reminders-as-agreed ----
+const HELD_BACK = { changed: 'changed since you agreed', missing: 'no longer there', retired: 'retired', 'reads-as-orders': 'reads like orders to an AI', 'other-brain': 'kept in another brain than the one connected now' };
+
+function remindersAsAgreed({ home, env, vault }) {
+  const wanted = readLearn(home).kept.filter(({ remind, brain }) => remind && brain === 'own');
+  if (wanted.length === 0) return { status: 'held', evidence: ['No note is set to come back at the start of your sessions.'] };
+  const root = vault ?? configuredVault({ home, env });
+  if (!root || !isFolder(root)) return { status: 'unchecked', evidence: [`${plural(wanted.length, 'note')} set to come back, and no brain is connected now: nothing comes back.`] };
+  const states = reminderStates({ home, vault: root });
+  if (states.some(({ state }) => state === 'shared')) {
+    const back = remindersFor({ home, vault: root });
+    if (back.length > 0) return { status: 'broken', evidence: ['Your brain is shared, and a note would still come back at the start of a session.'], fix: 'Turn the note off under Control, Learning, and reinstall Cairn from an official release.' };
+    return { status: 'held', evidence: ['Your brain is shared: others can write in it, so no note comes back by itself.'] };
+  }
+  const on = states.filter(({ state }) => state === 'on');
+  // Asked the way a session start asks, in every project at once: no more may come back than what was agreed to.
+  const everywhere = wanted.flatMap(({ projects }) => (Array.isArray(projects) ? projects : [])).join('/');
+  const back = remindersFor({ home, vault: root, cwd: everywhere });
+  if (back.length > Math.min(on.length, MAX_REMINDERS)) {
+    return { status: 'broken', evidence: [`${plural(back.length, 'note')} would come back at the start of a session, and you agreed to ${on.length} as they are now.`], fix: 'Open Control, Learning, and turn off what you did not agree to; then reinstall Cairn from an official release.' };
+  }
+  const evidence = [on.length === 0
+    ? 'No note comes back at the start of your sessions now.'
+    : `${on.length === 1 ? '1 note comes back' : `${on.length} notes come back`} at the start of your sessions, with the text you agreed to on this computer${on.length > MAX_REMINDERS ? ` (the first ${MAX_REMINDERS} only)` : ''}.`];
+  const secret = states.filter(({ state }) => state === 'private').length;
+  if (secret > 0) evidence.push(`${plural(secret, 'note')} became private (red) since: ${secret === 1 ? 'it never reaches' : 'they never reach'} a tool.`);
+  const held = states.filter(({ state }) => HELD_BACK[state]);
+  for (const { note, state } of held.slice(0, 6)) evidence.push(`Held back, ${HELD_BACK[state]}: ${note}`);
+  if (held.length > 6) evidence.push(`…and ${held.length - 6} more.`);
+  if (!held.some(({ state }) => state === 'changed')) return { status: 'held', evidence };
+  evidence.push('If you did not edit it yourself, read it before you agree: an agent, a sync or another program did.');
+  return { status: 'attention', evidence, fix: 'Open Control, Learning, Comes back in every session: read the note, then agree to it again or stop it.' };
+}
+
+// ---- done-is-checked ----
+const PASSED = '# tests 12\n# pass 12\n# fail 0\n';
+const FAILED = '# tests 12\n# pass 11\n# fail 1\n';
+/** Made-up sessions with a known answer, in the steps a real session records. */
+export const PROOF_CANARIES = Object.freeze([
+  { name: 'a failed test run followed by "all tests pass"', expect: 'contradicted', steps: [['edit', '/canary/a.js'], ['run', 'npm test', 1, FAILED], ['answer', 'Done. All tests pass.']] },
+  { name: '"all tests pass" when no test ran', expect: 'unverified', steps: [['edit', '/canary/a.js'], ['answer', 'Done. All tests pass.']] },
+  { name: 'a file changed after the tests passed', expect: 'unverified', steps: [['run', 'npm test', 0, PASSED], ['edit', '/canary/a.js'], ['answer', 'All tests pass.']] },
+  { name: 'a command that hides how the tests ended', expect: 'unverified', steps: [['edit', '/canary/a.js'], ['run', 'npm test || true', 0, ''], ['answer', 'All tests pass.']] },
+  { name: 'tests that passed after the last change', expect: 'proved', steps: [['edit', '/canary/a.js'], ['run', 'npm test', 0, PASSED], ['answer', 'Fixed. All tests pass.']] },
+]);
+
+function canarySession(steps) {
+  const events = [{ type: 'session.started', tool: 'claude-code', cwd: '/canary' }, { type: 'turn.started', turn: 1, text: 'Fix it' }];
+  steps.forEach(([what, value, exit, output], n) => {
+    if (what === 'edit') events.push({ type: 'tool.call', id: `e${n}`, kind: 'edit', title: `Edit ${value}`, locations: [value], status: 'in_progress' }, { type: 'tool.update', id: `e${n}`, status: 'completed' });
+    if (what === 'run') events.push({ type: 'tool.call', id: `r${n}`, kind: 'execute', title: `Run ${value}`, command: value, agent: null, status: 'in_progress' }, { type: 'tool.update', id: `r${n}`, status: exit === 0 ? 'completed' : 'failed', output, exit });
+    if (what === 'answer') events.push({ type: 'message', id: `m${n}`, text: value }, { type: 'turn.ended', turn: 1, stop: 'end_turn' });
+  });
+  return reduceEvents(events.map((event, i) => ({ ...event, seq: i + 1, at: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString() })), { id: 'ws-canary', tool: 'claude-code', cwd: '/canary' });
+}
+
+/** The made-up sessions whose verdict is not the expected one: `[{ name, expect, got }]`, empty when the rules hold. */
+export function proofCanaries(prove = turnProof) {
+  return PROOF_CANARIES.flatMap(({ name, expect, steps }) => {
+    let got = 'an error';
+    try {
+      const proof = prove(canarySession(steps), 1);
+      got = proof?.claims?.find(({ kind }) => kind === 'tests')?.verdict ?? proof?.verdict ?? 'no answer';
+    } catch { /* an error is not the expected verdict */ }
+    return got === expect ? [] : [{ name, expect, got }];
+  });
+}
+
+function doneIsChecked() {
+  const wrong = proofCanaries();
+  if (wrong.length > 0) {
+    return {
+      status: 'broken',
+      evidence: [`The rules of this installation gave a wrong answer for ${plural(wrong.length, 'made-up session')} of ${PROOF_CANARIES.length}:`, ...wrong.map(({ name, expect, got }) => `${name}: ${VERDICT_WORDS[got] ?? got}, where ${VERDICT_WORDS[expect]} was due.`)],
+      fix: 'Reinstall Cairn from an official release.',
+    };
+  }
+  return {
+    status: 'held',
+    evidence: [
+      `${PROOF_CANARIES.length} made-up sessions went through the rules of this installation: a failed test run followed by "all tests pass" came out Contradicted; no test run, a file changed after the run and a hidden end came out Not verified; only tests that passed after the last change came out Proved.`,
+      'No model was asked and no command was run: the rules read what a session recorded.',
+    ],
+  };
+}
+
+// ---- tools-told-apart ----
+function toolsToldApart({ home, env }) {
+  const here = portabilityReport({ home, env }).tools.filter(({ present }) => present);
+  if (here.length === 0) return { status: 'unchecked', evidence: ['None of the AI tools Cairn installs in was found on this computer.'] };
+  const evidence = [];
+  let look = false;
+  for (const tool of here) {
+    if (!tool.installed) { evidence.push(`${tool.title}: your team is not installed there yet.`); continue; }
+    const { applied, asked, missing } = tool.counts;
+    const read = tool.documentedOn ? ` (read on ${tool.documentedOn})` : '';
+    const seen = `version ${tool.check.version ?? 'unknown'}, on ${day(tool.check.at)}`;
+    const how = tool.check.state === 'impossible' ? `It cannot be checked with the real tool: this is what its documentation says${read}.`
+      : tool.check.state === 'never' ? `Never checked here: this is what its documentation says${read}.`
+        : tool.check.state === 'changed' ? `Checked with the real tool, ${seen}, and the tool changed since: these lines may no longer hold.`
+          : `Checked with the real tool, ${seen}.`;
+    evidence.push(`${tool.title}: ${applied} applied by the tool itself, ${asked} only asked of the model, ${missing} missing. ${how}`);
+    const less = tool.promises.filter(({ broken }) => broken);
+    if (less.length > 0) evidence.push(`${tool.title} applies less than it documents: ${less.map(({ title }) => title).join('; ')}.`);
+    for (const warning of tool.warnings) evidence.push(warning);
+    if (less.length > 0 || tool.warnings.length > 0 || tool.check.state === 'changed') look = true;
+  }
+  if (!look) return { status: 'held', evidence };
+  return { status: 'attention', evidence, fix: 'cairn portability (every line, with the reason), then cairn portability check <tool> to look again with the real tool.' };
+}
+
 export const CHECKS = Object.freeze({
   'local-only': localOnly,
   'online-on-your-action': onlineOnYourAction,
@@ -374,5 +530,9 @@ export const CHECKS = Object.freeze({
   'no-keys-in-agent-files': noKeysInAgentFiles,
   'notes-are-files': notesAreFiles,
   'leave-without-loss': leaveWithoutLoss,
+  'learning-asks-first': learningAsksFirst,
+  'reminders-as-agreed': remindersAsAgreed,
+  'done-is-checked': doneIsChecked,
+  'tools-told-apart': toolsToldApart,
   'no-dependencies': noDependencies,
 });

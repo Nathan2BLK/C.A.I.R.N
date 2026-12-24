@@ -64,7 +64,8 @@ export function portabilityModel(report) {
   const signal = signalOf(tools);
   return {
     tools, rows, checked, signal,
-    absent: all.filter((tool) => !tool.present).map((tool) => tool.title),
+    absent: all.filter((tool) => !tool.present && !tool.ignored).map((tool) => tool.title),
+    leftAlone: all.filter((tool) => tool.ignored).map((tool) => tool.title),
     ready: ready.length,
     tone: signal ? signal.tone : 'ok',
     headline: !tools.length ? 'No AI tool found on this computer' : ready.length === tools.length ? `Your team is in ${tools.length === 1 ? tools[0].title : `all ${tools.length} tools`}` : `Your team is in ${ready.length} of ${plural(tools.length, 'tool')}`,

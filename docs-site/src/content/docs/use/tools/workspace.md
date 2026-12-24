@@ -105,13 +105,27 @@ a code on any device. With Kiro, a company account usually needs the browser way
   [Compare tools or models](#compare-tools-or-models).
 - **Change tool in the middle of a conversation**: open the **Tool** chip under the text (or **More** › *Continue
   in…*), pick another tool and write your next message. The new tool works in the same folder with the same
-  approvals. It gets the messages so far, the files changed and the plan, with secrets masked. **Before you
+  approvals. It gets the messages so far, the files changed and the plan, with secrets masked. Or choose **My requests
+  only**: it gets what you wrote, the files changed and the check that keeps failing, not the answers. That suits work
+  that is stuck, where the first tool's idea of the cause may be wrong; Cairn selects it when repairs do not work. **Before you
   send**, a panel says what it gets, what it does not get, and shows the exact text; you find the text again under
   *Carried on from…*. Those messages go to that tool's provider. Its private reasoning, its tool
   outputs and the model you chose do not follow. The earlier session stays in the list, with a link both ways, and
   stops once the new tool answers; when the new tool fails first (not signed in, for example), the earlier session
   is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
+
+## Which model for this task
+
+While you write the first message, Cairn may say one line under the box: another model fits this kind of task. It comes
+from what happened on your computer, never from a general ranking:
+
+- **You usually keep the other one.** You compared both on the same tasks, and your choices are clear.
+- **A lighter model already does this work.** At least five of its fixes, new features, tests or reworks were judged by a check, and nearly all were proved done.
+- **The model you chose is often wrong here.** Three or more of its answers said done when the checks said no.
+
+One button takes the advice, the other keeps your model. Nothing changes by itself, and with too few tasks Cairn says
+nothing. **Control › Conversations and cost** shows the whole record, by kind of task and model.
 
 ## Compare tools or models
 
@@ -226,11 +240,14 @@ the model finds things in it less well. Cairn shows it while you work, and says 
   each message cost.
 - **Advice appears above the message box only when there is something to do**, one at a time, with *Not now*:
   the conversation is nearly full; the low-price copy the provider keeps has expired, so your next message pays for
-  everything again; the last steps kept failing and a stronger model is offered. The Usage tab also says when a lighter
+  everything again; the agent's repairs do not work, or the last steps kept failing, and a stronger model is offered. The Usage tab also says when a lighter
   model is enough for what you ask, and when skills, agents and services take a lot of room before you write a word.
 - **Start fresh with a summary** (in the advice, or **More**) opens a new session in the same tool, folder and
   agent, with the same approvals and model, or the model you pick. Full trust does not carry over. The summary is made by
   rules, costs nothing, and you read it before you send. The earlier session stays in the list and stops once the new one answers.
+- **When repairs do not work**: the same check (tests, build, lint, types) failed again after two rounds of changes, no
+  better than before. Cairn says which one, how many times, and proposes *Hand it to* a stronger model or another tool.
+  While the agent still works, the only button is **Stop it**. Control says it too, under *Needs you*.
 - **Let the tool summarise now** (Claude Code, Copilot CLI) sends its own `/compact`: the same conversation goes on,
   after one large request.
 
@@ -273,8 +290,22 @@ English and French are read.
 
 What decides a run:
 
-- **The end of the command**, when the tool gives it. Claude Code does. Copilot and others mark a command as
-  completed whatever its exit status, so for them Cairn does not take "completed" as a pass.
+- **The end of the command**, when the tool gives it. Copilot and others mark a command as completed whatever
+  its exit status, so Cairn never takes "completed" as a pass: it reads the exit status where each tool writes it,
+  in a field of the step that no command can write.
+  - Claude Code: the result of its own shell step.
+  - Codex: the `exit_code` its adapter attaches to the step.
+  - Kiro CLI: the `exit_status` beside what the command printed (`0`, `exit status: 1`, `exit code: 1`).
+  - Copilot CLI: the `exitCode` of the step.
+  - Any tool that shows its own terminal the way the next version of the protocol describes: the exit status of
+    that terminal.
+
+  Two tools also say it in the text of the step, mixed with what the command printed: the last line
+  `<exited with exit code 1>` of Copilot CLI, and Kiro's result given as text. Cairn believes that text only when
+  it says the command **failed**. A command could print the same words, so they never prove a pass.
+
+  Anything else, a status Cairn does not know or a tool that says nothing, stays *not verified*. Where a tool
+  changes how it writes this, the answer falls back to *not verified*, never to a pass.
 - **The summary the tests printed** (`# pass 12 # fail 0`, `Tests: 12 passed`, `5 passed in 0.12s`,
   `test result: ok`…), read from whole lines only: node, Jest, Vitest, pytest, cargo, go, Mocha, dotnet, Maven,
   RSpec, unittest and PHPUnit. It proves a pass when the line hides its end, and it shows a failure that
@@ -330,20 +361,30 @@ When a chat has a project folder, the **Works** chip next to it asks where the a
 
 - **In my folder**: directly in your files. Quickest, good for small things you watch as they happen.
 - **On a separate copy**: like a photocopy of your project on a second desk. The agent works on the copy and your
-  own files stay as they are. When you are happy, **Bring back to my folder** adds the copy's changes to your
-  folder, all of them or none: if you changed the same places in the meantime, nothing is touched and the work
-  waits on the copy. The changes arrive as ordinary unsaved changes, for you to review and commit.
+  own files stay as they are. When you are happy, **Review the changes** or **Bring everything back** adds the
+  copy's changes to your folder, all of the ones you chose or none: if you changed the same places in the meantime,
+  nothing is touched and the work waits on the copy. The changes arrive as ordinary unsaved changes, for you to review and commit.
 - **In a closed room**: not available yet. Cairn cannot yet lock a tool in on Windows or on every Linux, and it does
   not show a room that would only look closed.
 
 A copy is **not** a protection: the agent can still reach other folders and the internet, within the approvals you
 chose. It needs a folder that uses git with at least one commit; it starts from your last commit, so changes you
 have not committed and files git ignores (installed dependencies, `.env`) are not in it. Copies live in
-`~/.cairn/workspace/copies/`, each on a branch named `cairn/<session id>` of your repository.
+`~/.cairn/workspace/copies/`. Cairn adds no branch to your repository, so pushing all your
+branches never sends anything of Cairn's. To keep the work as a branch, ask the agent for one, or run `git switch -c` in the copy.
+
+**Review the changes** shows every changed file with what was added and removed in it. Choose **Keep** or **Leave
+out** for each one (arrow keys, then `K` or `L`), then bring the ones you kept. What you left out, or did not decide
+on, waits on the copy: nothing is deleted. **Tell the agent** puts the files you left out in the message box, so you can
+say what you want instead. If the agent changes a file after you read it, your choice on it is dropped and you
+read it again; Cairn only ever brings the version you saw. The screen says so when it does not show
+everything (a very long file or line, something that looks like a secret), and writes invisible characters as their code.
+You can read while the agent works, and bring back once it has finished its turn.
 
 Before bringing back, Cairn points out the files that can run commands or change how your tools behave once in
 your folder (tool settings such as `.claude/` or `.vscode/`, CI workflows, hooks, `.env` files, `package.json`)
-and links, and waits for a second click (`--yes` in a terminal). Look at them on the copy first.
+and links, and waits for a second click (`--yes` in a terminal). In the review, such a file can only be kept once you
+have opened it.
 
 **Undo** takes what you brought back out of your folder again: exactly those changes, nothing you did elsewhere. If
 the same lines changed since, Cairn touches nothing and says so. The work is not lost: it counts as not brought back
@@ -369,6 +410,7 @@ cairn workspace list                   # past sessions
 cairn workspace run --tool kiro --cwd E:\Code\my-app --copy "Add the export"   # on a separate copy
 cairn workspace copies                 # the copies and what each holds; --tidy removes the empty ones
 cairn workspace bring <session id>     # add a copy's changes to your folder
+cairn workspace bring <session id> --only src/app.ts   # just that file; repeat --only for more
 cairn workspace undo <session id>      # take them out again; once more puts them back
 cairn workspace proof <session id>     # what the agent said, set against what the session shows
 ```

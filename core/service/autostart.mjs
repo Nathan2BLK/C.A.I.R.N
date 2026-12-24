@@ -83,6 +83,7 @@ ${(app ? [app, '--background'] : [node, ...args]).map((value) => `    <string>${
 Type=Application
 Name=Cairn
 Comment=Cairn in the system tray
+TryExec=${app.replaceAll('\\', '\\\\')}
 Exec=${quoteDesktop(app)} --background
 Terminal=false
 NoDisplay=true

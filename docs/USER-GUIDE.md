@@ -99,7 +99,7 @@ cairn guarantees journal                  # every time Cairn itself went online 
 cairn guarantees journal off              # stop keeping that list (on turns it back on, clear empties it)
 ```
 
-`cairn guarantees` reads only: it changes nothing, stays offline and calls no model. Each promise ends up in one state: **held** (looked, and it holds here), **to look at** (it holds for what Cairn does, and something on this computer deserves your eye: a file of your team changed since you approved it, a key left in a tool's settings by another program), **broken** (it does not hold here; the command exits 1 and says what to do), or **nothing to check yet**. Promises with nothing to look at on a computer name the tests that hold them, and a rule that is only an instruction to a model is listed as **words only**. In the app the same list is on **Control**, **Guarantees**. The whole list, with what each promise does not cover, is in [What Cairn guarantees](GUARANTEES.md).
+`cairn guarantees` reads only: it changes nothing, stays offline and calls no model. Each promise ends up in one state: **held** (looked, and it holds here), **to look at** (it holds for what Cairn does, and something on this computer deserves your eye: a file of your team changed since you approved it, a key left in a tool's settings by another program, a note set to come back at the start of your sessions that changed since you agreed to it, a tool that applies less than it documents), **broken** (it does not hold here; the command exits 1 and says what to do), or **nothing to check yet**. Promises with nothing to look at on a computer name the tests that hold them, and a rule that is only an instruction to a model is listed as **words only**. In the app the same list is on **Control**, **Guarantees**. The whole list, with what each promise does not cover, is in [What Cairn guarantees](GUARANTEES.md).
 
 ### What each tool really applies
 
@@ -261,7 +261,7 @@ Each find waits for your answer:
 - **Drop**: never proposed again.
 - **Bring it back at the start of each session**: your tools then read the note's summary before they start, everywhere or in one project only. At most 12, inside the space the session start already uses. Only notes of your own unshared brain can come back, only with the text you agreed to on this computer: if anything changes the note, it waits for your yes again. The switch under **Comes back in every session** stops one at any time.
 
-Fixed rules miss things. On 100 test messages kept aside, about nine proposals in ten were right, and about half of the lasting sentences were found. A sentence they miss can still go in with [`cairn brain capture`](#capture-a-thought).
+Fixed rules miss things. On 320 invented messages the rules had never met, many of them written to look lasting when they are not, about two proposals in three were right and about half of the lasting sentences were found. Real messages may do better or worse: that is why each find waits for your answer. A sentence they miss can still go in with [`cairn brain capture`](#capture-a-thought).
 
 If you still have to say something after it was kept, Learning says how often: the note is not doing its work, so word it better or bring it back at the start of sessions.
 
@@ -1030,6 +1030,8 @@ Details: [How to run agent sessions](howto/workspace.md).
 
 **Control** gathers on one screen what you otherwise look for on four, and lets you act from there. At the top, **Needs you** lists what waits for you, one line each: a session that asks a question, a session that acts without asking, improvements to review, a tool on the way to its limit. Each line takes you where you answer it. A question an agent asks (run this command, edit this file) is answered right there, with the same **Allow**, **Allow for this session** and **Deny** as in the session; there is no "allow all", each one is read. When nothing waits, it says **All clear**. Home shows the same lines in its own **Needs you**, and its main button becomes **Answer 1 session** when an agent waits.
 
+Between the two, **a line names every part of the screen**, each with the mark of the most pressing thing it raised: a look tells you where to go, and a press takes you to that part. The line stays in sight while you move down the page. What waits for you is listed with what failed first, then what needs your answer, then what to keep an eye on.
+
 Under it, one tile per subject, each with a way further:
 
 - **Now**: the sessions that run on this computer, what each one does, with its tool and its level of autonomy. A click opens the session. While a session is in a turn, **Stop all** (press and hold) ends the turn of every running session at once. Nothing is lost: each session keeps its work and waits for your next message.
@@ -1037,7 +1039,7 @@ Under it, one tile per subject, each with a way further:
 - **Models**: which model each tool uses for light, standard and deep work, and how many agents ask for each. **Give every agent its level in one go** applies a ready-made choice (Balanced, Economy, Max quality, or one a pack brings) after showing you what it changes. Finer changes are in **Team › Models**.
 - **Spend**: what each tool used of its plan, in its own unit, with the forecast at reset. The detail is in **Usage**.
 
-Other parts of Cairn add their own tile here as they arrive; a tile that has more to show opens on a page of its own, with a way back to Control.
+Other parts of Cairn add their own tile here as they arrive; a tile that has more to show opens on a page of its own, where the same line takes you back to Control or across to another part's page.
 
 ## Scheduled tasks
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createHub } from '../core/hub/server.mjs';
@@ -18,7 +18,8 @@ import { readToolOptions } from '../core/workspace/options.mjs';
 import { DEFAULT_SETTINGS, validateSettings } from '../core/hub/settings.mjs';
 import { defaultAgent, listWorkspaceTools, probeVersion, toolById, workspaceTools } from '../core/workspace/tools.mjs';
 import { claudeTitle, claudeTitleFromText, copilotTitle, copilotTitleFromYaml } from '../core/workspace/titles.mjs';
-import { compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
+import { codexSettingsWarnings } from '../core/workspace/codex-settings.mjs';
+import { askedInput, compareModel, conversationBlocks, draftSentence, filterSessions, folderLabel, groupSessions, groupSessionsBy, handoverFailed, optionLabel, searchChoices, sessionName, switchTargets, teamState, usageModel, relPath, workLog, workSummary, workTraceDetail } from '../hub/ui/lib/model-workspace.mjs';
 import { keepUnsent, readUnsent } from '../hub/ui/lib/unsent.mjs';
 import { nextDetail, normalizeWorkspacePrefs, rememberStart, withLayout, withPanel, WORKSPACE_PREFS_DEFAULT } from '../hub/ui/lib/workspace-prefs.mjs';
 import { aiPrompt, coachAsk, improvePrompt, starterDraft, suggestKind, suggestName } from '../hub/ui/lib/model-author.mjs';
@@ -462,6 +463,10 @@ test('workspace switch: the brief holds what was said, quoted, without the sub-a
     { seq: 4, type: 'turn.ended', at, turn: 1, stop: 'end_turn' },
   ], { id: 'ws-h-1', tool: 'kiro', cwd: '/p' });
   const brief = handoverBrief(state, { from: 'Kiro CLI' });
+  for (const how of [{}, { fresh: true }, { pass: 'requests' }]) {
+    const named = reduceEvents([{ seq: 1, type: 'session.info', at, toolTitle: handoverBrief(state, { from: 'Kiro CLI', ...how }).slice(0, 200) }], { id: 'ws-h-3', tool: 'copilot', title: 'Go on' });
+    assert.equal(sessionName(named), 'Go on', 'a tool that names a session after its first words does not name it after the summary');
+  }
   assert.match(brief, /Person: Draft the export/);
   assert.match(brief, /Kiro CLI: Done/);
   assert.doesNotMatch(brief, /sub-agent notes/, 'only the lead agent\'s words');
@@ -486,7 +491,7 @@ test('workspace switch: a running conversation goes on in another tool, and the 
 
   const before = m.list().length;
   const preview = m.switchTool(first.id, { tool: 'kiro', preview: true });
-  assert.deepEqual(preview.passed, { messages: 2, left: 0, cut: 0, files: 0, plan: 0 });
+  assert.deepEqual(preview.passed, { messages: 2, left: 0, cut: 0, files: 0, plan: 0, answers: 0, check: null });
   assert.equal(m.list().length, before, 'a preview starts nothing');
 
   const next = m.switchTool(first.id, { tool: 'kiro', text: 'echo please' });
@@ -775,6 +780,117 @@ test('workspace options: an ACP tool offers its models and effort, Cairn applies
   assert.throws(() => m.plan({ tool: 'kiro', options: { 'bad id!': 'x' } }), (e) => e.status === 400);
   assert.throws(() => checkChoices([]), (e) => e.code === 'invalid_options');
   assert.deepEqual(checkChoices({ model: 'big-2', effort: '' }), { model: 'big-2' });
+});
+
+test('workspace manager: an agent that starts by approving itself is put where it asks, at every level', async (t) => {
+  const box = sandbox(t);
+  const m = manager(t, box, { extra: ['--self-approving'] });
+  const file = (name) => join(real(box.project), name); // a tool names files under the folder Cairn gave it
+  const start = (level, name) => m.start({ tool: 'codex', cwd: box.project, level, text: `change ${file(name)}` }).id;
+
+  const plan = start('plan', 'plan.txt');
+  await until(() => m.get(plan), (g) => g.summary.status === 'ready', { label: 'the Plan only turn' });
+  assert.ok(!existsSync(file('plan.txt')), 'Plan only: nothing is written');
+
+  const ask = start('ask', 'ask.txt');
+  const asked = await until(() => m.get(ask), (g) => g.state.permissions?.length || g.state.items.some((i) => i.kind === 'permission'), { label: 'the question' });
+  assert.ok(!existsSync(file('ask.txt')), 'Controlled: nothing is written before the answer');
+  const question = asked.state.items.find((i) => i.kind === 'permission');
+  assert.deepEqual(question.options.map((option) => option.id), ['yes', 'no'], 'no "always": the tool would keep it beyond this session and its level');
+  assert.throws(() => m.answer(ask, asked.state.pending[0], 'keep'), 'nor taken when it is sent anyway');
+  assert.ok(!(asked.state.options ?? []).some((option) => option.category === 'mode'), 'the mode is not a choice: another one would stop the questions');
+  assert.throws(() => m.configure(ask, { option: { id: 'mode', value: 'agent' } }), (e) => e.code === 'unknown_option');
+
+  const edits = start('edits', 'edits.txt');
+  await until(() => m.get(edits), (g) => g.summary.status === 'ready', { label: 'the Accept edits turn' });
+  assert.ok(existsSync(file('edits.txt')), 'Accept edits: Cairn said yes to a file of the folder');
+});
+
+test('workspace manager: an agent that cannot be made to ask does not start, one that stops asking is stopped', async (t) => {
+  const box = sandbox(t);
+  const file = join(box.project, 'never.txt');
+  for (const [extra, words] of [['--stuck', /could not be set to ask before it changes something/], ['--drifts', /stopped asking before it changes something/]]) {
+    const m = manager(t, box, { extra: ['--self-approving', extra] });
+    const id = m.start({ tool: 'codex', cwd: box.project, level: 'plan', text: `change ${file}` }).id;
+    const end = await until(() => m.get(id), (g) => ['ended', 'failed', 'done', 'stopped'].includes(g.summary.status), { label: `the end of the session (${extra})` });
+    assert.ok(end.state.items.some((i) => i.kind === 'notice' && words.test(i.text)), 'the session says why');
+    assert.ok(!existsSync(file), 'nothing was written');
+  }
+});
+
+test('workspace manager: choosing a model never takes an agent out of the mode where it asks', async (t) => {
+  const box = sandbox(t);
+  const file = join(box.project, 'never.txt');
+  const over = (g) => ['ended', 'failed', 'done', 'stopped'].includes(g.summary.status);
+  for (const extra of ['--resets', '--hides-mode']) {
+    const m = manager(t, box, { extra: ['--self-approving', extra] });
+    const chosen = m.start({ tool: 'codex', cwd: box.project, level: 'plan', options: { model: 'two' }, text: `change ${file}` }).id;
+    await until(() => m.get(chosen), over, { label: `the end of the session started with a model (${extra})` });
+    const live = m.start({ tool: 'codex', cwd: box.project, level: 'plan' }).id;
+    await until(() => m.get(live), (g) => g.state.options?.length, { label: 'its options' });
+    await m.configure(live, { option: { id: 'model', value: 'two' } });
+    const end = await until(() => m.get(live), over, { label: `the end of the open session (${extra})` });
+    assert.ok(end.state.items.some((i) => i.kind === 'notice' && /stopped asking before it changes something/.test(i.text)), 'the session says why');
+    assert.ok(!existsSync(file), 'nothing was written');
+  }
+  const m = manager(t, box, { extra: ['--self-approving'] });
+  const id = m.start({ tool: 'codex', cwd: box.project, level: 'plan', options: { model: 'two' }, text: `change ${file}` }).id;
+  const kept = await until(() => m.get(id), (g) => g.summary.status === 'ready', { label: 'the turn with another model' });
+  assert.equal(kept.state.options.find((option) => option.id === 'model').value, 'two', 'the model is still a choice');
+});
+
+test('workspace manager: a Codex session says what Codex allows without asking Cairn', async (t) => {
+  const box = sandbox(t);
+  const own = join(box.userHome, '.codex');
+  const env = { ...process.env, CODEX_HOME: '' };
+  const warnings = (cwd = box.project) => codexSettingsWarnings({ cwd, env, home: box.userHome });
+  const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
+  assert.deepEqual(warnings(), [], 'nothing to say');
+
+  put(join(own, 'config.toml'), 'model = "x"');
+  put(join(own, 'rules', 'default.rules'), '# prefix_rule(pattern=["ls"], decision="allow")\nprefix_rule(pattern=["rm"], decision="forbidden")\n');
+  put(join(box.project, '.codex', 'agents', 'a.toml'), 'name = "a"');
+  assert.deepEqual(warnings(), [], 'strict rules, comments and agents allow nothing');
+  assert.deepEqual(warnings(box.userHome), [], 'the own folder is not a project\'s, even in a session opened in the home folder');
+
+  put(join(own, 'rules', 'default.rules'), 'prefix_rule(pattern=["rm"], decision="forbidden")\nprefix_rule(\n  pattern=["touch"],\n)\n');
+  assert.match(warnings().join('|'), /^Codex already allows some commands in its own rules \([^|]*\)[^|]*$/, 'a rule without a decision allows');
+  assert.equal(codexSettingsWarnings({ cwd: box.project, env: { CODEX_HOME: join(box.root, 'elsewhere') }, home: box.userHome }).length, 0, 'CODEX_HOME moves the folder');
+
+  put(join(own, 'config.toml'), 'model = "x"\n# default_tools_approval_mode = "approve"\n[mcp_servers.w]\ndefault_tools_approval_mode = "prompt"\n');
+  assert.equal(warnings().length, 1, 'connected tools that ask, and a comment, are not said');
+  put(join(own, 'config.toml'), '[mcp_servers.w.tools.put]\napproval_mode = "approve"\n');
+  put(join(own, 'hooks.json'), '{"hooks":{"PermissionRequest":[]}}');
+  assert.deepEqual(warnings().slice(1).map((text) => /hooks can answer/.test(text) ? 'hook' : /connected tools/.test(text) ? 'tool' : text), ['hook', 'tool']);
+  rmSync(join(own, 'hooks.json')); rmSync(join(own, 'config.toml'));
+
+  const copy = join(box.root, 'copy');
+  put(join(copy, '.git'), `gitdir: ${join(box.root, 'main', '.git', 'worktrees', 'copy')}\n`);
+  mkdirSync(join(copy, 'app'));
+  put(join(box.root, 'main', '.codex', 'hooks.json'), '{}');
+  assert.equal(warnings(join(copy, 'app')).length, 1, 'a copy without a .codex folder takes no hook');
+  mkdirSync(join(copy, '.codex'));
+  assert.match(warnings(join(copy, 'app'))[1], /This project has its own Codex settings \([^)]*main/, 'one that has it takes those of the main folder');
+
+  mkdirSync(join(box.project, '.git'));
+  mkdirSync(join(box.project, 'app'));
+  put(join(box.project, '.codex', 'hooks.json'), '{}');
+  assert.match(warnings(join(box.project, 'app'))[1], /This project has its own Codex settings/, 'found from a folder inside the project');
+
+  const m = manager(t, box, { env });
+  const said = async (tool) => {
+    const id = m.start({ tool, cwd: box.project, level: 'plan', text: 'hello' }).id;
+    const end = await until(() => m.get(id), (g) => g.summary.status === 'ready', { label: `the ${tool} turn` });
+    return end.state.items.filter((item) => item.kind === 'notice' && /Codex/.test(item.text) && item.level === 'warn').length;
+  };
+  assert.equal(await said('codex'), 2, 'both are in the conversation');
+  assert.equal(await said('copilot'), 0, 'another tool does not read them');
+});
+
+test('workspace question: the change Copilot sends as JSON reads as a diff, anything else stays whole', () => {
+  const diff = 'diff --git a/x.js b/x.js\n-one\n+two';
+  assert.equal(askedInput(JSON.stringify({ fileName: 'x.js', diff: `\n${diff}\n` })), diff);
+  for (const kept of ['npm test', '{"query":"release"}', JSON.stringify({ fileName: 'x.js', diff, run: 'rm' }), JSON.stringify({ fileName: 'other.js', diff })]) assert.equal(askedInput(kept), kept);
 });
 
 test('workspace options: mapping keeps what is safe, Claude Code offers its aliases and sets effort at start', () => {

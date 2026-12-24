@@ -6,6 +6,8 @@
 import { describeCron, nextRun } from './cron.mjs';
 import { watchSoon } from './hub-watch.mjs';
 import { mockCompareLanding, mockComparisons } from './mock-compare.mjs';
+import { mockBring, mockReview } from './mock-review.mjs';
+import { repairRounds } from './rounds.mjs';
 import { mockScheduleAction, mockSchedulesView } from './mock-schedules.mjs';
 
 export const SCHEMA = 'cairn.hub/1';
@@ -551,7 +553,7 @@ function mockFolders(path) {
 }
 
 // A made-up separate copy, so the copy bar of a session can be tried on sample data.
-const MOCK_COPY = { id: 'ws-mock-kiro', exists: true, known: true, busy: false, path: 'C:\\Users\\you\\.cairn\\workspace\\copies\\ws-mock-kiro', source: 'C:\\Users\\you\\code\\garage-log', branch: 'cairn/ws-mock-kiro',
+const MOCK_COPY = { id: 'ws-mock-kiro', exists: true, known: true, busy: false, path: 'C:\\Users\\you\\.cairn\\workspace\\copies\\ws-mock-kiro', source: 'C:\\Users\\you\\code\\garage-log', branch: null,
   changed: 4, unrecovered: 4, more: 0, care: 1, ignored: 1, ignoredFiles: ['coverage/'], files: [{ change: 'changed', path: 'package.json', care: 'steers' }, { change: 'changed', path: 'src/chart.ts' }, { change: 'added', path: 'src/chart-scale.ts' }, { change: 'added', path: 'test/chart.test.ts' }],
   landing: { id: 'ld-mock-kiro', at: new Date(Date.now() - 4 * 60000).toISOString(), state: 'landed', undoneAt: null, count: 2, files: [{ change: 'changed', path: 'src/axis.ts' }, { change: 'added', path: 'src/axis-labels.ts' }], source: 'C:\\Users\\you\\code\\garage-log', canUndo: true, canPutBack: false } };
 function mockLanding(step) {
@@ -613,6 +615,7 @@ async function mockWorkspace(path, body) {
     if (/\/events$/.test(clean)) return envelope('workspace/events', { events: [], lastSeq: 0, reset: false, live: false });
     if (clean === '/api/workspace/rules') return envelope('workspace/rules', { rules: mockRules, minutes: 60 });
     if (clean === '/api/workspace/machine') return envelope('workspace/machine', await mockMachine());
+    if (/\/review$/.test(clean)) return envelope('workspace/review', mockReview(MOCK_COPY, new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (/\/copy$/.test(clean)) return envelope('workspace/copy', structuredClone(MOCK_COPY));
     if (clean === '/api/workspace/folders') return envelope('workspace/folders', mockFolders(new URLSearchParams(path.split('?')[1] || '').get('path')));
     if (clean.startsWith('/api/workspace/creations')) return mockCreations(clean, new URLSearchParams(path.split('?')[1] || ''));
@@ -631,13 +634,17 @@ async function mockWorkspace(path, body) {
       : body.tool === 'kiro' ? 'kiro-cli acp' : body.tool === 'copilot' ? 'copilot --acp --stdio' : 'codex-acp';
     return envelope('workspace/sessions', { preview: true, tool: body.tool, cwd: body.cwd || 'C:\\Users\\you\\code\\project', command, level: body.level, agent: body.agent, warnings: ['Sample data: nothing starts on this laptop.'] });
   }
+  if (/\/copy$/.test(clean) && body.action === 'bring') return envelope('workspace/copy', structuredClone(mockBring(MOCK_COPY, body)), ['Sample data: no file changes.']);
   if (/\/sleep$/.test(clean)) { mockAsleep.add(clean.split('/')[4]); return envelope('workspace/session', { status: 'asleep' }, ['Sample data: nothing is stopped.']); }
   if (clean === '/api/workspace/rules') { mockRules = body.rules; return envelope('workspace/rules', { rules: mockRules, minutes: 60 }); }
   if (/\/switch$/.test(clean) && body.preview) {
     const { state } = (await mockGet(clean.replace(/\/switch$/, ''))).data;
-    const said = state.items.filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && item.text);
-    const brief = `You are taking over a conversation the person had with another tool. You work in the same folder.\n\n${said.map((item) => `${item.kind === 'user' ? 'Person' : 'Agent'}: ${item.text}`).join('\n\n')}\n\nThe person's next message:`;
-    return envelope('workspace/switch', { preview: true, tool: body.tool, agent: body.agent, brief, passed: { messages: said.length, left: 0, cut: 0, files: state.files.length, plan: state.plan.length } });
+    const asked = body.pass === 'requests';
+    const both = state.items.filter((item) => (item.kind === 'user' || (item.kind === 'assistant' && !item.agent)) && item.text);
+    const said = both.filter((item) => !asked || item.kind === 'user');
+    const check = asked ? repairRounds(state)?.command ?? null : null;
+    const brief = `${asked ? 'You take over work the person started with another tool. You get what the person wrote, not what the tool answered.' : 'You are taking over a conversation the person had with another tool.'} You work in the same folder.\n\n${said.map((item) => `${item.kind === 'user' ? 'Person' : 'Agent'}: ${item.text}`).join('\n\n')}${check ? `\n\nStill failing: ${check}` : ''}\n\nThe person's next message:`;
+    return envelope('workspace/switch', { preview: true, tool: body.tool, agent: body.agent, brief, passed: { messages: said.length, left: 0, cut: 0, files: state.files.length, plan: asked ? 0 : state.plan.length, answers: both.length - said.length, check } });
   }
   // Team › Create on sample data: the request to the coach opens a made-up chat, so the page can be tried.
   if (clean === '/api/workspace/sessions' && /^Ask the coach to /.test(body.text || '')) return envelope('workspace/sessions', { session: { id: 'ws-mock-coach' } }, ['Sample data: a made-up chat with the coach. Nothing is created.']);

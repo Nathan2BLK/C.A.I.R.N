@@ -16,6 +16,7 @@ import { parseJson } from '../fs/json.mjs';
 import { redactSecrets } from '../security/secrets.mjs';
 import { COMPARISON_ID, contender, fileRows, guessKind, MAX_RUNS, pastChoices, TASK_KINDS, workingTime } from '../../hub/ui/lib/model-ws-compare.mjs';
 import { changedFiles, copyStatus, createCopy, getCopy, git, inspectSource, removeCopy, treeOf } from './copies.mjs';
+import { diffLines, lineCounts } from './copy-diff.mjs';
 import { landingView, readLanding } from './landings.mjs';
 import { CHECK_MINUTES, CheckError, parseCommand, runCheck } from './check-run.mjs';
 import { WorkspaceError } from './manager.mjs';
@@ -26,7 +27,6 @@ export const KEEP_COMPARISONS = 200;
 export const COMPARE_LEVELS = Object.freeze(['ask', 'edits', 'auto', 'plan']);
 const KEYS = ['a', 'b', 'c', 'd'];
 const MAX_ROWS = 400;
-const MAX_DIFF_LINES = 1500;
 const MAX_ANSWER = 40_000;
 // Reading a copy takes several git commands: not while its tool works, and then only when something happened.
 const LOOK_AGAIN_MS = 60_000;
@@ -274,7 +274,7 @@ export class Comparisons {
       const look = this.#look(run);
       const file = look.files.find((f) => f.path === path);
       if (!file) continue;
-      versions[run.key] = { change: file.change, care: file.care ?? null, ...diffLines(getCopy(this.manager.copiesDir, run.copy), look, file) };
+      versions[run.key] = { change: file.change, care: file.care ?? null, ...diffLines(getCopy(this.manager.copiesDir, run.copy), look.start, look.tree, file.path, { binary: file.binary }) };
     }
     if (!Object.keys(versions).length) throw new WorkspaceError(404, 'not_on_copy', 'That file is not among the changes of these results any more.');
     return { path, versions };
@@ -398,27 +398,5 @@ export class Comparisons {
 const label = (value) => (typeof value === 'string' && value.trim() ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80) : null);
 const sum = (files, field) => files.reduce((total, file) => total + (file[field] ?? 0), 0);
 const head = (record, decision) => ({ id: record.id, at: record.at, kind: record.kind, folder: record.folder, level: record.level, copies: record.runs.some((run) => run.copy), decision });
-
-/** Lines added and removed per file (null for a binary one). */
-function lineCounts(meta, from, to) {
-  const counts = new Map();
-  for (const row of git(meta.root, ['diff', '--no-renames', '--no-ext-diff', '--numstat', '-z', from, to], { maxBuffer: 256 * 1024 * 1024 }).split('\0')) {
-    const match = /^(\d+|-)\t(\d+|-)\t([\s\S]+)$/.exec(row);
-    if (match) counts.set(match[3], match[1] === '-' ? { add: null, del: null, binary: true } : { add: Number(match[1]), del: Number(match[2]) });
-  }
-  return counts;
-}
-
-/** One file's change as lines; secrets masked, long ones cut. */
-function diffLines(meta, look, file) {
-  if (file.binary) return { lines: [], binary: true, cut: 0 };
-  const out = git(meta.root, ['diff', '--no-renames', '--no-ext-diff', '--no-color', '--unified=3', look.start, look.tree, '--', `:(top,literal)${file.path}`], { maxBuffer: 64 * 1024 * 1024 });
-  const { text, count } = redactSecrets(out);
-  const all = text.split('\n');
-  const from = all.findIndex((l) => l.startsWith('@@'));
-  const body = from < 0 ? [] : all.slice(from).filter((l, n, list) => !(n === list.length - 1 && l === ''));
-  const lines = body.slice(0, MAX_DIFF_LINES).filter((l) => !l.startsWith('\\ ')).map((l) => (l.startsWith('@@') ? { type: 'gap', text: '' } : { type: l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'ctx', text: l.slice(1, 1000) }));
-  return { lines: lines[0]?.type === 'gap' ? lines.slice(1) : lines, cut: Math.max(0, body.length - MAX_DIFF_LINES), masked: count };
-}
 
 export { contender };

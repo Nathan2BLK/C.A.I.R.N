@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nowModel, rightsModel, modelsModel, ownSignals, haltTargets, signalAlerts, goKeys } from '../hub/ui/lib/model-control.mjs';
+import { nowModel, rightsModel, modelsModel, ownSignals, haltTargets, signalAlerts, goKeys, bySeverity, glanceModel, OWN_PARTS } from '../hub/ui/lib/model-control.mjs';
 import { ROUTES } from '../hub/ui/lib/router.mjs';
 
 const ui = fileURLToPath(new URL('../hub/ui/', import.meta.url));
@@ -160,4 +160,75 @@ test('control: a request is answered with the session\'s own card, never one reb
   const overview = read('components/ws-overview.mjs');
   assert.match(overview, /sessionName\(session\)/, 'each request names its session');
   assert.match(overview, /ask\.long \?/, 'a request too long for the list is read and answered in its session');
+});
+
+test('every AI tool has its colour wherever a tool is drawn', async () => {
+  const { TOOLS } = await import('../hub/ui/lib/model-tools.mjs');
+  const shared = read('styles/components.css');
+  const usage = read('styles/screens/usage.css');
+  const quota = read('styles/screens/usage-quota.css');
+  const home = read('styles/screens/home.css');
+  for (const tool of Object.values(TOOLS)) {
+    const n = tool.series;
+    assert.ok(shared.includes(`.swatch.series-${n} {`), `${tool.name}: the swatch beside its name`);
+    // Series 1 is the accent, the colour a meter has before any class.
+    assert.ok(n === 1 || shared.includes(`.meter-bar.series-${n} .meter-fill`), `${tool.name}: its meter on Control and Home`);
+    assert.ok(usage.includes(`.bar-fill.tone-series-${n} {`) && usage.includes(`.trend.series-${n} .trend-bar`), `${tool.name}: its bars in Usage`);
+    assert.ok(quota.includes(`.uqq-bar-used.series-${n} {`) && quota.includes(`.uqq-key.is-used.series-${n} {`), `${tool.name}: its budget bar`);
+    assert.ok(home.includes(`.trail-card-sw.series-${n} {`), `${tool.name}: its stone card on Home`);
+  }
+});
+
+test('rail: in the compact rail a count stays inside its own entry', () => {
+  assert.match(read('styles/components.css'), /@media \(max-height: 960px\) \{[\s\S]*?\.rail-item \.rail-badge \{ top: 0;/);
+});
+
+test('control: Needs you starts with what failed, then what waits for you, then what to watch', () => {
+  const lines = [{ from: 'spend', tone: 'warn', text: 'a' }, { from: 'now', tone: 'attention', text: 'b' }, { from: 'proof', tone: 'error', text: 'c' }, { from: 'learning', tone: 'attention', text: 'd' }, { from: 'x', tone: 'odd', text: 'e' }];
+  assert.deepEqual(bySeverity(lines).map((s) => s.text), ['c', 'b', 'd', 'a', 'e'], 'equals keep their order, an unknown mark goes last');
+  assert.deepEqual(lines.map((s) => s.text), ['a', 'b', 'c', 'd', 'e'], 'the list given is left as it was');
+  assert.deepEqual(bySeverity(), []);
+  assert.match(read('components/control-live.mjs'), /signals: bySeverity\(\[\.\.\.own, \.\.\.panels\]\)/, 'the screen and Home both read the sorted list');
+});
+
+test('control: the line of parts names every tile in page order, each with the most pressing thing it raised', () => {
+  const panels = [{ id: 'proof', title: 'Proof of done', icon: 'check', Page: () => null }, { id: 'cost', title: 'Conversations and cost' }];
+  const parts = glanceModel([
+    { from: 'spend', tone: 'warn', text: 'Near the limit' }, { from: 'now', tone: 'attention', text: '1 session waits' },
+    { from: 'proof', tone: 'warn', text: '1 not verified' }, { from: 'proof', tone: 'error', text: '1 contradicted' }, { from: 'improve', tone: 'attention', text: 'elsewhere' },
+  ], panels);
+  assert.deepEqual(parts.map((p) => p.id), ['now', 'rights', 'models', 'spend', 'proof', 'cost']);
+  assert.deepEqual(parts.map((p) => [p.tone, p.count]), [['attention', 1], [null, 0], [null, 0], ['warn', 1], ['error', 2], [null, 0]]);
+  assert.equal(parts[4].why, '1 contradicted', 'the words are those of the most pressing line');
+  assert.deepEqual(parts.map((p) => p.page), [false, false, false, false, true, false], 'only a panel with a page of its own is a page');
+  assert.deepEqual(glanceModel().map((p) => p.id), OWN_PARTS.map((p) => p.id));
+  // The four own parts are the four own tiles, same ids and same icons.
+  const screen = read('screens/control.mjs');
+  for (const part of OWN_PARTS) assert.match(screen, new RegExp(`id="${part.id}"[^>]*icon="${part.icon}"`), `tile ${part.id}`);
+});
+
+test('control: the line of parts is real navigation, readable without colour, and never widens a narrow window', () => {
+  const panel = read('components/control-panel.mjs');
+  const glance = panel.slice(panel.indexOf('export function Glance'));
+  assert.match(glance, /<nav class="ctl-glance" aria-label="Parts of Control">/);
+  assert.match(glance, /<button type="button"/, 'on Control a part is a button that goes to its tile');
+  assert.match(glance, /aria-current=\$\{p\.id === current \? 'page' : undefined\}/, 'on a panel\'s page the open one is marked');
+  assert.match(glance, /<\$\{Waymark\} tone=\$\{p\.tone\}/, 'the mark has a shape of its own, not only a colour');
+  assert.match(glance, /class="sr-only">: \$\{p\.why\}/, 'and its words for a screen reader');
+  const screen = read('screens/control.mjs');
+  assert.match(screen, /<\$\{Glance\} parts=\$\{parts\} onJump=\$\{jump\} \/>/);
+  assert.match(screen, /title\.focus\(\{ preventScroll: true \}\)/, 'after a jump the keyboard goes on from the tile');
+  assert.match(screen, /parts\.filter\(\(p\) => p\.page\)/, 'a panel\'s page links only to pages that exist');
+  assert.doesNotMatch(screen, /ctl-crumb/, 'the line of parts is the way back');
+  const css = read('styles/screens/control.css');
+  assert.match(css, /\.ctl-glance \{ position: sticky; top: var\(--topbar-h\)/);
+  assert.match(css, /\.ctl-glance-part \{ position: relative;/, 'the hidden words stay inside their part, or they widen the page');
+  assert.match(css, /@media \(max-width: 900px\), \(max-height: 620px\) \{ \.ctl-glance \{ position: static; \}/, 'a small window keeps its room for the page');
+  assert.match(css, /@media \(max-width: 900px\) \{[^}]*\.ctl-glance ul \{ flex-wrap: nowrap; overflow-x: auto;/);
+  assert.match(css, /\.ctl-tile \{ scroll-margin-top:/);
+});
+
+test('control: a panel tile says Open once, and its full name to a screen reader', () => {
+  assert.match(read('screens/control.mjs'), /open="Open">/);
+  assert.match(read('components/control-panel.mjs'), /aria-label=\$\{open && open !== 'Open' \? open : `Open \$\{title\}`\}/);
 });

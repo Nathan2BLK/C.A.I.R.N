@@ -10,7 +10,7 @@ import { cairnHome } from '../../core/install/state.mjs';
 import { DEFAULT_PORT } from '../../core/hub/server.mjs';
 import { openAppWindow } from '../../core/service/app-window.mjs';
 import { autostartPlan, autostartState, disableAutostart, enableAutostart } from '../../core/service/autostart.mjs';
-import { launchDetached, probeService, requestStop, waitForService } from '../../core/service/client.mjs';
+import { launchDetached, probeService, requestStop, waitForService, waitForStop } from '../../core/service/client.mjs';
 import { clearServiceState, serviceLogPath, supervisorAlive } from '../../core/service/state.mjs';
 import { runSupervisor } from '../../core/service/supervisor.mjs';
 import { launchUrl } from '../../core/hub/launch.mjs';
@@ -61,7 +61,7 @@ async function ensureStarted(home, seams, log, { port, vault } = {}) {
 }
 
 export async function runService(args = [], {
-  log = console.log, probe = probeService, wait = waitForService, launch = launchDetached, stop = requestStop,
+  log = console.log, probe = probeService, wait = waitForService, launch = launchDetached, stop = requestStop, gone = waitForStop,
   supervise = runSupervisor, openWindow = openAppWindow, plan = autostartPlan, enable = enableAutostart, disable = disableAutostart, state: autostart = autostartState,
   enabled = null, clear = clearServiceState,
 } = {}) {
@@ -91,7 +91,7 @@ export async function runService(args = [], {
     }
     if (command === 'stop' || command === 'restart') {
       const running = await probe(home);
-      if (!running?.health) { log('The background hub is not running.'); return command === 'stop' ? 0 : (await runService(['start', '--home', home, ...(options.port !== undefined ? ['--port', String(options.port)] : [])], { log, probe, wait, launch, stop, supervise, openWindow, plan, enable, disable, state: autostart, enabled, clear })); }
+      if (!running?.health) { log('The background hub is not running.'); return command === 'stop' ? 0 : (await runService(['start', '--home', home, ...(options.port !== undefined ? ['--port', String(options.port)] : [])], { log, probe, wait, launch, stop, gone, supervise, openWindow, plan, enable, disable, state: autostart, enabled, clear })); }
       if (!(await stop(home, { restart: command === 'restart' }))) throw new Error('The background hub did not accept the request; see cairn service status.');
       if (command === 'restart') {
         const previous = running.health.bootId;
@@ -103,7 +103,7 @@ export async function runService(args = [], {
           await new Promise((done) => setTimeout(done, 300));
         }
         log(again?.health && again.health.bootId !== previous ? `Restarted on ${again.state.url} (Cairn ${again.health.version}).` : 'Restart asked; the hub has not answered yet (see cairn service status).');
-      } else log('The background hub is stopping.');
+      } else log(await gone(home, running.state.supervisorPid) ? 'The background hub is stopped.' : `The background hub was asked to stop and is still finishing; see ${serviceLogPath(home)}.`);
       return 0;
     }
     if (command === 'install') {
@@ -137,8 +137,8 @@ export async function runService(args = [], {
       }
       for (const step of steps) log(`Removed: ${step}`);
       const running = await probe(home);
-      if (running?.health) await stop(home, { restart: false });
-      log('Sign-in start is off and the background hub is stopping. Your settings and maintenance choices stay in ~/.cairn/hub.');
+      if (running?.health && await stop(home, { restart: false })) await gone(home, running.state.supervisorPid);
+      log('Sign-in start is off and the background hub is stopped. Your settings and maintenance choices stay in ~/.cairn/hub.');
       return 0;
     }
     if (command === 'status') {
