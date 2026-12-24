@@ -261,7 +261,7 @@ Each find waits for your answer:
 - **Drop**: never proposed again.
 - **Bring it back at the start of each session**: your tools then read the note's summary before they start, everywhere or in one project only. At most 12, inside the space the session start already uses. Only notes of your own unshared brain can come back, only with the text you agreed to on this computer: if anything changes the note, it waits for your yes again. The switch under **Comes back in every session** stops one at any time.
 
-Fixed rules miss things. On 100 test messages kept aside, about nine proposals in ten were right, and about half of the lasting sentences were found. A sentence they miss can still go in with [`cairn brain capture`](#capture-a-thought).
+Fixed rules miss things. On 320 invented messages the rules had never met, many of them written to look lasting when they are not, about two proposals in three were right and about half of the lasting sentences were found. Real messages may do better or worse: that is why each find waits for your answer. A sentence they miss can still go in with [`cairn brain capture`](#capture-a-thought).
 
 If you still have to say something after it was kept, Learning says how often: the note is not doing its work, so word it better or bring it back at the start of sessions.
 

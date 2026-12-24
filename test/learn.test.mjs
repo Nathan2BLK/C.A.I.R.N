@@ -304,3 +304,30 @@ test('hub: the route asks for the token, the actions preview first, and "still t
   assert.deepEqual(readFileSync(join(box.vault, note), 'utf8').split('\n').filter((row) => !before.includes(row)).length, 1);
   assert.equal((await call('POST', '/api/actions/learn-clear', {})).status, 200, 'the queue can be emptied while learning is off');
 });
+
+test('the rules read hurried typing and pass over one-off remarks', () => {
+  for (const text of ['dont use tabs in the config files, spaces only', 'evite de creer des fichiers sans me demander', 'i want short answers wen you explain code']) assert.ok(lessonOf(text), text);
+  for (const text of ['never mind i found the file already', 'attention je vais redemarrer la machine', 'put the title in blue not in red']) assert.equal(lessonOf(text), null, text);
+  assert.equal(lessonOf('dont je parle dans le fichier de config'), null, 'the French "dont" is not "don\'t"');
+});
+
+// Invented messages, written by someone who had not seen the rules. When they were first measured the rules scored
+// 0.67 right and 0.48 found. The floors catch a step back; tuning on these messages makes the figures mean nothing,
+// so measure a change on new ones.
+test('the proposals stay as good as measured, in English and in French', () => {
+  for (const [language, floors] of Object.entries({ en: { right: 0.62, found: 0.43 }, fr: { right: 0.64, found: 0.44 } })) {
+    const messages = JSON.parse(readFileSync(new URL(`./fixtures/lessons/${language}.json`, import.meta.url), 'utf8'));
+    let [proposed, right, found, lasting] = [0, 0, 0, 0];
+    for (const message of messages) {
+      const finds = lessonsIn(message.text).lessons.map(({ text }) => text);
+      const same = (left, right_) => left.includes(right_) || right_.includes(left) || sameLesson(lessonWords(left), lessonWords(right_));
+      proposed += finds.length;
+      right += finds.filter((find) => message.lasting.some((expected) => same(find, expected))).length;
+      lasting += message.lasting.length;
+      found += message.lasting.filter((expected) => finds.some((find) => same(find, expected))).length;
+    }
+    const figures = `${language}: ${right}/${proposed} right, ${found}/${lasting} found`;
+    assert.ok(right / proposed >= floors.right, figures);
+    assert.ok(found / lasting >= floors.found, figures);
+  }
+});
