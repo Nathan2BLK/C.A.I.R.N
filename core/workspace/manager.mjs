@@ -745,7 +745,7 @@ export class WorkspaceManager {
     const common = { launch, cwd, options: { ...options, turn: rec.state.turn, rules: rec.rules, judge: (request) => this.#judge(rec, request) }, emit, env: this.env, ...(this.spawnImpl ? { spawnImpl: this.spawnImpl } : {}) };
     return tool.protocol === 'claude-stream'
       ? createClaudeDriver(common)
-      : createAcpDriver({ ...common, tool: { ...tool, commandName: tool.commands[0] } });
+      : createAcpDriver({ ...common, home: this.home, tool: { ...tool, commandName: tool.commands[0] } });
   }
 
   /** Continue an ended session in its tool (Claude Code --resume, ACP session/load). */
