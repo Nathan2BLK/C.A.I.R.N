@@ -333,19 +333,25 @@ test('a search with nothing changed reads no note and stays fast (loose guard)',
     assert.equal(scan.index.changed, 0);
     assert.ok(scan.index.ms < 2_000, `scan-mode search took ${scan.index.ms} ms`);
 
+    // Each round times a scan and, right after it, the watch path, so a CI runner that slows down slows both.
+    // One round out of five is enough: a slower watch path would lose them all.
+    const rounds = [];
     const watcher = watchBrainVault(vault);
     try {
-      if (watcher.active) {
-        await searchBrainDetailed(vault, 'token17 handling');
-        // Best of three: one slow timer tick on a loaded CI runner is noise, a slower watch path is not.
-        let best = Infinity;
-        for (let round = 0; round < 3; round += 1) {
+      for (let round = 0; watcher.active && round < 5; round += 1) {
+        const again = round ? watchBrainVault(vault) : watcher; // a new watcher starts with a full scan
+        try {
+          const scanned = await searchBrainDetailed(vault, 'token17 handling');
+          assert.equal(scanned.index.mode, 'scan');
           const watched = await searchBrainDetailed(vault, 'token17 handling');
           assert.equal(watched.index.mode, 'watch');
           assert.equal(watched.index.read, 0);
-          best = Math.min(best, watched.index.ms);
-        }
-        assert.ok(best <= scan.index.ms + 50, `watch ${best} ms (best of 3) vs scan ${scan.index.ms} ms`);
+          rounds.push({ scan: scanned.index.ms, watch: watched.index.ms });
+        } finally { again.close(); }
+        if (rounds.at(-1).watch <= rounds.at(-1).scan + 50) break;
+      }
+      if (watcher.active) {
+        assert.ok(rounds.some(({ scan: full, watch }) => watch <= full + 50), `watch slower than a scan in every round: ${JSON.stringify(rounds)}`);
       }
     } finally {
       watcher.close();
