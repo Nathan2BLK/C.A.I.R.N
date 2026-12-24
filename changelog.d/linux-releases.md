@@ -1,5 +1,3 @@
-## [Upcoming 1.2.0]
-
 ### Why update
 - **Cairn installs on Linux.** Each release brings a `.deb` for Ubuntu and Debian, and an AppImage, one file that runs on other distributions. Both tell you when a new version is out and install it when you say so, with the same signature checks as on Windows.
 
