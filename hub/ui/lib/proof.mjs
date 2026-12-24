@@ -305,9 +305,17 @@ const short = (text, max = 120) => { const value = String(text ?? '').replace(/\
 const TOOL_WORDS = { 'claude-code': 'Claude Code', copilot: 'Copilot', kiro: 'Kiro', codex: 'Codex' };
 const toolWord = (tool) => TOOL_WORDS[tool] ?? 'The tool';
 
+const SHELL = /(?:^|[\\/])(?:(?:ba|z|da)?sh|pwsh|powershell)(?:\.exe)?$/i;
+/** Codex runs every command through a shell (`/bin/bash -lc 'npm test'`): the line inside, which decides how it ends. */
+function inside(text) {
+  const { parts, whole } = readLine(text);
+  const words = whole && parts.length === 1 ? parts[0].words : [];
+  return words.length === 3 && SHELL.test(words[0]) && /^-(?:l?c|Command)$/i.test(words[1]) ? words[2] : text;
+}
+
 /** The command of a shell step: the whole line when the session kept it, else what an older session shows of it. */
 function lineOf(item) {
-  if (typeof item.command === 'string' && item.command) return { text: item.command, kept: true };
+  if (typeof item.command === 'string' && item.command) return { text: inside(item.command), kept: true };
   const title = typeof item.title === 'string' && /^Run /.test(item.title) ? item.title.slice(4) : null;
   const text = title ?? (typeof item.detail === 'string' ? item.detail : null);
   if (!text) return null;

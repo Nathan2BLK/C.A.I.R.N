@@ -61,6 +61,7 @@
 .trail-card-sw { fill: var(--stone); }
 .trail-card-sw.series-1 { fill: var(--series-1); } .trail-card-sw.series-2 { fill: var(--series-2); }
 .trail-card-sw.series-3 { fill: var(--series-3); } .trail-card-sw.series-4 { fill: var(--series-4); }
+.trail-card-sw.series-5 { fill: var(--series-5); }
 @media (forced-colors: active) { .trail:focus-visible { outline-color: Highlight; } }
 .trail-rest { stroke: var(--line-route); stroke-width: 2; stroke-linecap: round; }
 .trail-day { font-size: 12px; fill: var(--text-3); }

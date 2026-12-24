@@ -66,7 +66,7 @@ export function safeMessage(cause) {
     .slice(0, 300);
 }
 
-async function handleRequest(request, vault) {
+async function handleRequest(request, findVault) {
   if (!request || typeof request !== 'object' || Array.isArray(request)
     || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
     return error(request?.id, -32600, 'Invalid Request');
@@ -82,7 +82,7 @@ async function handleRequest(request, vault) {
     });
   }
   if (method === 'ping') return response(id, {});
-  if (method === 'tools/list') return response(id, { tools: [...brainTools, recipeTool()].filter(Boolean) });
+  if (method === 'tools/list') return response(id, { tools: [...(findVault() ? brainTools : []), recipeTool()].filter(Boolean) });
   if (method === 'tools/call') {
     const name = params?.name;
     if (name === RECIPE_TOOL && recipeTool()) {
@@ -93,6 +93,8 @@ async function handleRequest(request, vault) {
         content: [{ type: 'text', text: 'Unknown tool.' }], isError: true,
       });
     }
+    const vault = findVault();
+    if (!vault) return response(id, { content: [{ type: 'text', text: NO_BRAIN }], isError: true });
     try {
       return response(id, toolResult(await callBrainTool(vault, name, params?.arguments)));
     } catch (cause) {
@@ -102,8 +104,15 @@ async function handleRequest(request, vault) {
   return error(id, -32601, 'Method not found');
 }
 
-export async function serveMcp({ vault, input = process.stdin, output = process.stdout } = {}) {
-  if (!vault) throw new Error('A vault is required.');
+const NO_BRAIN = 'No brain is connected to Cairn yet. The person can connect one on the Setup screen of Cairn, or with `cairn setup`.';
+
+/**
+ * `findVault`: called while no brain is known. A server that left because there was none yet would be remembered
+ * as broken: Claude Code then skips it for about 15 minutes, also after the brain is connected. So it stays,
+ * offers no brain tool, and finds the brain once there is one.
+ */
+export async function serveMcp({ vault = null, findVault = null, input = process.stdin, output = process.stdout } = {}) {
+  if (!vault && !findVault) throw new Error('A vault is required.');
   let buffer = Buffer.alloc(0);
   let processing = Promise.resolve();
 
@@ -115,7 +124,7 @@ export async function serveMcp({ vault, input = process.stdin, output = process.
       writeMessage(output, error(null, -32700, 'Parse error'));
       return;
     }
-    const result = await handleRequest(request, vault);
+    const result = await handleRequest(request, current);
     if (result) writeMessage(output, result);
   };
 
@@ -161,7 +170,13 @@ export async function serveMcp({ vault, input = process.stdin, output = process.
   };
 
   // A long-lived server watches the vault, so each search refreshes only the notes that changed.
-  const watcher = watchBrainVault(vault);
+  let watcher = null;
+  const current = () => {
+    vault ??= findVault();
+    if (vault) watcher ??= watchBrainVault(vault);
+    return vault;
+  };
+  current();
   try {
     input.on('data', (chunk) => {
       buffer = Buffer.concat([buffer, Buffer.from(chunk)]);
@@ -171,6 +186,6 @@ export async function serveMcp({ vault, input = process.stdin, output = process.
     drain(true);
     await processing;
   } finally {
-    watcher.close();
+    watcher?.close();
   }
 }

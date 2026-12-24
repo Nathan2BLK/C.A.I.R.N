@@ -6,10 +6,17 @@ export function userHome(cairnRoot) {
   return basename(cairnRoot) === '.cairn' ? dirname(cairnRoot) : cairnRoot;
 }
 
+/**
+ * Is this the real Cairn home of the profile (not a test or sandbox home)? Only then are PATH, %LOCALAPPDATA%,
+ * %APPDATA% and the registry read.
+ */
+export function isRealProfile(cairnRoot, env = process.env) {
+  return resolve(cairnRoot) === resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
+}
+
 export function vscodeAppData(cairnRoot, env = process.env) {
   const root = resolve(cairnRoot);
-  const defaultRoot = resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
-  if (root === defaultRoot && env.APPDATA) return resolve(env.APPDATA);
+  if (isRealProfile(root, env) && env.APPDATA) return resolve(env.APPDATA);
   return join(userHome(root), 'AppData', 'Roaming');
 }
 
@@ -27,6 +34,5 @@ export function vscodeConfigDirectory(cairnRoot, env = process.env, platform = p
   if (platform === 'win32') return join(vscodeAppData(root, env), 'Code');
   const home = userHome(root);
   if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'Code');
-  const realProfile = root === resolve(envCairnHome(env) ?? join(homedir(), '.cairn'));
-  return join(realProfile && env.XDG_CONFIG_HOME ? env.XDG_CONFIG_HOME : join(home, '.config'), 'Code');
+  return join(isRealProfile(root, env) && env.XDG_CONFIG_HOME ? env.XDG_CONFIG_HOME : join(home, '.config'), 'Code');
 }
