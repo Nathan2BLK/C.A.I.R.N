@@ -68,6 +68,8 @@
 
 **Windows**: [download Cairn](https://github.com/Nathan2BLK/C.A.I.R.N/releases/latest/download/Cairn-setup-x64.exe) and run the installer. It installs for your user only (no admin rights), brings everything it needs (Cairn and its Node.js runtime) opens a guided setup on the first run and tells you when a new version is out, with its release notes: you choose whether and when to install it, and every older version stays available. **Testing a release candidate?** Install it from [the releases page](https://github.com/Nathan2BLK/C.A.I.R.N/releases) (the newest one marked *Pre-release*); from 1.0.0-rc.2 on, an installed release candidate is offered the next one and then the final release by itself. See [the desktop app](docs/howto/desktop.md) and the [code signing policy](docs/CODE-SIGNING.md) (free code signing provided by SignPath.io, certificate by SignPath Foundation; application in progress).
 
+**Linux**: take `Cairn-linux-x64.deb` (Ubuntu, Debian) or `Cairn-linux-x64.AppImage` (other distributions) from [a release that lists them](https://github.com/Nathan2BLK/C.A.I.R.N/releases): see [the desktop app on Linux](docs/howto/desktop.md#on-linux).
+
 ## Quick start
 
 On Windows, the app is the way in: it brings its own Node.js and opens a guided setup on the first run. From a clone, on any platform (Node 22.23.4, 24.22.1 or 26.12.1 or later on its line, nothing else to install):
@@ -97,7 +99,7 @@ Then open your tool and talk to the coordinator: [Claude Code](docs/howto/claude
 
 ## The Cairn app
 
-On Windows, [install the Cairn app](#download): the standard way, Cairn in its own window, with a `cairn` command for your terminal. There is no macOS or Linux app yet. On Linux, on macOS (not tested in CI) or as a fallback (`--browser` on Windows), the same screens open in your browser from a clone with `cairn hub` (or `node cli/bin/cairn.mjs hub`); a tab opened by hand at `127.0.0.1` gets no data. It shows your week of AI work, the improvements waiting for you, your brains, packs and the agent team, your sessions, scheduled tasks, usage and the quality goals, and setup for each tool. Every change to your files shows a preview first. It runs on `127.0.0.1` only and needs no build. It goes online only for what you start or turn on (updates, pack and brain pulls, the Copilot quota): the list is in [SECURITY.md](SECURITY.md). See [How to use Cairn](docs/howto/hub.md).
+On Windows, [install the Cairn app](#download): the standard way, Cairn in its own window, with a `cairn` command for your terminal. On Linux the same app comes as a `.deb` and an AppImage, with the releases that list them; there is no macOS app yet. From a clone on Linux or macOS (not tested in CI) or as a fallback (`--browser` on Windows), the same screens open in your browser with `cairn hub` (or `node cli/bin/cairn.mjs hub`); a tab opened by hand at `127.0.0.1` gets no data. It shows your week of AI work, the improvements waiting for you, your brains, packs and the agent team, your sessions, scheduled tasks, usage and the quality goals, and setup for each tool. Every change to your files shows a preview first. It runs on `127.0.0.1` only and needs no build. It goes online only for what you start or turn on (updates, pack and brain pulls, the Copilot quota): the list is in [SECURITY.md](SECURITY.md). See [How to use Cairn](docs/howto/hub.md).
 
 The table below shows what else is on the left rail. Some of it is newer than the latest final release: the [release notes](CHANGELOG.md) say what each version holds.
 
