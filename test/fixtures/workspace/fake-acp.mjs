@@ -20,10 +20,14 @@ const noauth = process.argv.includes('--noauth');
 const withOptions = process.argv.includes('--options');
 // "--self-approving": like the Codex adapter, the agent starts in a mode where it approves its own changes, and
 // "change <path>" writes that file, after asking in "read-only" only. "--stuck": it never leaves that mode;
-// "--drifts": it goes back to it on its own during a turn.
+// "--drifts": it goes back to it on its own during a turn; "--resets": when another model is chosen; "--hides-mode":
+// from then on it no longer says its mode.
 const selfApproving = process.argv.includes('--self-approving');
 let selfMode = 'agent';
-const selfModes = () => [{ id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: selfMode, options: [{ value: 'read-only', name: 'Read-only' }, { value: 'agent', name: 'Auto review' }] }];
+let selfModel = 'one';
+const selfModes = () => [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: selfModel, options: [{ value: 'one', name: 'One' }, { value: 'two', name: 'Two' }] },
+  ...(selfModel === 'two' && process.argv.includes('--hides-mode') ? [] : [selfModeOption()])];
+const selfModeOption = () => ({ id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: selfMode, options: [{ value: 'read-only', name: 'Read-only' }, { value: 'agent', name: 'Auto review' }] });
 // "--agents": the agent lists its custom agents as an option (Copilot CLI) and starts sub-agents when asked for a "helper".
 const withAgents = process.argv.includes('--agents');
 const config = { agent: '', model: 'auto', effort: 'medium', mode: 'code', sandbox: 'on' };
@@ -56,7 +60,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   }
   if (method === 'session/set_mode') return out({ id, result: {} });
   if (method === 'session/set_config_option' && selfApproving) {
-    if (!process.argv.includes('--stuck')) selfMode = params.value;
+    if (params.configId === 'model') { selfModel = params.value; if (process.argv.includes('--resets')) selfMode = 'agent'; } else if (!process.argv.includes('--stuck')) selfMode = params.value;
     return out({ id, result: { configOptions: selfModes() } });
   }
   if (method === 'session/set_config_option') {
@@ -74,7 +78,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       if (process.argv.includes('--drifts')) { selfMode = 'agent'; update(s, { sessionUpdate: 'config_option_update', configOptions: selfModes() }); await new Promise((done) => setTimeout(done, 400)); }
       const toolCall = { toolCallId: 'w1', title: 'Edit files', kind: 'edit', status: 'pending', locations: [{ path: change }] };
       update(s, { sessionUpdate: 'tool_call', ...toolCall });
-      const answer = selfMode === 'read-only' ? await ask('session/request_permission', { sessionId: s, toolCall, options: [{ optionId: 'yes', name: 'Yes, proceed', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }] }) : null;
+      const answer = selfMode === 'read-only' ? await ask('session/request_permission', { sessionId: s, toolCall, options: [{ optionId: 'yes', name: 'Yes, proceed', kind: 'allow_once' }, { optionId: 'keep', name: 'Yes, and do not ask again', kind: 'allow_always' }, { optionId: 'no', name: 'No', kind: 'reject_once' }] }) : null;
       if (!answer || answer.outcome?.optionId === 'yes') writeFileSync(change, 'changed');
     }
     if (text.includes('plan')) update(s, { sessionUpdate: 'plan', entries: [{ content: 'Read the code', priority: 'high', status: 'completed' }, { content: 'Change it', priority: 'medium', status: 'in_progress' }] });

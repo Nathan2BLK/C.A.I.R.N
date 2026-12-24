@@ -173,6 +173,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
   let sessionOptions = []; // Cairn's shape
   let legacyModels = false; // the agent only knows session/set_model
   let opening = true; // until the agent is in its asking mode, when the tool has one
+  let modeListed = false; // that mode is one of its config options, so each list it sends must say so again
   // Sub-agents. Copilot starts one with a tool call that names an agent type, then marks that agent's own calls
   // and messages with an id of its own (`_meta["github.com/copilot"].agentId`).
   const openAgents = new Map(); // tool call id -> { name, key: its own id once seen }
@@ -291,7 +292,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
       case 'config_option_update':
         if (Array.isArray(update.configOptions)) {
           setOptions(mapConfigOptions(update.configOptions));
-          if (tool.askingMode && !loading && opening === false && ![null, tool.askingMode].includes(currentMode(update).id)) leftAskingMode();
+          checkMode(update.configOptions);
         }
         break;
       default: break; // available_commands_update, user_message_chunk
@@ -337,17 +338,19 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         }
         auto = null;
       }
+      // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one,
+      // nor by a tool that keeps the answer in its own settings, beyond this session and its level (askingMode).
+      const shown = once(offered, options.level, why || each || tool.askingMode);
       emit({ type: 'permission.request', id, callId: call.toolCallId ?? null, agent: from, kind, pagesOnly, title, detail: where.length ? where.join('\n') : null,
         command: ran ?? fullInput(call.rawInput), agentNote: call.title ?? null,
-        // "Always" would keep later requests from reaching Cairn: not offered where a rule or a level must see each one.
-        options: once(offered, options.level, why || each), risk, why });
+        options: shown, risk, why });
       if (auto) {
         write({ id: msg.id, result: { outcome: { outcome: 'selected', optionId: auto.option.id } } });
         emit({ type: 'permission.resolved', id, optionId: auto.option.id, outcome: auto.outcome, by: 'cairn', why: auto.why });
         if (answer === 'ask') emit({ type: 'notice', level: 'info', text: `${auto.why} (${title})` });
         return;
       }
-      permissions.set(id, { rpcId: msg.id, options: offered });
+      permissions.set(id, { rpcId: msg.id, options: shown });
       return;
     }
     // Not offered by Cairn (no fs or terminal capability): say so, so the agent uses its own tools.
@@ -479,8 +482,16 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
         throw new Error(`${tool.name} could not be set to ask before it changes something (${error.message}), so Cairn did not start this session. ${tool.install}`);
       }
     }
+    modeListed = currentMode(after).at !== null;
     opening = false;
     return after;
+  }
+
+  /** Each list of options the agent sends says its mode: another one, or none any more, ends the session. */
+  function checkMode(configOptions) {
+    if (!tool.askingMode || loading || opening) return;
+    const now = currentMode({ configOptions });
+    if (now.at === null ? modeListed : now.id !== tool.askingMode) leftAskingMode();
   }
 
   /** The agent left the asking mode on its own: what it does next would not come to Cairn, so the session stops. */
@@ -503,6 +514,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     const result = await request('session/set_config_option', { sessionId, configId: id, value }, { timeoutMs: 30_000 });
     // The answer is the whole list: one change can alter the others (a model changes the effort levels).
     setOptions(Array.isArray(result?.configOptions) ? mapConfigOptions(result.configOptions) : sessionOptions.map((o) => (o.id === id ? { ...o, value } : o)), by);
+    if (Array.isArray(result?.configOptions)) checkMode(result.configOptions);
   }
 
   // `brief`: what an earlier conversation said, sent with the message and kept apart from the person's words.
@@ -512,6 +524,7 @@ export function createAcpDriver({ launch, tool, cwd, options = {}, emit, spawnIm
     emit({ type: 'turn.started', turn, text });
     try {
       await ready;
+      if (stopping) return; // stopped while it was opening: the message must not reach it
       const result = await request('session/prompt', { sessionId, prompt: [{ type: 'text', text: brief ? `${brief}\n\n${text}` : text }] }, { timeoutMs: 0 });
       closeStream();
       const usage = result.usage || {};

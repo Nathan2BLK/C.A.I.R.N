@@ -1,5 +1,6 @@
 ### Security
-- **Hardening of Codex sessions in the Workspace.** Cairn holds the adapter in the mode that asks before each change, whatever approvals you chose, and does not run a session it cannot hold there.
+- **Hardening of Codex sessions in the Workspace.** Cairn holds the adapter in the mode that asks before each change, whatever approvals you chose, and does not run a session it cannot hold there. Codex answers are given once, never "always".
+- **Hardening of Accept edits and Assisted.** The settings folders of more AI tools are always asked, like those of Claude Code and Kiro.
 
 ### Fixed
 - **The brain tools are there as soon as a brain is connected.** When Cairn was installed before the brain, Claude Code remembered the brain server as broken and left it out for about 15 minutes.

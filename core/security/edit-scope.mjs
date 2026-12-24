@@ -6,13 +6,16 @@ import { lstatSync } from 'node:fs';
 import { isInside, pathApi, realPathOf } from './real-path.mjs';
 
 // Folders (at any depth) whose content runs code or changes how a tool behaves.
-const PROTECTED_DIRS = ['.git', '.claude', '.kiro', '.vscode', '.cursor', '.idea', '.husky', '.devcontainer', '.github/workflows', '.github/actions', '.cairn'];
+const PROTECTED_DIRS = [
+  '.git', '.claude', '.codex', '.copilot', '.kiro', '.gemini', '.opencode', '.agents', '.vscode', '.cursor', '.idea', '.husky', '.devcontainer',
+  '.github/workflows', '.github/actions', '.github/hooks', '.github/agents', '.cairn',
+];
 // File names (at any depth) that do the same. `.env*` is matched by prefix below.
 const PROTECTED_FILES = new Set([
   '.mcp.json', '.envrc', '.gitattributes', '.gitmodules', '.gitconfig', '.npmrc', '.yarnrc', '.yarnrc.yml', '.pnpmfile.cjs',
   'package.json', '.pre-commit-config.yaml', '.lefthook.yml', 'lefthook.yml', '.tool-versions', '.mise.toml', 'mise.toml',
   // What the next agents read as orders: a line slipped in there outlives the session.
-  'claude.md', 'claude.local.md', 'agents.md', 'gemini.md', 'copilot-instructions.md', '.cursorrules', '.windsurfrules',
+  'claude.md', 'claude.local.md', 'agents.md', 'agents.override.md', 'gemini.md', 'copilot-instructions.md', '.cursorrules', '.windsurfrules',
 ]);
 
 const lower = (value) => value.toLowerCase();

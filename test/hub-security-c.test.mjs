@@ -57,7 +57,8 @@ test('edits level: only absolute paths that really stay inside the session folde
 
 test('edits level: files that run code or configure a tool are always asked', () => {
   for (const rel of ['.git/hooks/pre-commit', '.git/config', 'sub/.git/config', '.claude/settings.json', '.kiro/hooks/x.json', '.vscode/tasks.json',
-    '.github/workflows/ci.yml', '.mcp.json', '.env', '.env.local', 'app/.env.production', '.envrc', '.npmrc', 'package.json', '.gitattributes', '.husky/pre-push', '.GIT/config']) {
+    '.github/workflows/ci.yml', '.mcp.json', '.env', '.env.local', 'app/.env.production', '.envrc', '.npmrc', 'package.json', '.gitattributes', '.husky/pre-push', '.GIT/config',
+    '.codex/config.toml', 'app/.codex/rules/default.rules', '.copilot/config.json', '.gemini/settings.json', '.agents/skills/x/SKILL.md', '.github/hooks/x.json', '.github/agents/x.agent.md', 'AGENTS.override.md']) {
     assert.equal(editRefusal(project, join(project, rel)), 'a file that runs code or configures a tool', rel);
   }
   assert.equal(editRefusal(project, join(project, '.github', 'ISSUE_TEMPLATE.md')), null);

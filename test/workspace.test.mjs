@@ -790,6 +790,9 @@ test('workspace manager: an agent that starts by approving itself is put where i
   const ask = start('ask', 'ask.txt');
   const asked = await until(() => m.get(ask), (g) => g.state.permissions?.length || g.state.items.some((i) => i.kind === 'permission'), { label: 'the question' });
   assert.ok(!existsSync(file('ask.txt')), 'Controlled: nothing is written before the answer');
+  const question = asked.state.items.find((i) => i.kind === 'permission');
+  assert.deepEqual(question.options.map((option) => option.id), ['yes', 'no'], 'no "always": the tool would keep it beyond this session and its level');
+  assert.throws(() => m.answer(ask, asked.state.pending[0], 'keep'), 'nor taken when it is sent anyway');
   assert.ok(!(asked.state.options ?? []).some((option) => option.category === 'mode'), 'the mode is not a choice: another one would stop the questions');
   assert.throws(() => m.configure(ask, { option: { id: 'mode', value: 'agent' } }), (e) => e.code === 'unknown_option');
 
@@ -808,6 +811,27 @@ test('workspace manager: an agent that cannot be made to ask does not start, one
     assert.ok(end.state.items.some((i) => i.kind === 'notice' && words.test(i.text)), 'the session says why');
     assert.ok(!existsSync(file), 'nothing was written');
   }
+});
+
+test('workspace manager: choosing a model never takes an agent out of the mode where it asks', async (t) => {
+  const box = sandbox(t);
+  const file = join(box.project, 'never.txt');
+  const over = (g) => ['ended', 'failed', 'done', 'stopped'].includes(g.summary.status);
+  for (const extra of ['--resets', '--hides-mode']) {
+    const m = manager(t, box, { extra: ['--self-approving', extra] });
+    const chosen = m.start({ tool: 'codex', cwd: box.project, level: 'plan', options: { model: 'two' }, text: `change ${file}` }).id;
+    await until(() => m.get(chosen), over, { label: `the end of the session started with a model (${extra})` });
+    const live = m.start({ tool: 'codex', cwd: box.project, level: 'plan' }).id;
+    await until(() => m.get(live), (g) => g.state.options?.length, { label: 'its options' });
+    await m.configure(live, { option: { id: 'model', value: 'two' } });
+    const end = await until(() => m.get(live), over, { label: `the end of the open session (${extra})` });
+    assert.ok(end.state.items.some((i) => i.kind === 'notice' && /stopped asking before it changes something/.test(i.text)), 'the session says why');
+    assert.ok(!existsSync(file), 'nothing was written');
+  }
+  const m = manager(t, box, { extra: ['--self-approving'] });
+  const id = m.start({ tool: 'codex', cwd: box.project, level: 'plan', options: { model: 'two' }, text: `change ${file}` }).id;
+  const kept = await until(() => m.get(id), (g) => g.summary.status === 'ready', { label: 'the turn with another model' });
+  assert.equal(kept.state.options.find((option) => option.id === 'model').value, 'two', 'the model is still a choice');
 });
 
 test('workspace question: the change Copilot sends as JSON reads as a diff, anything else stays whole', () => {
