@@ -166,7 +166,7 @@ What Cairn finds in your sessions waits for your answer on this computer. It bec
 
 **Why.** A memory that fills itself can be filled by anything a session read. Whatever enters a brain is read again by every tool, so a person decides.
 
-**Not covered.** A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn sees a session it started touch the list, and stops it.
+**Not covered.** A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn asks you before a session it started changes the list; it does not promise that no tool can read it.
 
 **Yours to adjust.** Learning is off until you turn on Learn from my sessions (Control, Learning). Turn it off and no session is read any more; what waits stays until you answer or empty it.
 

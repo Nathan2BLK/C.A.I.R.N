@@ -399,7 +399,7 @@ function learningAsksFirst({ home }) {
   evidence.push(waiting + kept + state.dropped.length === 0
     ? 'Nothing waits for your answer and nothing was kept.'
     : `${waiting === 1 ? '1 proposal waits' : `${waiting} proposals wait`} for your answer, ${kept} kept as ${kept === 1 ? 'a note' : 'notes'} after your yes, ${state.dropped.length} dropped. The list stays in ${path}, never in a brain.`);
-  evidence.push(`None of the ${brainTools.length} tools Cairn gives your AI tools reads or answers this list, and a session Cairn started that touches it is stopped and asked.`);
+  evidence.push(`None of the ${brainTools.length} tools Cairn gives your AI tools reads or answers this list, and a session Cairn started asks you before it changes it.`);
   if (open) {
     evidence.push(`The list is set so that other accounts of this computer can read it (mode ${open}).`);
     return { status: 'attention', evidence, fix: `chmod 600 ${path}` };

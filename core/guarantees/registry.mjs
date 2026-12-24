@@ -163,7 +163,7 @@ export const GUARANTEES = Object.freeze([
     why: 'A memory that fills itself can be filled by anything a session read. Whatever enters a brain is read again by every tool, so a person decides.',
     basis: 'checked-here',
     adjust: 'Learning is off until you turn on Learn from my sessions (Control, Learning). Turn it off and no session is read any more; what waits stays until you answer or empty it.',
-    limits: 'A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn sees a session it started touch the list, and stops it.',
+    limits: 'A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn asks you before a session it started changes the list; it does not promise that no tool can read it.',
     said: [{ file: 'docs/USER-GUIDE.md', text: 'No Cairn command and no MCP tool can read this list or answer in your place' }, { file: 'SECURITY.md', text: 'no command and no MCP tool can read or answer them' }],
     proof: [
       { file: 'test/learn.test.mjs', test: 'learn: off by default, and nothing is read while it is off' },

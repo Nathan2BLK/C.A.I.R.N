@@ -319,10 +319,10 @@
         "evidence": [
           "Learning is on: Cairn reads the messages you typed to your AI tools on this computer, last on 2026-12-23. It asks no model.",
           "3 proposals wait for your answer, 5 kept as notes after your yes, 2 dropped. The list stays in ~/.cairn/learn/lessons.json, never in a brain.",
-          "None of the 12 tools Cairn gives your AI tools reads or answers this list, and a session Cairn started that touches it is stopped and asked."
+          "None of the 12 tools Cairn gives your AI tools reads or answers this list, and a session Cairn started asks you before it changes it."
         ],
         "adjust": "Learning is off until you turn on Learn from my sessions (Control, Learning). Turn it off and no session is read any more; what waits stays until you answer or empty it.",
-        "limits": "A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn sees a session it started touch the list, and stops it.",
+        "limits": "A tool you start outside Cairn with a free shell can write any file of yours, this list included. Cairn asks you before a session it started changes the list; it does not promise that no tool can read it.",
         "proof": [
           {
             "file": "test/learn.test.mjs",
