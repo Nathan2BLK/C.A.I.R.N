@@ -780,7 +780,7 @@ test('workspace options: an ACP tool offers its models and effort, Cairn applies
 test('workspace manager: an agent that starts by approving itself is put where it asks, at every level', async (t) => {
   const box = sandbox(t);
   const m = manager(t, box, { extra: ['--self-approving'] });
-  const file = (name) => join(box.project, name);
+  const file = (name) => join(real(box.project), name); // a tool names files under the folder Cairn gave it
   const start = (level, name) => m.start({ tool: 'codex', cwd: box.project, level, text: `change ${file(name)}` }).id;
 
   const plan = start('plan', 'plan.txt');
