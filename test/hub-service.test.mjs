@@ -168,10 +168,11 @@ test('autostart on Linux without user systemd: enable fails, takes the unit back
   assert.equal(existsSync(linux.file), false, 'no unit file is left behind');
   assert.equal(autostartEnabled(linux), false, 'status says off');
   // A unit that was there before (enabled by hand) is put back as it was.
-  mkdirSync(dirname(linux.file), { recursive: true });
-  writeFileSync(linux.file, '# mine\n');
-  assert.throws(() => enableAutostart(linux, { exec: failing, force: true }));
-  assert.equal(readFileSync(linux.file, 'utf8'), '# mine\n');
+  const mine = autostartPlan({ home: join(dir, '.cairn'), platform: 'linux', node: '/usr/bin/node', cli: '/c.mjs', env: { XDG_CONFIG_HOME: join(dir, 'config-mine') }, userHome: dir });
+  mkdirSync(dirname(mine.file), { recursive: true });
+  writeFileSync(mine.file, '# mine\n');
+  assert.throws(() => enableAutostart(mine, { exec: failing, force: true }));
+  assert.equal(readFileSync(mine.file, 'utf8'), '# mine\n');
 });
 
 test('autostart is one entry per user: another Cairn home sees it off and cannot re-point or remove it without --force (finding 6)', (t) => {
