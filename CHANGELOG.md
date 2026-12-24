@@ -30,6 +30,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Your GitHub, from the Brain screen.** Pick a repository from your own list instead of typing its address, and let Cairn make the private repository of a new brain.
 - **Four features leave the waiting room.** The Map of each brain, How Cairn reads an outside brain, recipes in packs and the usage forecast without days off are now part of Cairn, with nothing to turn on. See Added.
 - **A brain kept true, three notes a day.** Cairn picks today's notes to look at, and shares them out between the people of a shared brain so that nobody does the same one twice.
+- **Cairn installs on Linux.** Each release brings a `.deb` for Ubuntu and Debian, and an AppImage, one file that runs on other distributions. Both tell you when a new version is out and install it when you say so, with the same signature checks as on Windows.
+- **Cairn tells you when an agent goes round in circles.** The same tests fail again after two rounds of repairs: you see it at once, and one click hands the work to a stronger model or another tool that looks at it with fresh eyes.
 
 ### Compatibility
 - **Packs and brains need no change.** Those made with any earlier version work as they are, and what you make here opens in 1.1.0. `cairn compat` checks yours before you update.
@@ -39,6 +41,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - Two new files appear in the Cairn home: `state/egress.jsonl` and, if you turn the list off, `state/egress-config.json`. An older Cairn ignores both; going back is safe.
 - The names `brain-map`, `brain-adaptation`, `pack-recipes` and `forecast-calendar` left in `preferences.earlyFeatures` are ignored. Days off you had set in Settings › Usage forecast now always count in the forecast.
 - Known limits: a recipe with a slow text pattern can hold the brain tools up to 10 seconds; recipes and comparisons were tested with stand-in tools, not yet with every real AI tool; Codex was tried on Linux only.
+- Reviewing the changes of a separate copy needs nothing from you: *Bring everything back* works as before, also for copies made with an earlier version.
 
 ### Added
 - **Undo after *Bring back to my folder*.** The bar of a session on a separate copy now says what was brought and when, with **Undo**. It is all or nothing: if you edited the same lines since, nothing is touched and Cairn says so. The work is kept, on the copy and by Cairn, and **Put it back** returns it. In a terminal: `cairn workspace undo <session id>`.
@@ -93,6 +96,12 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Adaptation card: how Cairn reads a brain that does not follow its format.** `cairn brain adaptation <id | folder>` measures a folder of notes without a model and says which tool it comes from (Obsidian, Logseq, a Notion export, MkDocs, Docusaurus and others, else plain Markdown), which of its own fields hold the title, summary, type, tags and date (`titre`, `kind`, `last_modified`…), on how many pages Cairn finds each, and what is not read: other file formats, front matter read in part, words that may be privacy labels. `cairn brain add` does it for a foreign brain and keeps the result in your list of brains, so search, routing and the MCP tools use the right fields; nothing is written into the brain. A field is used only when enough pages have it and its values look right, `--map title=<field>` sets your own choice and `--write` keeps it. A privacy label is never mapped: the brain's declared privacy stays the floor. See the [User guide](docs/USER-GUIDE.md#how-cairn-reads-it-the-adaptation-card).
 - **Leave weekends and holidays out of the usage forecast.** Settings › Usage forecast: mark the weekdays you do not work and add periods off. The quota forecast on Usage then counts only working days (pace per working day, only working days before the reset projected), and the quota card says what it leaves out. Saved as `usage.calendar` in the hub settings.
 - **Map: a brain explorer in the hub.** Each brain's page has a *Map* tab (`#/brain/<id>?tab=map`): every note as a stone and the `[[links]]` between them, typed links (`topics`, `related`, `up`…) drawn stronger than mentions, notes linked to but not written yet dashed. Colour by zone, type, cluster or age; a *Zones* layout gives each zone its own region with its title above it. Hover lights a note's neighbours; a click opens its panel (links here and links to, grouped by relation) with *Read* (the note in steps, in a drawer), *Local graph* (1 to 3 links away) and *Path to…* (the chain of links between two notes). *At a glance* lists its hubs, bridges, wanted notes and orphans; a time-lapse replays how it grew; filters hide types, orphans, wanted notes or mentions; *List* shows the same notes as a table; the map can be saved as a picture. Works for any readable brain without switching, under that brain's privacy rules: a private note and its name never appear. New endpoint `GET /api/brain/graph` ([Hub API](docs/hub/API.md)); research and design in `docs/brain-map/`.
+- **Linux downloads on every release**: `Cairn-linux-x64.deb` and `Cairn-linux-x64.AppImage`, with their checksums. The AppImage updates its own file. For the `.deb`, your system asks for your password; close that prompt and nothing changes.
+- **The right model for the task, from your own work.** While you write a first message in the Workspace, Cairn says when a lighter model already does this kind of task for you, when the chosen one is often wrong at it, or which one you usually keep when you compare. It gives its reason and the cost of each when known; you decide. With too few tasks it says nothing.
+- **How each model did on your tasks**, in Control › Conversations and cost: proved, contradicted, not verified and typical cost, by kind of task.
+- **"npm test" failed 3 times, with changes in between.** When the same check (tests, build, lint, types) keeps failing and is no better than before, the conversation says so, and Control says it under *Needs you*. While the agent works you can stop it; afterwards you can hand the work over. Fixed rules: no model is asked, nothing stops by itself, and Cairn stays silent when there is progress or when it cannot tell.
+- **Pass on "My requests only".** When you change tool or start fresh, choose what the next one is told: the whole conversation, or your requests, the changed files and the failing check, without the answers that did not help. You read the exact text before you send. API: `pass` on `POST /api/workspace/sessions/<id>/switch`, `rounds` on a session.
+- **Read an agent's work before it reaches your folder, and keep only what you want.** When a session works on a separate copy, *Review the changes* shows what was added and removed in every file. Keep or leave out each one, with the mouse or from the keyboard, and bring the ones you kept. The rest waits on the copy, and *Tell the agent* prepares a message about what you left out. In a terminal: `cairn workspace bring <session id> --only <file>`.
 
 ### Fixed
 - **Copilot specialists follow your rules.** An agent started by the coordinator in Copilot CLI did not receive your Cairn rules, and nothing said so. Each specialist now asks for them.
@@ -121,6 +130,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **Proof of done reads the commands of Codex**, which runs each one through a shell.
 - **A change Copilot asks to make reads as a diff**, not as raw data.
 - The install hint of the Codex adapter names its new package.
+- Learning passes over anything in the session folders that is not a regular file.
+- On Linux, `Cairn --uninstall-cleanup` stops Cairn and turns off its start at sign-in, and removing the `.deb` stops the Cairn that runs from it. A removed app no longer leaves a sign-in entry that fails.
+- On Linux, the `.deb` installs what checking for new versions needs on a minimal system, and Cairn sits in a category of your applications menu.
+- `cairn service stop` answers once Cairn has stopped, not before: started again right after, by you or by an app that updates itself, Cairn could stay closed.
 
 ### Changed
 - Comparing is no longer limited to *Plan only*. Without a folder, or without git history, tools still compare plans.
@@ -129,6 +142,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - **The guided setup sees your first session.** Once the coordinator has answered you in the Workspace, *Say hello to your coordinator* is done by itself. A session in your own tool is still yours to tick: Cairn does not see it.
 - **The rail tightens sooner** (windows under 960 px high, 860 before), so the last entries stay in view with one more screen.
 - After `g`, the next key counts for 3 seconds instead of 1.2.
+- Learning proposes better sentences: it reads hurried typing (missing accents, "dont", "u"), understands more ways to state a habit, and passes over more one-off remarks. On 320 invented messages the rules had never met, 68% of the proposals are right (54% before) and 48% of the lasting sentences are found (33% before). `npm test` now measures it.
+- **A separate copy no longer adds a branch to your repository.** Pushing all your branches (`git push --all`) can no longer send a `cairn/...` branch to your team. Copies made before keep their branch until you remove them.
+- **After steps that keep failing, handing the work to a stronger model comes first**, with your requests and the files. Going on in the same conversation with that model is still offered, second.
 
 ### Security
 - **A new way out or a new program is a written decision.** Tests now fail when a source file that can reach the network, or that starts another program, is not on a closed list with its reason; only three files may start an AI tool. Each background job says whether it goes online.
@@ -314,6 +330,8 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **Your GitHub, from the Brain screen.** Pick a repository from your own list instead of typing its address, and let Cairn make the private repository of a new brain.
 - **Four features leave the waiting room.** The Map of each brain, How Cairn reads an outside brain, recipes in packs and the usage forecast without days off are now part of Cairn, with nothing to turn on. See Added.
 - **A brain kept true, three notes a day.** Cairn picks today's notes to look at, and shares them out between the people of a shared brain so that nobody does the same one twice.
+- **Cairn installs on Linux.** Each release brings a `.deb` for Ubuntu and Debian, and an AppImage, one file that runs on other distributions. Both tell you when a new version is out and install it when you say so, with the same signature checks as on Windows.
+- **Cairn tells you when an agent goes round in circles.** The same tests fail again after two rounds of repairs: you see it at once, and one click hands the work to a stronger model or another tool that looks at it with fresh eyes.
 
 ### Compatibility
 - **Packs and brains need no change.** Those made with any earlier version work as they are, and what you make here opens in 1.1.0. `cairn compat` checks yours before you update.
@@ -323,6 +341,7 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - Two new files appear in the Cairn home: `state/egress.jsonl` and, if you turn the list off, `state/egress-config.json`. An older Cairn ignores both; going back is safe.
 - The names `brain-map`, `brain-adaptation`, `pack-recipes` and `forecast-calendar` left in `preferences.earlyFeatures` are ignored. Days off you had set in Settings › Usage forecast now always count in the forecast.
 - Known limits: a recipe with a slow text pattern can hold the brain tools up to 10 seconds; recipes and comparisons were tested with stand-in tools, not yet with every real AI tool; Codex was tried on Linux only.
+- Reviewing the changes of a separate copy needs nothing from you: *Bring everything back* works as before, also for copies made with an earlier version.
 
 ### Added
 - **Undo after *Bring back to my folder*.** The bar of a session on a separate copy now says what was brought and when, with **Undo**. It is all or nothing: if you edited the same lines since, nothing is touched and Cairn says so. The work is kept, on the copy and by Cairn, and **Put it back** returns it. In a terminal: `cairn workspace undo <session id>`.
@@ -377,6 +396,12 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **Adaptation card: how Cairn reads a brain that does not follow its format.** `cairn brain adaptation <id | folder>` measures a folder of notes without a model and says which tool it comes from (Obsidian, Logseq, a Notion export, MkDocs, Docusaurus and others, else plain Markdown), which of its own fields hold the title, summary, type, tags and date (`titre`, `kind`, `last_modified`…), on how many pages Cairn finds each, and what is not read: other file formats, front matter read in part, words that may be privacy labels. `cairn brain add` does it for a foreign brain and keeps the result in your list of brains, so search, routing and the MCP tools use the right fields; nothing is written into the brain. A field is used only when enough pages have it and its values look right, `--map title=<field>` sets your own choice and `--write` keeps it. A privacy label is never mapped: the brain's declared privacy stays the floor. See the [User guide](docs/USER-GUIDE.md#how-cairn-reads-it-the-adaptation-card).
 - **Leave weekends and holidays out of the usage forecast.** Settings › Usage forecast: mark the weekdays you do not work and add periods off. The quota forecast on Usage then counts only working days (pace per working day, only working days before the reset projected), and the quota card says what it leaves out. Saved as `usage.calendar` in the hub settings.
 - **Map: a brain explorer in the hub.** Each brain's page has a *Map* tab (`#/brain/<id>?tab=map`): every note as a stone and the `[[links]]` between them, typed links (`topics`, `related`, `up`…) drawn stronger than mentions, notes linked to but not written yet dashed. Colour by zone, type, cluster or age; a *Zones* layout gives each zone its own region with its title above it. Hover lights a note's neighbours; a click opens its panel (links here and links to, grouped by relation) with *Read* (the note in steps, in a drawer), *Local graph* (1 to 3 links away) and *Path to…* (the chain of links between two notes). *At a glance* lists its hubs, bridges, wanted notes and orphans; a time-lapse replays how it grew; filters hide types, orphans, wanted notes or mentions; *List* shows the same notes as a table; the map can be saved as a picture. Works for any readable brain without switching, under that brain's privacy rules: a private note and its name never appear. New endpoint `GET /api/brain/graph` ([Hub API](docs/hub/API.md)); research and design in `docs/brain-map/`.
+- **Linux downloads on every release**: `Cairn-linux-x64.deb` and `Cairn-linux-x64.AppImage`, with their checksums. The AppImage updates its own file. For the `.deb`, your system asks for your password; close that prompt and nothing changes.
+- **The right model for the task, from your own work.** While you write a first message in the Workspace, Cairn says when a lighter model already does this kind of task for you, when the chosen one is often wrong at it, or which one you usually keep when you compare. It gives its reason and the cost of each when known; you decide. With too few tasks it says nothing.
+- **How each model did on your tasks**, in Control › Conversations and cost: proved, contradicted, not verified and typical cost, by kind of task.
+- **"npm test" failed 3 times, with changes in between.** When the same check (tests, build, lint, types) keeps failing and is no better than before, the conversation says so, and Control says it under *Needs you*. While the agent works you can stop it; afterwards you can hand the work over. Fixed rules: no model is asked, nothing stops by itself, and Cairn stays silent when there is progress or when it cannot tell.
+- **Pass on "My requests only".** When you change tool or start fresh, choose what the next one is told: the whole conversation, or your requests, the changed files and the failing check, without the answers that did not help. You read the exact text before you send. API: `pass` on `POST /api/workspace/sessions/<id>/switch`, `rounds` on a session.
+- **Read an agent's work before it reaches your folder, and keep only what you want.** When a session works on a separate copy, *Review the changes* shows what was added and removed in every file. Keep or leave out each one, with the mouse or from the keyboard, and bring the ones you kept. The rest waits on the copy, and *Tell the agent* prepares a message about what you left out. In a terminal: `cairn workspace bring <session id> --only <file>`.
 
 ### Fixed
 - **Copilot specialists follow your rules.** An agent started by the coordinator in Copilot CLI did not receive your Cairn rules, and nothing said so. Each specialist now asks for them.
@@ -405,6 +430,10 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **Proof of done reads the commands of Codex**, which runs each one through a shell.
 - **A change Copilot asks to make reads as a diff**, not as raw data.
 - The install hint of the Codex adapter names its new package.
+- Learning passes over anything in the session folders that is not a regular file.
+- On Linux, `Cairn --uninstall-cleanup` stops Cairn and turns off its start at sign-in, and removing the `.deb` stops the Cairn that runs from it. A removed app no longer leaves a sign-in entry that fails.
+- On Linux, the `.deb` installs what checking for new versions needs on a minimal system, and Cairn sits in a category of your applications menu.
+- `cairn service stop` answers once Cairn has stopped, not before: started again right after, by you or by an app that updates itself, Cairn could stay closed.
 
 ### Changed
 - Comparing is no longer limited to *Plan only*. Without a folder, or without git history, tools still compare plans.
@@ -413,6 +442,9 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **The guided setup sees your first session.** Once the coordinator has answered you in the Workspace, *Say hello to your coordinator* is done by itself. A session in your own tool is still yours to tick: Cairn does not see it.
 - **The rail tightens sooner** (windows under 960 px high, 860 before), so the last entries stay in view with one more screen.
 - After `g`, the next key counts for 3 seconds instead of 1.2.
+- Learning proposes better sentences: it reads hurried typing (missing accents, "dont", "u"), understands more ways to state a habit, and passes over more one-off remarks. On 320 invented messages the rules had never met, 68% of the proposals are right (54% before) and 48% of the lasting sentences are found (33% before). `npm test` now measures it.
+- **A separate copy no longer adds a branch to your repository.** Pushing all your branches (`git push --all`) can no longer send a `cairn/...` branch to your team. Copies made before keep their branch until you remove them.
+- **After steps that keep failing, handing the work to a stronger model comes first**, with your requests and the files. Going on in the same conversation with that model is still offered, second.
 
 ### Security
 - **A new way out or a new program is a written decision.** Tests now fail when a source file that can reach the network, or that starts another program, is not on a closed list with its reason; only three files may start an AI tool. Each background job says whether it goes online.
