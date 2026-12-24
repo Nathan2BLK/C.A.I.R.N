@@ -138,6 +138,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versioning: [SemVer](htt
 - On Linux, `Cairn --uninstall-cleanup` stops Cairn and turns off its start at sign-in, and removing the `.deb` stops the Cairn that runs from it. A removed app no longer leaves a sign-in entry that fails.
 - On Linux, the `.deb` installs what checking for new versions needs on a minimal system, and Cairn sits in a category of your applications menu.
 - `cairn service stop` answers once Cairn has stopped, not before: started again right after, by you or by an app that updates itself, Cairn could stay closed.
+- **Reviewing the changes: your choices stay** when you look at another screen, and the keys (arrows, K, L) work as soon as the list opens.
+- **A session started fresh in Copilot keeps a readable name.** It was named after the summary Cairn passes on.
 
 ### Changed
 - Comparing is no longer limited to *Plan only*. Without a folder, or without git history, tools still compare plans.
@@ -449,6 +451,8 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - On Linux, `Cairn --uninstall-cleanup` stops Cairn and turns off its start at sign-in, and removing the `.deb` stops the Cairn that runs from it. A removed app no longer leaves a sign-in entry that fails.
 - On Linux, the `.deb` installs what checking for new versions needs on a minimal system, and Cairn sits in a category of your applications menu.
 - `cairn service stop` answers once Cairn has stopped, not before: started again right after, by you or by an app that updates itself, Cairn could stay closed.
+- **Reviewing the changes: your choices stay** when you look at another screen, and the keys (arrows, K, L) work as soon as the list opens.
+- **A session started fresh in Copilot keeps a readable name.** It was named after the summary Cairn passes on.
 
 ### Changed
 - Comparing is no longer limited to *Plan only*. Without a folder, or without git history, tools still compare plans.
