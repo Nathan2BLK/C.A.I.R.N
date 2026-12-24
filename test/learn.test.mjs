@@ -331,3 +331,10 @@ test('the proposals stay as good as measured, in English and in French', () => {
     assert.ok(found / lasting >= floors.found, figures);
   }
 });
+
+test('lessons: a message with a very long run of spaces is read in no time', () => {
+  const started = performance.now();
+  lessonsIn(`we never use tabs${' '.repeat(40_000)}x`);
+  assert.ok(performance.now() - started < 2_000);
+  assert.deepEqual(lessonsIn('fix the header,    btw we never use tabs in this project').lessons.map(({ text }) => text), ['btw we never use tabs in this project']);
+});

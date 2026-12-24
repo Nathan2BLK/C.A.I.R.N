@@ -72,7 +72,7 @@ const FOLLOWS = /^(?:because|otherwise|or else|since|it (?:breaks|fails)|car|par
 function sentences(text) {
   // "… fix the header, btw we never use tabs": the aside is a sentence of its own.
   const plain = text.replace(/^(```|~~~)[\s\S]*?(?:^\1\s*$|(?![\s\S]))/gm, '\n').split('\n').filter((line) => !/^\s*>/.test(line)).join('\n');
-  const parts = plain.split(/\n+|(?<=[.!?…])\s+(?=\S)|[,;]?\s+(?=(?:btw|by the way|oh and|also,|au fait|d['’]ailleurs)(?![\p{L}]))|\s*;\s+/iu).map((part) => part.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+  const parts = plain.split(/\n+|(?<=[.!?…])\s+(?=\S)|[,;]?\s{1,8}(?=(?:btw|by the way|oh and|also,|au fait|d['’]ailleurs)(?![\p{L}]))|;\s/iu).map((part) => part.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
   // "Never force-push. Otherwise the others lose their work." is one lesson.
   return parts.reduce((out, part) => {
     if (out.length && FOLLOWS.test(part) && out.at(-1).length + part.length < MAX_LESSON) out[out.length - 1] += ` ${part}`;
