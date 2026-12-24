@@ -139,6 +139,23 @@ test('workspace copy: nothing of Cairn leaves with a push of every branch, and a
   assert.equal(sh(box.project, 'branch', '--list', 'cairn/*').trim(), '');
 });
 
+test('workspace copy: removing a copy leaves every branch Cairn did not make for it', async (t) => {
+  const box = sandbox(t);
+  const session = await startOnCopy(box);
+  sh(box.project, 'branch', 'my-feature');
+  sh(box.project, 'branch', 'cairn/ws-other-0001');
+  const file = join(box.copies, `${session.id}.json`);
+  for (const branch of ['my-feature', 'cairn/ws-other-0001']) {
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), branch }));
+    assert.equal(copyStatus(getCopy(box.copies, session.id)).branch, null);
+  }
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), branch: 'my-feature' }));
+  await stopped(box, session.id);
+  box.m.removeCopy(session.id, { discard: true });
+  assert.equal(existsSync(join(box.copies, session.id)), false);
+  assert.deepEqual(sh(box.project, 'branch', '--format=%(refname:short)').trim().split('\n'), ['cairn/ws-other-0001', 'main', 'my-feature']);
+});
+
 test('workspace copy: the session works on a worktree, the folder is untouched, and the work comes back whole', async (t) => {
   const box = sandbox(t);
   const session = await startOnCopy(box);

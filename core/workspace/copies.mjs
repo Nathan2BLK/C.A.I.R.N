@@ -227,7 +227,7 @@ function ignoredOnCopy(meta) {
  * every caller must treat as "there may be work here".
  */
 export function copyStatus(meta) {
-  const base = { id: meta.id, path: meta.path, source: meta.source, branch: meta.branch ?? null, createdAt: meta.createdAt, sessions: meta.sessions ?? [], broughtAt: meta.brought?.at ?? null };
+  const base = { id: meta.id, path: meta.path, source: meta.source, branch: ownBranch(meta) ? meta.branch : null, createdAt: meta.createdAt, sessions: meta.sessions ?? [], broughtAt: meta.brought?.at ?? null };
   if (!existsSync(meta.path)) return { ...base, exists: false, known: true, files: [], more: 0, changed: 0, unrecovered: 0, care: 0, ignored: 0, ignoredFiles: [] };
   try {
     const { tree: now, apart } = snapshotTree(meta);
@@ -244,6 +244,9 @@ export function copyStatus(meta) {
     return { ...base, exists: true, known: false, why: firstLine(error) || 'git could not read the copy', files: [], more: 0, changed: 0, unrecovered: 0, care: 0, ignored: 0, ignoredFiles: [] };
   }
 }
+
+/** The branch an older Cairn made for this copy: that exact name only, whatever the description says. */
+export const ownBranch = (meta) => typeof meta?.id === 'string' && meta.branch === `cairn/${meta.id}`;
 
 /** True when removing the copy would lose nothing. */
 export const safeToRemove = (status) => !status.exists || (status.known && status.unrecovered === 0 && !status.ignored);
@@ -276,7 +279,7 @@ export function removeCopy({ copiesDir, id, discard = false }) {
     if (existsSync(meta.path)) throw new CopyError(500, 'copy_remove_failed', `Cairn could not delete the copy's folder, which is still at ${meta.path}. Close any program that uses it and try again, or delete that folder yourself.`);
   }
   try { git(meta.root, ['worktree', 'prune']); } catch { /* repository gone */ }
-  if (meta.branch) try { git(meta.root, ['branch', '-D', '--', meta.branch]); } catch { /* gone already */ }
+  if (ownBranch(meta)) try { git(meta.root, ['branch', '-D', '--', meta.branch]); } catch { /* gone already */ }
   try { git(meta.root, ['update-ref', '-d', refOf(meta)]); } catch { /* none */ }
   rmSync(metaPath(copiesDir, meta.id), { force: true });
   return { id, removed: true, discarded: !safeToRemove(status) };

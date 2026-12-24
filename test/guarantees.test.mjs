@@ -152,6 +152,8 @@ test('work-repos-clean: a Cairn file left in a work folder is found; a clean fol
   mkdirSync(join(home, 'workspace', 'copies'), { recursive: true });
   writeFileSync(join(home, 'workspace', 'copies', 'ws-new-0001.json'), JSON.stringify({ id: 'ws-new-0001' }));
   assert.ok(!row(checkGuarantees({ home, env: {} }), 'work-repos-clean').evidence.some((line) => /branch/.test(line)));
+  writeFileSync(join(home, 'workspace', 'copies', 'ws-odd-0001.json'), JSON.stringify({ id: 'ws-odd-0001', branch: 'my-feature' }));
+  assert.ok(!row(checkGuarantees({ home, env: {} }), 'work-repos-clean').evidence.some((line) => /branch/.test(line)), 'only the name Cairn gave counts');
   writeFileSync(join(home, 'workspace', 'copies', 'ws-old-0001.json'), JSON.stringify({ id: 'ws-old-0001', branch: 'cairn/ws-old-0001' }));
   assert.ok(row(checkGuarantees({ home, env: {} }), 'work-repos-clean').evidence.some((line) => /^1 separate copy .*keeps one branch/.test(line)));
   const left = join(work, '.github', 'agents', 'coordinator.agent.md');
