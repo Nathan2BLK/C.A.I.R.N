@@ -107,6 +107,18 @@ a code on any device. With Kiro, a company account usually needs the browser way
   is unchanged and one button takes you back to it with your message. While an agent works, let it finish or stop it first.
 - Cairn never picks a tool for you on its own: tools are listed by name and none comes first.
 
+## Which model for this task
+
+While you write the first message, Cairn may say one line under the box: another model fits this kind of task. It comes
+from what happened on your computer, never from a general ranking:
+
+- **You usually keep the other one.** You compared both on the same tasks, and your choices are clear.
+- **A lighter model already does this work.** At least five of its fixes, new features, tests or reworks were judged by a check, and nearly all were proved done.
+- **The model you chose is often wrong here.** Three or more of its answers said done when the checks said no.
+
+One button takes the advice, the other keeps your model. Nothing changes by itself, and with too few tasks Cairn says
+nothing. **Control › Conversations and cost** shows the whole record, by kind of task and model.
+
 ## Compare tools or models
 
 Give the same request to two, three or four tools, or to two models of the same tool. Each one works **on its own

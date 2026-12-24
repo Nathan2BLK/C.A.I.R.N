@@ -39,6 +39,22 @@ Reading a cached conversation costs a tenth of the input price or less; writing 
 minutes) or twice (one hour) the input price. Hence "at least 12 times". A change of model loses the cache too, so
 a lighter model is only offered at a fresh start.
 
+## Which model before the first message
+
+Rules in `modelAdvice`, tests in `test/model-advice.test.mjs`. One session is one task, judged on the proof of its last
+answer. The kind of task is guessed from the words. In this order:
+
+| Advice | When |
+|---|---|
+| The one you keep | the person's own comparisons on the same task are clear (sign test, 5 %) |
+| A stronger model | three contradicted answers or more, and at least 40 % of those a check could judge |
+| A lighter model | five judged tasks or more, and the lower end of a 90 % Wilson interval of the proved share is 60 % or more (5 of 5, 6 of 7, not 5 of 6) |
+
+Two models are never ranked by how their tasks ended: hard tasks tend to go to stronger models, so the shares do not
+compare. Prices are shown only when both models have three tasks with a cost (Claude Code gives one). Limits: a session
+led by the Cairn coordinator counts for the coordinator's model, although other models did parts of the work; only the
+Claude families are known by name, so a GPT or Gemini model is only advised from the person's comparisons.
+
 ## What Cairn itself adds
 
 `node scripts/context-cost.mjs` asks Claude Code for its own count in throwaway homes, before any message. No model

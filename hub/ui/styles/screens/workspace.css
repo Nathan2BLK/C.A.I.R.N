@@ -649,6 +649,8 @@ button.wsc-work-line:hover, button.wsc-step-line:hover { background: var(--surfa
 .ws-gauge.tone-error .ws-gauge-fill { stroke: var(--error); }
 .ws-advice { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--line); border-left: 3px solid var(--attention); border-radius: var(--p-radius-md); background: var(--surface-2); font-size: var(--p-text-xs); color: var(--text-2); }
 .ws-advice.tone-warn { border-left-color: var(--error); }
+.ws-advice.tone-info { border-left-color: var(--line-strong); }
+.ws-home-advice { text-align: left; }
 .ws-advice > svg { flex: none; margin-top: 1px; color: var(--text); }
 .ws-advice-text { display: grid; gap: 4px; min-width: 0; }
 .ws-advice-text p, .ws-ctx p { margin: 0; }
