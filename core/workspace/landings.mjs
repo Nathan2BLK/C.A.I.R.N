@@ -103,17 +103,20 @@ function markBrought(copiesDir, meta, brought) {
 /**
  * Bring work from one or more copies of the same folder into that folder, as ordinary uncommitted changes.
  * `parts`: [{ id: <copy>, paths: null (everything not brought back yet) | [<path from the repository root>] }].
+ * `seen` (a tree id from copyStatus): what the person read. When the copy changed since, nothing is brought
+ * (409 `copy_moved`), so what lands is always what was read.
  * A file can come from one copy only. Refused with `copy_needs_look` while the chosen files hold some that run
  * commands or steer a tool, or links, unless `confirm` is true: the person saw their names first.
  * @returns {{ brought: number, files: object[], landing: object|null, undoWhy: string|null, statuses: object[] }}
  */
 export function land({ copiesDir, landingsDir, parts, confirm = false, now = () => new Date(), maxUndoBytes = MAX_UNDO_BYTES }) {
-  const work = parts.map(({ id, paths = null }) => {
+  const work = parts.map(({ id, paths = null, seen = null }) => {
     const meta = getCopy(copiesDir, id);
     if (!meta) throw new CopyError(404, 'unknown_copy', 'This session has no separate copy.');
     const status = copyStatus(meta);
     if (!status.exists) throw new CopyError(409, 'copy_gone', 'The separate copy is no longer on this computer.');
     if (!status.known) throw new CopyError(409, 'copy_unreadable', `Cairn could not read the copy (${status.why}). Nothing was changed. The copy is at ${meta.path}.`);
+    if (seen !== null && seen !== status.tree) throw new CopyError(409, 'copy_moved', 'The work on the copy changed since you read it. Read the new version first; nothing was changed in your folder.');
     const kept = meta.brought?.tree ?? treeOf(meta, meta.base);
     const pending = status.tree === kept ? [] : changedFiles(meta, kept, status.tree, { objects: true });
     if (paths === null) return { meta, status, kept, files: pending, whole: true };
@@ -135,7 +138,7 @@ export function land({ copiesDir, landingsDir, parts, confirm = false, now = () 
   if (care.length && confirm !== true) {
     const names = care.map((file) => file.path);
     const where = [...new Set(care.map((file) => file.at))];
-    throw Object.assign(new CopyError(409, 'copy_needs_look', `${care.length === 1 ? '1 file' : `${care.length} files`} in this work can run commands or change how your tools behave once in your folder, or ${care.length === 1 ? 'is a link' : 'are links'}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${care.length - 8} more` : ''}. Look at ${care.length === 1 ? 'it' : 'them'} on the copy (${where.join(', ')}), then confirm to bring everything back. Nothing was changed in your folder.`), { care: names });
+    throw Object.assign(new CopyError(409, 'copy_needs_look', `${care.length === 1 ? '1 file' : `${care.length} files`} in this work can run commands or change how your tools behave once in your folder, or ${care.length === 1 ? 'is a link' : 'are links'}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? `, and ${care.length - 8} more` : ''}. Look at ${care.length === 1 ? 'it' : 'them'} on the copy (${where.join(', ')}), then confirm to bring ${work.every((w) => w.whole) ? 'everything' : 'your choice'} back. Nothing was changed in your folder.`), { care: names });
   }
 
   const { root, source } = using[0].meta;
@@ -180,9 +183,9 @@ export function land({ copiesDir, landingsDir, parts, confirm = false, now = () 
   return { brought: files.length, files: using.flatMap(({ meta, files: list }) => list.map(({ mode, oid, ...file }) => ({ ...file, copy: meta.id }))), landing: undoWhy === null ? landingView(record) : null, undoWhy, statuses: work.map((w) => copyStatus(getCopy(copiesDir, w.meta.id) ?? w.meta)) };
 }
 
-/** Bring everything a copy holds back to its folder. */
-export function bringBack({ copiesDir, landingsDir, id, confirm = false, now = () => new Date() }) {
-  const { statuses, ...result } = land({ copiesDir, landingsDir, parts: [{ id }], confirm, now });
+/** Bring what a copy holds back to its folder: everything, or the files in `paths`. */
+export function bringBack({ copiesDir, landingsDir, id, paths = null, seen = null, confirm = false, now = () => new Date() }) {
+  const { statuses, ...result } = land({ copiesDir, landingsDir, parts: [{ id, paths, seen }], confirm, now });
   return { ...result, status: statuses[0] };
 }
 

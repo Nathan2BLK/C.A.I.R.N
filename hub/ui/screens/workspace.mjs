@@ -34,6 +34,7 @@ import { ThisComputer } from '../components/ws-machine.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
 import { CopyBar } from '../components/ws-copy.mjs';
+import { CopyReview } from '../components/ws-review.mjs';
 import { AgentFace, DetailDial, PlanCairn } from '../components/agent-face.mjs';
 import { dialStops } from '../lib/agent-face.mjs';
 import { workspaceView } from '../lib/model-ws-projects.mjs';
@@ -448,6 +449,7 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
   const { state, summary, status, error, live, reload } = session;
   const { act, busy } = useSessionActions(id, { onChanged, reload, onForgotten: () => { keepUnsent(id, ''); goSession(null); }, onSwitched: (next) => next && goSession(next.id) });
   const [view, setView] = useState('steps');
+  const [landed, setLanded] = useState(0); // work was brought back from the review: the bar reads the copy again
   const [text, setText] = useState(() => readUnsent(id));
   // A layout effect: leaving right after the last key would drop a plain effect.
   useLayoutEffect(() => { keepUnsent(id, text); }, [id, text]);
@@ -476,6 +478,9 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
     else if (action.id === 'model') act('settings', { option: { id: action.option, value: action.value } }, 'Changing the model');
   };
   const team = teamState(state, tool);
+  const reviewing = view === 'review' && state.place === 'copy';
+  // From the review: what was left out goes in the message box, for the person to say why and send.
+  const tellAgent = (words) => { setText((now) => (now.trim() ? `${now.trimEnd()}\n\n${words}` : words)); setTimeout(() => { const box = input.current; if (box) { box.focus(); box.setSelectionRange?.(box.value.length, box.value.length); } }, 0); };
   const send = async () => {
     const value = text.trim();
     if (!value || !can) return;
@@ -527,12 +532,14 @@ function SessionView({ id, tools, sessions = [], prefs, onPrefs, showSide, apply
       </div>
     </header>
     ${state.group ? html`<${CompareStrip} current=${id} rows=${sessions.filter((s) => s.group === state.group)} />` : null}
-    ${state.place === 'copy' ? html`<${CopyBar} id=${id} state=${state} live=${live} />` : null}
+    ${state.place === 'copy' ? html`<${CopyBar} id=${id} state=${state} live=${live} reviewing=${reviewing} onReview=${(on) => setView(on ? 'review' : 'steps')} refresh=${landed} onMoved=${() => setLanded((n) => n + 1)} />` : null}
     <div class="ws-body">
       <div class="ws-center">
         <${Linked} state=${state} />
         ${live && state.mode === 'full' ? html`<${TrustBanner} until=${state.trustUntil} onStop=${() => act('settings', { level: 'ask' }, 'Changing approvals')} />` : null}
-        ${view === 'trace' && many
+        ${reviewing
+          ? html`<${CopyReview} key=${id} id=${id} state=${state} refresh=${landed} onTell=${tellAgent} onClose=${() => setView('steps')} onLanded=${() => setLanded((n) => n + 1)} />`
+          : view === 'trace' && many
           ? html`<${LiveTrace} state=${state} live=${live} />`
           : html`<${Conversation} state=${state} live=${live} prefs=${prefs} busy=${busy} onAnswer=${(request, option, label) => act('answer', { request, option }, label)} />`}
         <div class="ws-foot" data-width=${prefs.width}>

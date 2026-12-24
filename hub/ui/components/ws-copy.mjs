@@ -25,10 +25,10 @@ export function PlaceChip({ draft, up = false }) {
 }
 
 /**
- * <CopyBar id state live />: under a session's title when it works on a separate copy.
+ * <CopyBar id state live reviewing onReview refresh onMoved />: under a session's title when it works on a separate copy.
  * It reads the copy when the session's state changes (a turn ended, a file changed), never on a timer.
  */
-export function CopyBar({ id, state, live }) {
+export function CopyBar({ id, state, live, reviewing = false, onReview, refresh = 0, onMoved }) {
   const [copy, setCopy] = useState({ status: 'loading', data: null, error: null });
   const [busy, setBusy] = useState(null);
   const [open, setOpen] = useState(false);
@@ -42,7 +42,7 @@ export function CopyBar({ id, state, live }) {
       setCopy({ status: 'error', data: null, error: e.message });
     }
   };
-  useEffect(() => { load(); }, [id, state.status, state.files.length, state.turn]);
+  useEffect(() => { load(); }, [id, state.status, state.files.length, state.turn, refresh]);
   const run = async (name, body, done) => {
     setBusy(name);
     try {
@@ -69,19 +69,22 @@ export function CopyBar({ id, state, live }) {
     <span class="ws-copybar-what"><${Icon} name="copy" size=${14} /><b>On a separate copy of ${source}.</b>
       <span>${copy.status === 'error' ? copy.error : copyLine(d)}</span></span>
     <span class="ws-copybar-actions">
-      ${d?.unrecovered ? html`<${Button} type="button" size="sm" variant="primary" busy=${busy === 'bring'} disabled=${working || Boolean(busy)}
+      ${reviewing ? html`<${Button} type="button" size="sm" variant="secondary" icon="arrowLeft" onClick=${() => onReview(false)}>Back to the conversation</${Button}>`
+        : d?.unrecovered ? html`<${Button} type="button" size="sm" variant="primary" title="Read each changed file, and choose what goes to your folder." onClick=${() => { setLook(false); setOpen(false); onReview(true); }}>Review the changes</${Button}>` : null}
+      ${d?.unrecovered && !reviewing ? html`<${Button} type="button" size="sm" variant="secondary" busy=${busy === 'bring'} disabled=${working || Boolean(busy)}
         title=${working ? 'Wait for the agent to finish its turn, or stop it.' : `Apply the copy's changes to ${source}. All of them, or nothing if they no longer fit.`}
-        onClick=${() => (d.care ? (setLook(true), setOpen(false)) : bring())}>Bring back to my folder${d.care ? '…' : ''}</${Button}>` : null}
+        onClick=${() => (d.care ? (setLook(true), setOpen(false)) : bring())}>Bring everything back${d.care ? '…' : ''}</${Button}>` : null}
       ${d && d.exists ? html`<${Button} type="button" size="sm" variant="ghost" aria-expanded=${String(open)} onClick=${() => { setOpen(!open); setConfirm(false); }}>${open ? 'Hide' : 'Details'}</${Button}>` : null}
     </span>
-    ${d?.landing ? html`<div class="ws-copybar-landing"><${LandingLine} landing=${d.landing} onChanged=${load} /></div>` : null}
-    ${look && d?.care ? html`<div class="ws-copybar-more"><div class="ws-copybar-confirm" role="alert">
+    ${d?.landing ? html`<div class="ws-copybar-landing"><${LandingLine} landing=${d.landing} onChanged=${() => { load(); onMoved && onMoved(); }} /></div>` : null}
+    ${look && d?.care && !reviewing ? html`<div class="ws-copybar-more"><div class="ws-copybar-confirm" role="alert">
       <p><b>Look at ${count(d.care, 'file', 'files')} first.</b> Once in your folder, ${d.care === 1 ? 'it' : 'they'} can act there without asking you again.</p>
       <ul class="ws-files" aria-label="Files to look at before bringing back">
         ${careFiles.slice(0, 20).map((f) => html`<li key=${f.path} class="code" title=${f.path}>${f.path} <span class="ws-copy-care">${careWord(f.care)}</span></li>`)}
         ${d.care > 20 ? html`<li class="ws-chip-note">And ${d.care - 20} more.</li>` : null}
       </ul>
-      <p class="ws-chip-note">${d.care === 1 ? 'It is' : 'They are'} on the copy at <span class="code ws-break">${d.path}</span>. Bringing back is all or nothing.</p>
+      <p class="ws-chip-note">${d.care === 1 ? 'It is' : 'They are'} on the copy at <span class="code ws-break">${d.path}</span>. Or read ${d.care === 1 ? 'it' : 'them'} here, file by file.</p>
+      <${Button} type="button" size="sm" variant="secondary" onClick=${() => { setLook(false); onReview(true); }}>Review the changes</${Button}>
       <${Button} type="button" size="sm" variant="primary" busy=${busy === 'bring'} disabled=${working || Boolean(busy)} onClick=${() => bring(true)}>Bring everything back</${Button}>
       <${Button} type="button" size="sm" variant="ghost" onClick=${() => setLook(false)}>Not now</${Button}>
     </div></div>` : null}
