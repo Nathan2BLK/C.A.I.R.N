@@ -19,7 +19,7 @@ export function costModel(workspace, { now = Date.now(), max = 12 } = {}) {
   const open = ((workspace && workspace.sessions) || []).filter(isOpen);
   const rows = open.map((s) => {
     const view = contextView(s, { now });
-    const advice = contextAdvice(s, { now, toolName: toolName(s.tool) }).filter((a) => a.where === 'message')[0] ?? null;
+    const advice = contextAdvice(s, { now, toolName: toolName(s.tool) }).find((a) => a.where === 'message' && a.id !== 'rounds') ?? null; // failing repairs are not about cost: Proof of done says them
     return {
       id: s.id, name: sessionName(s), toolId: s.tool, tool: toolName(s.tool), percent: view.percent, used: view.used, room: view.room, left: view.left, exact: view.exact, why: view.why,
       costUsd: Number.isFinite(s.usage?.costUsd) ? s.usage.costUsd : null, lastUsd: view.cost?.last ?? null,

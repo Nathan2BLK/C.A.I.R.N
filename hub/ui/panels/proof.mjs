@@ -7,6 +7,7 @@ import { href } from '../lib/router.mjs';
 import { plural } from '../lib/format.mjs';
 import { sessionName, toolName } from '../lib/model-workspace.mjs';
 import { PROOF_LIMITS, VERDICT_WORDS, proofTally } from '../lib/proof.mjs';
+import { stuckSessions } from '../lib/rounds.mjs';
 import { Readout, ReadoutRow } from '../components/control-panel.mjs';
 import { Badge } from '../components/badge.mjs';
 import { Skeleton } from '../components/states.mjs';
@@ -88,13 +89,23 @@ function Page() {
   </div>`;
 }
 
-// Only a contradicted answer asks for the person: "not verified" is common and stays a figure on the tile.
+const cut = (name) => (name.length > 48 ? `${name.slice(0, 47).trimEnd()}…` : name);
+
+// A contradicted answer asks for the person ("not verified" is common and stays a figure on the tile), and so does
+// an agent that keeps failing to repair the same check: it may still be spending, so it comes first.
 function useSignal() {
   const sessions = useSessions();
   const bad = proofTally(sessions).rows.filter((r) => r.verdict === 'contradicted');
+  const stuck = stuckSessions(sessions);
+  const contradicted = `${plural(bad.length, 'answer')} contradicted by what the session shows`;
+  if (stuck.length) {
+    const [first] = stuck;
+    const text = stuck.length === 1 ? `"${first.rounds.command}" failed ${first.rounds.runs} times in "${cut(sessionName(first))}", with changes in between` : `${stuck.length} sessions keep failing to repair the same check`;
+    return { tone: 'warn', text: bad.length ? `${text}. Also ${contradicted}` : text, href: stuck.length === 1 ? href('workspace', first.id) : href('workspace') };
+  }
   if (!bad.length) return null;
   // One: straight to that session. Several: the page that lists them.
-  return { tone: 'warn', text: `${plural(bad.length, 'answer')} contradicted by what the session shows`, href: bad.length === 1 ? href('workspace', bad[0].id) : `${href('control')}/proof` };
+  return { tone: 'warn', text: contradicted, href: bad.length === 1 ? href('workspace', bad[0].id) : `${href('control')}/proof` };
 }
 
 export default {

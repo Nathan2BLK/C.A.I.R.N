@@ -44,6 +44,7 @@
 import { contextSummary, emptyContext, foldSummary, foldTotal, foldTurn } from './context-model.mjs';
 
 import { proofSummary } from './proof.mjs';
+import { repairRounds } from './rounds.mjs';
 
 export const EVENT_TYPES = Object.freeze([
   'session.started', 'session.info', 'session.settings', 'session.options', 'session.linked', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
@@ -482,6 +483,8 @@ export function sessionSummary(state) {
     last: lastText ? lastText.replace(/\s+/g, ' ').trim().slice(-160) : null,
     // What the last finished turn claims, set against the session: { turn, verdict, text } (lib/proof.mjs), or null.
     proof: proofSummary(state),
+    // The check it keeps failing to repair (rounds.mjs), or null.
+    rounds: repairRounds(state),
     lastSeq: state.lastSeq,
   };
 }

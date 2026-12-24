@@ -99,7 +99,9 @@ a code on any device. With Kiro, a company account usually needs the browser way
   [Compare tools or models](#compare-tools-or-models).
 - **Change tool in the middle of a conversation**: open the **Tool** chip under the text (or **More** › *Continue
   in…*), pick another tool and write your next message. The new tool works in the same folder with the same
-  approvals. It gets the messages so far, the files changed and the plan, with secrets masked. **Before you
+  approvals. It gets the messages so far, the files changed and the plan, with secrets masked. Or choose **My requests
+  only**: it gets what you wrote, the files changed and the check that keeps failing, not the answers. That suits work
+  that is stuck, where the first tool's idea of the cause may be wrong; Cairn selects it when repairs do not work. **Before you
   send**, a panel says what it gets, what it does not get, and shows the exact text; you find the text again under
   *Carried on from…*. Those messages go to that tool's provider. Its private reasoning, its tool
   outputs and the model you chose do not follow. The earlier session stays in the list, with a link both ways, and
@@ -220,11 +222,14 @@ the model finds things in it less well. Cairn shows it while you work, and says 
   each message cost.
 - **Advice appears above the message box only when there is something to do**, one at a time, with *Not now*:
   the conversation is nearly full; the low-price copy the provider keeps has expired, so your next message pays for
-  everything again; the last steps kept failing and a stronger model is offered. The Usage tab also says when a lighter
+  everything again; the agent's repairs do not work, or the last steps kept failing, and a stronger model is offered. The Usage tab also says when a lighter
   model is enough for what you ask, and when skills, agents and services take a lot of room before you write a word.
 - **Start fresh with a summary** (in the advice, or **More**) opens a new session in the same tool, folder and
   agent, with the same approvals and model, or the model you pick. Full trust does not carry over. The summary is made by
   rules, costs nothing, and you read it before you send. The earlier session stays in the list and stops once the new one answers.
+- **When repairs do not work**: the same check (tests, build, lint, types) failed again after two rounds of changes, no
+  better than before. Cairn says which one, how many times, and proposes *Hand it to* a stronger model or another tool.
+  While the agent still works, the only button is **Stop it**. Control says it too, under *Needs you*.
 - **Let the tool summarise now** (Claude Code, Copilot CLI) sends its own `/compact`: the same conversation goes on,
   after one large request.
 

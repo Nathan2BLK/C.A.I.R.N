@@ -1,0 +1,387 @@
+{
+ "schema": "cairn.hub/1",
+ "resource": "workspace/session",
+ "generatedAt": "@now(-0m)",
+ "data": {
+  "summary": {
+   "id": "ws-mock-rounds",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\code\\trail-notes",
+   "title": "Two notes edited offline on the same day end up merged into one. Fix the sync and make the",
+   "status": "ready",
+   "agentName": null,
+   "agentActive": null,
+   "mode": "edits",
+   "from": null,
+   "to": null,
+   "model": "sonnet",
+   "toolSessionId": null,
+   "toolTitle": null,
+   "group": null,
+   "scratch": false,
+   "signedOut": false,
+   "place": null,
+   "source": null,
+   "trustUntil": null,
+   "startedAt": "@now(-16m)",
+   "updatedAt": "@now(-9m)",
+   "endedAt": null,
+   "turns": 1,
+   "agents": 1,
+   "calls": 6,
+   "files": 2,
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": true,
+   "context": {
+    "used": null,
+    "size": null,
+    "limit": null,
+    "percent": null,
+    "exact": false,
+    "model": null,
+    "turns": [
+     {
+      "turn": 1,
+      "used": null,
+      "percent": null,
+      "costUsd": null,
+      "summaries": 0
+     }
+    ],
+    "calledAt": null,
+    "cacheTtl": null,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": null,
+    "parts": [],
+    "partsFrom": null
+   },
+   "pending": 0,
+   "question": null,
+   "last": "Two tests still fail. The dates are right now, so I would look at the rounding of the seconds next.",
+   "proof": null,
+   "rounds": {
+    "command": "npm test",
+    "kind": "test",
+    "runs": 3,
+    "repairs": 2,
+    "counts": {
+     "passed": 38,
+     "failed": 2
+    },
+    "callId": "x3"
+   },
+   "lastSeq": 19,
+   "queued": 0,
+   "canContinue": true,
+   "project": "pr-1a2b3c4d5e01"
+  },
+  "state": {
+   "id": "ws-mock-rounds",
+   "tool": "claude-code",
+   "cwd": "C:\\Users\\you\\code\\trail-notes",
+   "title": "Two notes edited offline on the same day end up merged into one. Fix the sync and make the",
+   "command": null,
+   "agentName": null,
+   "agentActive": null,
+   "from": null,
+   "to": null,
+   "brief": null,
+   "mode": "edits",
+   "trustUntil": null,
+   "model": "sonnet",
+   "toolSessionId": null,
+   "toolTitle": null,
+   "group": null,
+   "scratch": false,
+   "place": null,
+   "source": null,
+   "options": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "value": "sonnet",
+     "live": true,
+     "description": null,
+     "choices": [
+      {
+       "value": "haiku",
+       "name": "Haiku",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "sonnet",
+       "name": "Sonnet",
+       "description": null,
+       "group": null
+      },
+      {
+       "value": "opus",
+       "name": "Opus",
+       "description": null,
+       "group": null
+      }
+     ]
+    }
+   ],
+   "version": null,
+   "status": "ready",
+   "startedAt": "@now(-16m)",
+   "updatedAt": "@now(-9m)",
+   "endedAt": null,
+   "endReason": null,
+   "asleep": false,
+   "turn": 1,
+   "turnOpen": false,
+   "turnStartedAt": "@now(-16m)",
+   "items": [
+    {
+     "id": "user-1-3",
+     "kind": "user",
+     "text": "Two notes edited offline on the same day end up merged into one. Fix the sync and make the tests pass.",
+     "at": "@now(-16m)",
+     "turn": 1
+    },
+    {
+     "id": "e1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-15m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "ok",
+     "name": null,
+     "toolKind": "edit",
+     "title": "Edit src/sync/merge.js",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\trail-notes\\src\\sync\\merge.js"
+     ],
+     "command": null,
+     "background": false,
+     "endedAt": "@now(-14m)"
+    },
+    {
+     "id": "x1",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-14m)",
+     "turn": 1,
+     "status": "failed",
+     "output": "Exit code 1\n> trail-notes@1.3.0 test\n> jest\n\nFAIL test/sync.test.js\nTest Suites: 1 failed, 6 passed, 7 total\nTests:       2 failed, 38 passed, 40 total\n",
+     "name": null,
+     "toolKind": "execute",
+     "title": "Run npm test",
+     "detail": null,
+     "locations": [],
+     "command": "npm test",
+     "background": false,
+     "exit": 1,
+     "endedAt": "@now(-13m)"
+    },
+    {
+     "id": "m1",
+     "kind": "assistant",
+     "agent": null,
+     "text": "The merge compares dates without the time. I am adding the time to the comparison.",
+     "at": "@now(-13m)",
+     "turn": 1,
+     "streaming": false
+    },
+    {
+     "id": "e2",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-13m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "ok",
+     "name": null,
+     "toolKind": "edit",
+     "title": "Edit src/sync/merge.js",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\trail-notes\\src\\sync\\merge.js"
+     ],
+     "command": null,
+     "background": false,
+     "endedAt": "@now(-12m)"
+    },
+    {
+     "id": "x2",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-12m)",
+     "turn": 1,
+     "status": "failed",
+     "output": "Exit code 1\n> trail-notes@1.3.0 test\n> jest\n\nFAIL test/sync.test.js\nTest Suites: 1 failed, 6 passed, 7 total\nTests:       2 failed, 38 passed, 40 total\n",
+     "name": null,
+     "toolKind": "execute",
+     "title": "Run npm test",
+     "detail": null,
+     "locations": [],
+     "command": "npm test",
+     "background": false,
+     "exit": 1,
+     "endedAt": "@now(-11m)"
+    },
+    {
+     "id": "m2",
+     "kind": "assistant",
+     "agent": null,
+     "text": "Still red. The time zone must be the cause; I convert both dates to UTC first.",
+     "at": "@now(-11m)",
+     "turn": 1,
+     "streaming": false
+    },
+    {
+     "id": "e3",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-11m)",
+     "turn": 1,
+     "status": "completed",
+     "output": "ok",
+     "name": null,
+     "toolKind": "edit",
+     "title": "Edit src/sync/dates.js",
+     "detail": null,
+     "locations": [
+      "C:\\Users\\you\\code\\trail-notes\\src\\sync\\dates.js"
+     ],
+     "command": null,
+     "background": false,
+     "endedAt": "@now(-10m)"
+    },
+    {
+     "id": "x3",
+     "kind": "tool",
+     "agent": null,
+     "at": "@now(-10m)",
+     "turn": 1,
+     "status": "failed",
+     "output": "Exit code 1\n> trail-notes@1.3.0 test\n> jest\n\nFAIL test/sync.test.js\nTest Suites: 1 failed, 6 passed, 7 total\nTests:       2 failed, 38 passed, 40 total\n",
+     "name": null,
+     "toolKind": "execute",
+     "title": "Run npm test",
+     "detail": null,
+     "locations": [],
+     "command": "npm test",
+     "background": false,
+     "exit": 1,
+     "endedAt": "@now(-9m)"
+    },
+    {
+     "id": "m3",
+     "kind": "assistant",
+     "agent": null,
+     "text": "Two tests still fail. The dates are right now, so I would look at the rounding of the seconds next.",
+     "at": "@now(-9m)",
+     "turn": 1,
+     "streaming": false
+    }
+   ],
+   "index": {
+    "user-1-3": 0,
+    "e1": 1,
+    "x1": 2,
+    "m1": 3,
+    "e2": 4,
+    "x2": 5,
+    "m2": 6,
+    "e3": 7,
+    "x3": 8,
+    "m3": 9
+   },
+   "agents": [
+    {
+     "id": "main",
+     "parent": null,
+     "name": "Main agent",
+     "description": null,
+     "status": "idle",
+     "start": "@now(-16m)",
+     "end": null,
+     "calls": 6,
+     "kinds": {
+      "edit": 3,
+      "execute": 3
+     },
+     "last": "Wrote a reply",
+     "ok": null,
+     "tokens": null,
+     "steps": 0,
+     "model": null,
+     "context": null,
+     "lastAt": "@now(-9m)"
+    }
+   ],
+   "plan": [],
+   "pending": [],
+   "usage": {
+    "costUsd": null,
+    "inputTokens": null,
+    "outputTokens": null,
+    "cacheReadTokens": null,
+    "cacheWriteTokens": null,
+    "contextUsed": null,
+    "contextSize": null
+   },
+   "live": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "steps": 0
+   },
+   "stepUsage": {},
+   "context": {
+    "used": null,
+    "size": null,
+    "limit": null,
+    "percent": null,
+    "exact": false,
+    "model": null,
+    "parts": [],
+    "partsAt": null,
+    "turns": [
+     {
+      "turn": 1,
+      "used": null,
+      "percent": null,
+      "costUsd": null,
+      "summaries": 0
+     }
+    ],
+    "calledAt": null,
+    "cacheTtl": null,
+    "summaries": 0,
+    "since": 0,
+    "base": null,
+    "spent": null
+   },
+   "files": [
+    "C:\\Users\\you\\code\\trail-notes\\src\\sync\\merge.js",
+    "C:\\Users\\you\\code\\trail-notes\\src\\sync\\dates.js"
+   ],
+   "lastSeq": 19,
+   "unknown": 0,
+   "errors": 0,
+   "signedOut": false,
+   "lastTurnMs": null
+  }
+ },
+ "notes": []
+}

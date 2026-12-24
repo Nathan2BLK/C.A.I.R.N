@@ -170,7 +170,8 @@ test('advice: warns before a message is sent on an expired cache, never while th
 test('advice: a stronger model after steps that keep failing, a lighter one for short questions; only what the session offers', () => {
   const failing = session({ model: 'claude-sonnet-5-6', options: MODELS, turns: [{ used: 30_000, steps: Array.from({ length: 5 }, () => ({ kind: 'execute', failed: true })) }] });
   const up = contextAdvice(failing, { now: NOW }).find((a) => a.id === 'stronger');
-  assert.deepEqual(up.actions.map((action) => [action.id, action.value]), [['model', 'opus'], ['fresh', 'opus']]);
+  assert.deepEqual(up.actions.map((action) => [action.id, action.value]), [['fresh', 'opus'], ['model', 'opus']]);
+  assert.equal(up.actions[0].pass, 'requests', 'a stronger model gets the requests, not the reasoning that failed');
   const small = session({ options: MODELS, turns: [{ used: 20_000 }, { used: 21_000 }, { used: 22_000 }] });
   const down = contextAdvice(small, { now: NOW });
   assert.deepEqual(down.map((a) => [a.id, a.where, a.actions[0].value]), [['lighter', 'panel', 'sonnet']]);
