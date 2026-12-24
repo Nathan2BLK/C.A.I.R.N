@@ -323,7 +323,7 @@ The 1.1.0 notes: what its release candidates bring, and the fixes made since.
 - **Scheduled AI tasks have stricter limits.** With web pages allowed, a task opens public pages and makes web searches, and nothing else: a request Cairn does not plainly recognise is refused, and so is an address on this computer or your network. In the Workspace, *Accept edits* now asks you when it is not clear that a request only edits a file.
 - **Hardening: private notes and encryption.** Before a privacy-red note leaves as encrypted, Cairn checks that git-crypt is set up on this computer, and asks you to confirm an encryption label it cannot check.
 
-## [1.2.0-rc.1] - 2026-12-23 (pre-release)
+## [1.2.0-rc.1] - 2026-12-24 (pre-release)
 
 ### Why update
 - **Control: one screen to see what your agents do and what they may do.** What waits for you is on top, one line each. Under it: the sessions that run now, their level of autonomy, the model each tool uses for each kind of work, and what each tool used of its plan. Each tile takes you where you change it.
