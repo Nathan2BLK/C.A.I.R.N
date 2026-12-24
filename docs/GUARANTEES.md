@@ -88,7 +88,7 @@ Cairn installs at user level. The folders you work in receive no Cairn file.
 
 **Not covered.** The check looks in the folders Cairn knows (your sessions and projects), at the places tools read. What an agent writes there during a session is that session's work, shown in Creations.
 
-**Yours to adjust.** A session on a separate copy keeps one branch, cairn/<id>, in that repository on this computer until you remove the copy. Cairn never pushes it; a push of all branches would.
+**Yours to adjust.** A session on a separate copy adds no branch to that repository. Once its work is brought back, git keeps a hidden reference there (refs/cairn/...) until you remove the copy: a push of all branches does not send it, only a full mirror would. Copies made by an older Cairn keep a branch, cairn/<id>, until you remove them.
 
 **Held by.** `test/agent-adapters.test.mjs` (“install writes only under the selected user home”); `test/guarantees.test.mjs` (“work-repos-clean: a Cairn file left in a work folder is found”); and the live check of `cairn guarantees`.
 

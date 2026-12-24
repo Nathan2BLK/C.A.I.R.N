@@ -90,7 +90,7 @@ export const GUARANTEES = Object.freeze([
     promise: 'Cairn installs at user level. The folders you work in receive no Cairn file.',
     why: 'A work repository belongs to a team or an employer. Your personal AI setup must not show up in their history.',
     basis: 'checked-here',
-    adjust: 'A session on a separate copy keeps one branch, cairn/<id>, in that repository on this computer until you remove the copy. Cairn never pushes it; a push of all branches would.',
+    adjust: 'A session on a separate copy adds no branch to that repository. Once its work is brought back, git keeps a hidden reference there (refs/cairn/...) until you remove the copy: a push of all branches does not send it, only a full mirror would. Copies made by an older Cairn keep a branch, cairn/<id>, until you remove them.',
     limits: 'The check looks in the folders Cairn knows (your sessions and projects), at the places tools read. What an agent writes there during a session is that session\'s work, shown in Creations.',
     said: [{ file: 'README.md', text: 'Your work repositories stay free of Cairn files.' }],
     proof: [{ file: 'test/agent-adapters.test.mjs', test: 'install writes only under the selected user home' }, { file: 'test/guarantees.test.mjs', test: 'work-repos-clean: a Cairn file left in a work folder is found' }],

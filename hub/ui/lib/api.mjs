@@ -551,7 +551,7 @@ function mockFolders(path) {
 }
 
 // A made-up separate copy, so the copy bar of a session can be tried on sample data.
-const MOCK_COPY = { id: 'ws-mock-kiro', exists: true, known: true, busy: false, path: 'C:\\Users\\you\\.cairn\\workspace\\copies\\ws-mock-kiro', source: 'C:\\Users\\you\\code\\garage-log', branch: 'cairn/ws-mock-kiro',
+const MOCK_COPY = { id: 'ws-mock-kiro', exists: true, known: true, busy: false, path: 'C:\\Users\\you\\.cairn\\workspace\\copies\\ws-mock-kiro', source: 'C:\\Users\\you\\code\\garage-log', branch: null,
   changed: 4, unrecovered: 4, more: 0, care: 1, ignored: 1, ignoredFiles: ['coverage/'], files: [{ change: 'changed', path: 'package.json', care: 'steers' }, { change: 'changed', path: 'src/chart.ts' }, { change: 'added', path: 'src/chart-scale.ts' }, { change: 'added', path: 'test/chart.test.ts' }],
   landing: { id: 'ld-mock-kiro', at: new Date(Date.now() - 4 * 60000).toISOString(), state: 'landed', undoneAt: null, count: 2, files: [{ change: 'changed', path: 'src/axis.ts' }, { change: 'added', path: 'src/axis-labels.ts' }], source: 'C:\\Users\\you\\code\\garage-log', canUndo: true, canPutBack: false } };
 function mockLanding(step) {

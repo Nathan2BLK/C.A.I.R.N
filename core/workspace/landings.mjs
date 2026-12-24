@@ -139,7 +139,7 @@ export function land({ copiesDir, landingsDir, parts, confirm = false, now = () 
   }
 
   const { root, source } = using[0].meta;
-  const safe = using.map((w) => `${w.meta.path} (branch ${w.meta.branch})`).join(', ');
+  const safe = using.map((w) => w.meta.path).join(', ');
   let patch;
   try {
     for (const w of using) w.tree = w.whole ? w.status.tree : treeWith(w.meta, w.kept, w.files);

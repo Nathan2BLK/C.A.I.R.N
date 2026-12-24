@@ -177,9 +177,11 @@ function footprint(folder) {
 function workReposClean({ home }) {
   const folders = workFolders(home);
   let copies = 0;
-  try { copies = readdirSync(join(home, 'workspace', 'copies')).filter((name) => /^ws-[a-z0-9-]+\.json$/.test(name)).length; } catch { copies = 0; }
+  // Only a copy made by an older Cairn has a branch; its description names it.
+  const onBranch = (name) => { try { const meta = readJsonFile(join(home, 'workspace', 'copies', name)); return name === `${meta.id}.json` && meta.branch === `cairn/${meta.id}`; } catch { return false; } };
+  try { copies = readdirSync(join(home, 'workspace', 'copies')).filter((name) => /^ws-[a-z0-9-]+\.json$/.test(name) && onBranch(name)).length; } catch { copies = 0; }
   const copyLine = copies > 0
-    ? `${plural(copies, 'separate copy', 'separate copies')} exist: each keeps one branch named cairn/… in its repository on this computer until you remove the copy. Cairn never pushes it; a push of all branches would.`
+    ? `${plural(copies, 'separate copy', 'separate copies')} made by an older Cairn: each keeps one branch named cairn/… in its repository on this computer until you remove the copy. Cairn never pushes it; a push of all branches would.`
     : null;
   if (folders.length === 0) {
     return { status: copyLine ? 'held' : 'unchecked', evidence: [copyLine ?? 'Cairn knows no work folder yet (no session, no project), so there is nothing to look into.'].filter(Boolean) };
