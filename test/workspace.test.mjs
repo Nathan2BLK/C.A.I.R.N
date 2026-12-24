@@ -853,6 +853,21 @@ test('workspace manager: a Codex session says what Codex allows without asking C
   assert.match(warnings().join('|'), /^Codex already allows some commands in its own rules \([^|]*\)[^|]*$/, 'a rule without a decision allows');
   assert.equal(codexSettingsWarnings({ cwd: box.project, env: { CODEX_HOME: join(box.root, 'elsewhere') }, home: box.userHome }).length, 0, 'CODEX_HOME moves the folder');
 
+  put(join(own, 'config.toml'), 'model = "x"\n# default_tools_approval_mode = "approve"\n[mcp_servers.w]\ndefault_tools_approval_mode = "prompt"\n');
+  assert.equal(warnings().length, 1, 'connected tools that ask, and a comment, are not said');
+  put(join(own, 'config.toml'), '[mcp_servers.w.tools.put]\napproval_mode = "approve"\n');
+  put(join(own, 'hooks.json'), '{"hooks":{"PermissionRequest":[]}}');
+  assert.deepEqual(warnings().slice(1).map((text) => /hooks can answer/.test(text) ? 'hook' : /connected tools/.test(text) ? 'tool' : text), ['hook', 'tool']);
+  rmSync(join(own, 'hooks.json')); rmSync(join(own, 'config.toml'));
+
+  const copy = join(box.root, 'copy');
+  put(join(copy, '.git'), `gitdir: ${join(box.root, 'main', '.git', 'worktrees', 'copy')}\n`);
+  mkdirSync(join(copy, 'app'));
+  put(join(box.root, 'main', '.codex', 'hooks.json'), '{}');
+  assert.equal(warnings(join(copy, 'app')).length, 1, 'a copy without a .codex folder takes no hook');
+  mkdirSync(join(copy, '.codex'));
+  assert.match(warnings(join(copy, 'app'))[1], /This project has its own Codex settings \([^)]*main/, 'one that has it takes those of the main folder');
+
   mkdirSync(join(box.project, '.git'));
   mkdirSync(join(box.project, 'app'));
   put(join(box.project, '.codex', 'hooks.json'), '{}');
