@@ -46,6 +46,9 @@ import { contextSummary, emptyContext, foldSummary, foldTotal, foldTurn } from '
 import { proofSummary } from './proof.mjs';
 import { repairRounds } from './rounds.mjs';
 
+// A tool that names a session after its first words picks up the summary Cairn put before them (core/workspace/handover.mjs).
+const BRIEF_START = /^(This goes on from a conversation the person had|You take over work the person started|You are taking over a conversation the person had) with /;
+
 export const EVENT_TYPES = Object.freeze([
   'session.started', 'session.info', 'session.settings', 'session.options', 'session.linked', 'turn.started', 'message.delta', 'message', 'thought.delta', 'thought',
   'tool.call', 'tool.update', 'agent.started', 'agent.ended', 'plan', 'permission.request', 'permission.resolved',
@@ -214,7 +217,7 @@ export function applyEvent(state, event) {
       if (event.resumed) push(state, { id: `resume-${event.seq}`, kind: 'notice', level: 'info', text: 'Session continued.', at: event.at });
       break;
     case 'session.info':
-      for (const key of ['model', 'version', 'toolSessionId', 'toolTitle']) if (event[key] != null) state[key] = event[key];
+      for (const key of ['model', 'version', 'toolSessionId', 'toolTitle']) if (event[key] != null && !(key === 'toolTitle' && BRIEF_START.test(event[key]))) state[key] = event[key];
       if (typeof event.agentActive === 'boolean') {
         state.agentActive = event.agentActive;
         if (!event.agentActive) state.agents[0].name = 'Main agent';

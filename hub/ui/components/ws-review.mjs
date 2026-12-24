@@ -6,7 +6,8 @@ import { html, useEffect, useRef, useState } from '../vendor/preact-htm.mjs';
 import { workspaceRequest } from '../lib/api.mjs';
 import { fmtInt, plural } from '../lib/format.mjs';
 import { folderName } from '../lib/model-workspace.mjs';
-import { choiceOf, decide, isStale, keepRest, leftOutMessage, nextOpen, splitPath, tally } from '../lib/model-ws-review.mjs';
+import { choiceOf, decide, isStale, keepRest, leftOutMessage, nextOpen, readChoices, splitPath, tally } from '../lib/model-ws-review.mjs';
+import { keepUnsent, readUnsent } from '../lib/unsent.mjs';
 import { visible } from '../lib/visible-text.mjs';
 import { careWord } from '../lib/workspace-places.mjs';
 import { Button, Kbd } from './controls.mjs';
@@ -39,17 +40,28 @@ function FileChange({ id, file, onRead }) {
 /** <CopyReview id state refresh onTell onClose onLanded />: takes the place of the conversation while the person reads. */
 export function CopyReview({ id, state, refresh = 0, onTell, onClose, onLanded }) {
   const [res, setRes] = useState({ status: 'loading' });
-  const [choices, setChoices] = useState({});
+  const [choices, setChoicesNow] = useState(() => readChoices(readUnsent(`review:${id}`)));
+  const setChoices = (next) => { setChoicesNow(next); keepUnsent(`review:${id}`, JSON.stringify(next)); };
   const [opened, setOpened] = useState({}); // path: the version that was shown
   const [at, setAt] = useState(null);
   const [busy, setBusy] = useState(false);
   const rows = useRef(null);
+  const placed = useRef(false);
+  const focusRow = (path) => setTimeout(() => rows.current?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.focus(), 0);
   const load = async () => {
     try { const { data } = await workspaceRequest(`${base(id)}/review`); setRes({ status: 'ready', data }); return data; } catch (error) { setRes({ status: 'error', error }); return null; }
   };
   useEffect(() => { load(); }, [id, state.status, state.files.length, state.turn, refresh]);
   const data = res.data;
   const files = data?.files ?? [];
+  // The list takes the keyboard as soon as it is there, so that its keys work without a click; never while writing.
+  useEffect(() => {
+    if (placed.current || !files.length) return;
+    placed.current = true;
+    const first = files.find((f) => !choiceOf(choices, f)) ?? files[0];
+    setAt(first.path);
+    if (!document.activeElement?.closest?.('input, textarea, [contenteditable]')) focusRow(first.path);
+  }, [files.length]);
   const current = files.find((f) => f.path === at) ?? files[0] ?? null;
   if (res.status === 'loading') return html`<div class="ws-review"><div class="ws-pad"><${Skeleton} lines=${8} block /></div></div>`;
   if (res.status === 'error') return html`<div class="ws-review"><div class="ws-pad"><${ErrorState} error=${res.error} onRetry=${load} what="the changes on the copy" /></div></div>`;
@@ -58,7 +70,6 @@ export function CopyReview({ id, state, refresh = 0, onTell, onClose, onLanded }
 
   const { kept, left, open } = tally(choices, files);
   const working = Boolean(data.busy) || state.status === 'working';
-  const focusRow = (path) => setTimeout(() => rows.current?.querySelector(`[data-path="${CSS.escape(path)}"]`)?.focus(), 0);
   const go = (path, focus = false) => { setAt(path); if (focus) focusRow(path); };
   const read = ({ tree, file }) => {
     setOpened((seen) => ({ ...seen, [file.path]: file.version }));

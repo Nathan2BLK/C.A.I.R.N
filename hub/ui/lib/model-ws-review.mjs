@@ -15,6 +15,13 @@ export function decide(choices, file, does) {
   return next;
 }
 
+/** The choices as kept in the window while the person is elsewhere; anything unreadable counts as none. */
+export function readChoices(text) {
+  let saved;
+  try { saved = JSON.parse(text); } catch { return {}; }
+  return Object.fromEntries(Object.entries(saved && typeof saved === 'object' ? saved : {}).filter(([, c]) => ['keep', 'leave'].includes(c?.does) && typeof c.version === 'string'));
+}
+
 /** Keep every file nobody decided on. One that can run commands or is a link must have been opened first. */
 export function keepRest(choices, files, opened) {
   const next = { ...choices };

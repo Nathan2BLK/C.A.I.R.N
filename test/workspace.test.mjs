@@ -463,6 +463,10 @@ test('workspace switch: the brief holds what was said, quoted, without the sub-a
     { seq: 4, type: 'turn.ended', at, turn: 1, stop: 'end_turn' },
   ], { id: 'ws-h-1', tool: 'kiro', cwd: '/p' });
   const brief = handoverBrief(state, { from: 'Kiro CLI' });
+  for (const how of [{}, { fresh: true }, { pass: 'requests' }]) {
+    const named = reduceEvents([{ seq: 1, type: 'session.info', at, toolTitle: handoverBrief(state, { from: 'Kiro CLI', ...how }).slice(0, 200) }], { id: 'ws-h-3', tool: 'copilot', title: 'Go on' });
+    assert.equal(sessionName(named), 'Go on', 'a tool that names a session after its first words does not name it after the summary');
+  }
   assert.match(brief, /Person: Draft the export/);
   assert.match(brief, /Kiro CLI: Done/);
   assert.doesNotMatch(brief, /sub-agent notes/, 'only the lead agent\'s words');

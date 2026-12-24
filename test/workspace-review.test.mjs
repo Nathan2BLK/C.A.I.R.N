@@ -11,7 +11,7 @@ import { diffLines, MAX_DIFF_LINES, MAX_LINE } from '../core/workspace/copy-diff
 import { WorkspaceManager } from '../core/workspace/manager.mjs';
 import { runWorkspace } from '../cli/commands/workspace.mjs';
 import { showHidden } from '../hub/ui/lib/visible-text.mjs';
-import { choiceOf, decide, isStale, keepRest, leftOutMessage, nextOpen, splitPath, tally } from '../hub/ui/lib/model-ws-review.mjs';
+import { choiceOf, decide, isStale, keepRest, leftOutMessage, nextOpen, readChoices, splitPath, tally } from '../hub/ui/lib/model-ws-review.mjs';
 
 const ID = 'ws-aaaa-1111';
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -188,4 +188,12 @@ test('review: a choice that would take another file away is refused and names it
   assert.equal(box.mine('old.txt'), 'old\n');
   assert.equal(box.m.bringBack(ID, { paths: ['old.txt', 'old.txt/inner.txt'] }).brought, 2, 'chosen together they land');
   assert.equal(box.mine('old.txt/inner.txt'), 'x\n');
+});
+
+test('review: the choices made survive a look elsewhere, for the version they were made on', () => {
+  const file = { path: 'a.js', version: 'v1' };
+  const back = readChoices(JSON.stringify(decide({}, file, 'leave')));
+  assert.equal(choiceOf(back, file), 'leave');
+  assert.ok(isStale(back, { ...file, version: 'v2' }), 'not for what the agent wrote since');
+  for (const bad of ['', 'nonsense', 'null', '[1]', '{"a.js":{"does":"run","version":"v1"}}', '{"a.js":null}']) assert.deepEqual(readChoices(bad), {}, bad);
 });
