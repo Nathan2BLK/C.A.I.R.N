@@ -2,6 +2,7 @@
 // message. The numbers are those of the Workspace (lib/context-model.mjs); a decision is taken in the session itself.
 import { html } from '../vendor/preact-htm.mjs';
 import { costModel, costSignal } from '../lib/model-cost.mjs';
+import { modelRecord } from '../lib/model-advice.mjs';
 import { fmtTokens } from '../lib/format.mjs';
 import { useNow } from '../lib/hooks.mjs';
 import { Readout, ReadoutRow } from '../components/control-panel.mjs';
@@ -16,7 +17,7 @@ const messages = (n) => (n === 0 ? 'less than one more message' : `about ${n} mo
 function useCost() {
   const ws = useWorkspace();
   const now = useNow(30_000).getTime();
-  return { model: costModel(ws.data, { now }), signal: costSignal(ws.data, { now }), loading: ws.status === 'loading' && !ws.data };
+  return { record: modelRecord(ws.data?.sessions), model: costModel(ws.data, { now }), signal: costSignal(ws.data, { now }), loading: ws.status === 'loading' && !ws.data };
 }
 
 function Bar({ row }) {
@@ -62,6 +63,17 @@ function Load({ load }) {
   </${Card}>`;
 }
 
+const SAYS = { does: 'Does it', fails: 'Often wrong', early: 'Too early to say' };
+
+function Record({ rows }) {
+  return html`<${Card} title="How each model did on your tasks">
+    <p class="cp-cost-quiet">Finished Workspace tasks whose result a check can show, by the model that led them. Hard tasks tend to go to stronger models, so do not rank two models from here: compare them on the same task for that.</p>
+    ${rows.length ? html`<div class="table-scroll"><table class="data-table cp-cost-record"><thead><tr><th scope="col">Task</th><th scope="col">Model</th><th scope="col" class="num">Proved</th><th scope="col" class="num">Contradicted</th><th scope="col" class="num">Not verified</th><th scope="col" class="num">Typical cost</th><th scope="col">What it says</th></tr></thead>
+      <tbody>${rows.map((r) => html`<tr key=${`${r.kind}${r.tool}${r.family}`}><td>${r.label}</td><td>${r.name}<span class="cp-cost-tool"> ${r.toolLabel}</span></td><td class="num">${r.proved}</td><td class="num">${r.contradicted}</td><td class="num">${r.unverified}</td><td class="num">${r.cost === null ? '–' : usd(r.cost)}</td><td>${SAYS[r.says]}</td></tr>`)}</tbody></table></div>`
+      : html`<p class="cp-cost-quiet">No finished task with a proof yet. It fills as you work, and Cairn then says before the first message when a lighter or a stronger model fits.</p>`}
+  </${Card}>`;
+}
+
 const HABITS = [
   ['Start fresh when the subject changes', 'Every message sends the whole conversation again. More › Start fresh keeps a summary, which costs nothing.'],
   ['Come back within the hour, or start fresh', 'The provider keeps a low-price copy of the conversation for five minutes to one hour. After that, the next message pays for all of it again.'],
@@ -70,11 +82,12 @@ const HABITS = [
 ];
 
 function Page() {
-  const { model: m, loading } = useCost();
+  const { model: m, record, loading } = useCost();
   if (loading) return html`<${Skeleton} lines=${8} block />`;
   return html`<div class="cp-cost-page">
     ${m.open ? html`<${Conversations} m=${m} />` : html`<${EmptyState} icon="usage" title="No conversation is open" body="Start one in the Workspace: its gauge, its cost and what fills it show here while it runs." action=${{ label: 'Open the Workspace', href: '#/workspace' }} />`}
     ${m.load ? html`<${Load} load=${m.load} />` : null}
+    <${Record} rows=${record} />
     <${Card} title="What makes a conversation cost less"><dl class="cp-cost-habits">${HABITS.map(([title, body]) => html`<div key=${title}><dt>${title}</dt><dd>${body}</dd></div>`)}</dl></${Card}>
   </div>`;
 }

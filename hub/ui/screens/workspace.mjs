@@ -30,6 +30,7 @@ import { SignInNotice } from '../components/ws-signin.mjs';
 import { TrustBanner } from '../components/ws-autonomy.mjs';
 import { SidePanel } from '../components/ws-side.mjs';
 import { ContextGauge, ContextNotice } from '../components/ws-context.mjs';
+import { ModelAdvice } from '../components/ws-model-advice.mjs';
 import { ThisComputer } from '../components/ws-machine.mjs';
 import { Customize } from '../components/ws-customize.mjs';
 import { DraftChips, SessionChips, useDraft } from '../components/ws-draft.mjs';
@@ -325,6 +326,7 @@ function Home({ tools, seed = {}, prefs, onPrefs, sessions, onStarted }) {
           primary=${{ busy: draft.starting, disabled: !draft.can, label: compare ? `Start all ${draft.comparing.runs.length}` : 'Send' }}
           chips=${html`<${DraftChips} draft=${draft} prefs=${prefs} />`} />
         <${CompareNotes} draft=${draft} />
+        <${ModelAdvice} draft=${draft} sessions=${sessions} />
         <${SignInNotice} key=${chosen.map((t) => t.id).join(' ')} ids=${chosen.map((t) => t.id)} />
         ${draft.missing ? html`<${Notice} tone=${check.status === 'error' ? 'error' : 'info'}>${draft.missing}</${Notice}>` : null}
         ${draft.startErr ? html`<${Notice} tone="error">${draft.startErr}</${Notice}>` : null}

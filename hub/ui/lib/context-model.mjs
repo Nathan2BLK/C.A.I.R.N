@@ -245,9 +245,9 @@ export function contextSummary(state) {
 // ---- models ----
 
 /** Claude's families from light to strong. Copilot CLI and Kiro offer them too, under their own ids. */
-const LADDER = ['haiku', 'sonnet', 'opus', 'fable'];
-const FAMILY_NAME = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
-const familyOf = (value) => LADDER.find((family) => new RegExp(`(^|[^a-z])${family}([^a-z]|$)`, 'i').test(String(value ?? ''))) ?? null;
+export const LADDER = ['haiku', 'sonnet', 'opus', 'fable'];
+export const FAMILY_NAME = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
+export const familyOf = (value) => LADDER.find((family) => new RegExp(`(^|[^a-z])${family}([^a-z]|$)`, 'i').test(String(value ?? ''))) ?? null;
 
 /** The next model up or down that this session really offers: { value, name, option }. Null when there is none. */
 export function neighbourModel(state, step) {

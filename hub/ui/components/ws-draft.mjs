@@ -111,6 +111,7 @@ export function useDraft({ tools, seed = {}, prefs, onStarted, fixed = {}, wrap 
     tools, tool, chosen, compare, setCompare, comparing, plansOnly, canCompare: canCompare(tools), setToolId,
     cwd: folder, setCwd, place, setPlace, places, folders, text, setText, level, setLevel, useCairn, setUseCairn, agent,
     values: values[tool?.id] || {}, setValue: (id, value) => setValues((all) => ({ ...all, [tool.id]: { ...(all[tool.id] || {}), [id]: value } })),
+    pick: (id, option, value) => { setToolId(id); if (option) setValues((all) => ({ ...all, [id]: { ...(all[id] || {}), [option]: value } })); },
     check, missing, can, start, starting, startErr, warnings, fixed,
     ...(compare ? compareWords({ sent, folder, plan: plansOnly }) : { sentence: draftSentence({ tools: chosen, level, agent, model: modelValue, folder, place }), use: null }),
   };
