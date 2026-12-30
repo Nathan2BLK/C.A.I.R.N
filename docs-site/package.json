@@ -13,9 +13,9 @@
     "preview": "astro preview"
   },
   "devDependencies": {
-    "@astrojs/markdown-satteri": "0.4.10",
-    "@astrojs/starlight": "0.43.2",
-    "astro": "7.4.14",
+    "@astrojs/markdown-satteri": "0.5.1",
+    "@astrojs/starlight": "0.43.4",
+    "astro": "7.5.3",
     "beautiful-mermaid": "1.1.3"
   }
 }
